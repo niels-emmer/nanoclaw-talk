@@ -90,11 +90,22 @@ The mobile channel lives in the nanoclaw fork on office-pc (`src/channels/mobile
    `TASKER_WEBHOOK_TOKEN`). Also set `MOBILE_PLATFORM_ID=niels-app`,
    `MOBILE_NTFY_URL=https://ntfy.macjuu.com`, `MOBILE_NTFY_TOPIC`, `MOBILE_NTFY_TOKEN`, and
    `MOBILE_DEEP_LINK=nanoclawtalk://open` for the opaque ping.
-2. **Wiring rows** in `data/v2.db`: a `messaging_groups` row (`channel_type='mobile'`,
-   `platform_id='mobile:<MOBILE_PLATFORM_ID>'`, `instance='mobile'`) and a
-   `messaging_group_agents` row wired to the agent group (`session_mode='shared'`,
-   `engage_mode='pattern'`, `engage_pattern='.'`, `sender_scope='all'`,
-   `ignored_message_policy='drop'`). The session is created on the first inbound message.
+2. **Wiring rows** in `data/v2.db`:
+   - a `messaging_groups` row (`channel_type='mobile'`, `platform_id='mobile:<MOBILE_PLATFORM_ID>'`,
+     `instance='mobile'`, `is_group=1`, `unknown_sender_policy='strict'`) and a
+     `messaging_group_agents` row wired to the agent group (`session_mode='shared'`,
+     `engage_mode='pattern'`, `engage_pattern='.'`, `sender_scope='all'`,
+     `ignored_message_policy='drop'`);
+   - an **`agent_group_members`** row for the sender identity `mobile:<MOBILE_PLATFORM_ID>`
+     (otherwise the strict policy drops the message as an unknown sender);
+   - an **`agent_destinations`** row for the new messaging group (`local_name` e.g.
+     `nanoclaw-talk`, `target_type='channel'`, `target_id=<messaging group id>`) — without
+     it the agent addresses replies as `unknown:mobile:…` and wraps the text in a
+     `<message …>` envelope. `writeDestinations` projects this table into the session's
+     `inbound.db` on the next container wake; for an already-running container, run
+     `writeDestinations(agentGroupId, sessionId)` (with the host's Node v22) or send the
+     next message after the container stops.
+   The session is created on the first inbound message.
 3. **Tailnet route**: `tailscale serve --bg --set-path=/nanoclaw http://127.0.0.1:3000` on
    office-pc. The serve prefix is stripped before proxying, so the app's base URL is
    `https://office-pc.tail8ccade.ts.net/nanoclaw` and the endpoints are
