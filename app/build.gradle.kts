@@ -32,6 +32,12 @@ if (releaseKeystore != null && releaseStorePassword == null) {
     )
 }
 
+// Roborazzi reads its mode from test-JVM system properties, not from Gradle properties.
+// Forward `-Proborazzi.test.record|verify|compare=true` to the unit-test JVM.
+val roborazziProperties: List<Pair<String, String>> =
+    listOf("roborazzi.test.record", "roborazzi.test.verify", "roborazzi.test.compare")
+        .mapNotNull { key -> providers.gradleProperty(key).orNull?.let { key to it } }
+
 android {
     namespace = "com.macjuu.nanoclawtalk"
     compileSdk = 37
@@ -77,6 +83,14 @@ android {
         unitTests {
             // Robolectric needs Android resources on the unit-test classpath.
             isIncludeAndroidResources = true
+            all { test ->
+                // Roborazzi reads its record/verify/compare mode from test-JVM system
+                // properties. Forward the Gradle -Proborazzi.test.* properties so the
+                // screenshot tests work without the Roborazzi Gradle plugin.
+                roborazziProperties.forEach { (key, value) -> test.systemProperty(key, value) }
+                // More accurate pixel copy for Roborazzi screenshots under Robolectric.
+                test.systemProperty("robolectric.pixelCopyRenderMode", "hardware")
+            }
         }
     }
 
@@ -129,4 +143,8 @@ dependencies {
     testImplementation(platform(libs.compose.bom))
     testImplementation(libs.compose.ui.test.junit4)
     testImplementation(libs.ktor.client.mock)
+
+    // Slice 4: Roborazzi screenshot tests (Robolectric native graphics).
+    testImplementation(libs.roborazzi)
+    testImplementation(libs.roborazzi.compose)
 }
