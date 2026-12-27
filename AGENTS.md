@@ -12,8 +12,12 @@ uses Android's **on-device** system STT/TTS. Transport is async (202 + cursor re
 Distribution: signed APK on GitHub Releases; Play Store is a later option.
 
 **Slices 0–2 are built** (scaffold, settings, diagnostics; async transport + text chat;
-voice). Slice 3 (hardening) is planned — full scope is in
-[`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) and
+voice); Slice 3 (hardening) is the soak checklist in
+[`docs/hardening-checklist.md`](docs/hardening-checklist.md). **Next up:** Slice 4 (UI/design
+overhaul) and Slice 5 (hardware-key PTT + wake-and-speak) — plans in
+[`docs/plans/2026-12-27-ui-redesign.md`](docs/plans/2026-12-27-ui-redesign.md) and
+[`docs/plans/2026-12-27-ptt-intent.md`](docs/plans/2026-12-27-ptt-intent.md). Architecture:
+[`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md); decisions:
 [`docs/decision-log.md`](docs/decision-log.md).
 
 ## Do not re-litigate
