@@ -1,9 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <!--
-      Compose draws everything, so this theme exists only to give the window a sane
-      background before the first frame and to suppress the action bar. All colour
-      comes from NanoClawTalkTheme.
+      Compose draws everything, so this theme only gives the window a sane background
+      before the first frame, suppresses the action bar, and configures the Android 12+
+      splash screen: the brand mark on the slate brand background.
     -->
-    <style name="Theme.NanoClawTalk" parent="android:Theme.Material.Light.NoActionBar" />
+    <style name="Theme.NanoClawTalk" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@color/window_background</item>
+        <item name="android:windowSplashScreenBackground">@color/ic_launcher_background</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/ic_launcher_foreground</item>
+    </style>
 </resources>

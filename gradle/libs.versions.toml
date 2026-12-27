@@ -30,6 +30,8 @@ robolectric = "4.17"
 androidxTestJunit = "1.3.0"
 # Slice 4: screenshot tests under Robolectric (Apache-2.0, Maven Central).
 roborazzi = "1.84.0"
+# Slice 4: reply Markdown rendering (Apache-2.0, Maven Central).
+markdownRenderer = "0.46.0"
 # --- quality ---
 spotless = "8.10.4"
 ktlint = "1.8.0"
@@ -47,6 +49,8 @@ compose-ui-graphics = { module = "androidx.compose.ui:ui-graphics" }
 compose-ui-tooling = { module = "androidx.compose.ui:ui-tooling" }
 compose-ui-tooling-preview = { module = "androidx.compose.ui:ui-tooling-preview" }
 compose-material3 = { module = "androidx.compose.material3:material3" }
+markdown-renderer = { module = "com.mikepenz:multiplatform-markdown-renderer", version.ref = "markdownRenderer" }
+markdown-renderer-m3 = { module = "com.mikepenz:multiplatform-markdown-renderer-m3", version.ref = "markdownRenderer" }
 # Compose's own test harness. Versionless: the BOM decides, so it cannot drift from the
 # Compose version the app actually runs.
 compose-ui-test-junit4 = { module = "androidx.compose.ui:ui-test-junit4" }

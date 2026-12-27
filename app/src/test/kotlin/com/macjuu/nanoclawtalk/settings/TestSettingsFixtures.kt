@@ -1,7 +1,16 @@
 package com.macjuu.nanoclawtalk.settings
 
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
+import com.macjuu.nanoclawtalk.data.MobileApi
+import io.ktor.client.HttpClient
+import io.ktor.client.engine.mock.MockEngine
+import io.ktor.client.engine.mock.MockRequestHandleScope
+import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
+import io.ktor.client.request.HttpRequestData
+import io.ktor.client.request.HttpResponseData
+import io.ktor.serialization.kotlinx.json.json
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.serialization.json.Json
 import java.io.File
 import java.util.Base64
 
@@ -27,4 +36,14 @@ internal fun testSettingsRepository(
 ): SettingsRepository {
     val dataStore = PreferenceDataStoreFactory.create(scope = scope, produceFile = { file })
     return SettingsRepository(dataStore, cipher)
+}
+
+/** A MobileApi backed by a Ktor MockEngine for ViewModel tests. */
+internal fun mockMobileApi(handler: suspend MockRequestHandleScope.(HttpRequestData) -> HttpResponseData): MobileApi {
+    val client =
+        HttpClient(MockEngine { request -> handler(request) }) {
+            expectSuccess = false
+            install(ContentNegotiation) { json(Json { ignoreUnknownKeys = true }) }
+        }
+    return MobileApi(client)
 }

@@ -136,8 +136,8 @@ Expressive): **B. Technical** — 12 dp radii, monospace labels/timestamps/code,
 with cyan accent plus a light variant. Colour is a **fixed brand palette** in light and dark (no
 wallpaper-driven Material You dynamic colour), so the identity is identical on every device. Type
 **bundles Inter (SIL OFL 1.1)** for Latin with the system fallback for other scripts. Reply
-Markdown is rendered with **`com.mikepenz:multiplatform-markdown-renderer-m3` 0.47.0** (Apache-2.0,
-Maven Central, actively maintained, full GFM tables/alerts) with a custom code-block component for
+Markdown is rendered with **`com.mikepenz:multiplatform-markdown-renderer-m3` 0.46.0** (Apache-2.0,
+Maven Central, actively maintained, full GFM tables/alerts; 0.46.0 builds against Compose 1.12.1 and Kotlin 2.4.21, matching the project pins and compileSdk 37.0) with a custom code-block component for
 the copy button; `SpeechSanitizer` and the read-aloud path are untouched.
 
 *Rejected:* the Quiet & tactile and Material You Expressive concept directions; dynamic colour

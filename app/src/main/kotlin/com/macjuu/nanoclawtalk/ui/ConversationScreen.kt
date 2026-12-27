@@ -4,49 +4,91 @@ import android.Manifest
 import android.content.pm.PackageManager
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.material3.Button
-import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Surface
+import androidx.compose.material3.SmallFloatingActionButton
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLocale
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.macjuu.nanoclawtalk.R
-import com.macjuu.nanoclawtalk.data.ChatItem
-import com.macjuu.nanoclawtalk.data.PendingVisual
-import com.macjuu.nanoclawtalk.data.Sender
 import com.macjuu.nanoclawtalk.data.SyncStatus
 import com.macjuu.nanoclawtalk.data.ThreadRepository
+import com.macjuu.nanoclawtalk.ui.components.AppTopBar
+import com.macjuu.nanoclawtalk.ui.components.Composer
+import com.macjuu.nanoclawtalk.ui.components.EmptyState
+import com.macjuu.nanoclawtalk.ui.components.MessageBubble
+import com.macjuu.nanoclawtalk.ui.components.MicOrb
+import com.macjuu.nanoclawtalk.ui.components.OrbState
+import com.macjuu.nanoclawtalk.ui.components.StatusCard
+import com.macjuu.nanoclawtalk.ui.components.StatusCardTone
+import com.macjuu.nanoclawtalk.ui.components.StatusTone
+import com.macjuu.nanoclawtalk.ui.components.TypingDots
+import com.macjuu.nanoclawtalk.ui.theme.AppTheme
+import com.macjuu.nanoclawtalk.ui.theme.BubbleShapeAgent
+import com.macjuu.nanoclawtalk.ui.theme.MonoLabel
+import com.macjuu.nanoclawtalk.ui.theme.Spacing
 import com.macjuu.nanoclawtalk.voice.VoiceRecorder
+import kotlinx.coroutines.launch
+import java.time.LocalDate
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.time.format.FormatStyle
+
+/** Top-bar status derived from the state: set up / offline / working / connected. */
+internal fun statusFor(state: ConversationUiState): Pair<Int, StatusTone> =
+    when {
+        state.syncStatus is SyncStatus.NeedsSetup || state.hostLabel.isNullOrBlank() -> {
+            R.string.status_setup to StatusTone.WARN
+        }
+
+        state.syncStatus is SyncStatus.AuthError || state.syncStatus is SyncStatus.Unreachable -> {
+            R.string.status_offline to StatusTone.OFF
+        }
+
+        state.working -> {
+            R.string.status_working to StatusTone.BUSY
+        }
+
+        else -> {
+            R.string.status_connected to StatusTone.OK
+        }
+    }
 
 @Composable
 fun ConversationScreen(
@@ -66,12 +108,13 @@ fun ConversationScreen(
         rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
             if (granted) viewModel.startListening()
         }
-    val onMicClick: () -> Unit = {
+    val onOrbClick: () -> Unit = {
         val hasPermission =
             ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) ==
                 PackageManager.PERMISSION_GRANTED
         when {
             state.voice is VoiceRecorder.VoiceUiState.Listening -> viewModel.stopListening()
+            state.speaking -> viewModel.stopSpeaking()
             hasPermission -> viewModel.startListening()
             else -> permissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
         }
@@ -82,12 +125,11 @@ fun ConversationScreen(
         onOpenDiagnostics = onOpenDiagnostics,
         onDraftChange = viewModel::onDraftChange,
         onSend = viewModel::send,
-        onMicClick = onMicClick,
+        onOrbClick = onOrbClick,
         onRetry = viewModel::retryFailed,
     )
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun ConversationScreenContent(
     state: ConversationUiState,
@@ -95,18 +137,31 @@ internal fun ConversationScreenContent(
     onOpenDiagnostics: () -> Unit,
     onDraftChange: (String) -> Unit,
     onSend: () -> Unit,
-    onMicClick: () -> Unit,
+    onOrbClick: () -> Unit,
     onRetry: () -> Unit,
+    today: LocalDate = LocalDate.now(),
+    zone: ZoneId = ZoneId.systemDefault(),
 ) {
-    val listening = state.voice is VoiceRecorder.VoiceUiState.Listening
+    val rows = remember(state.items, today, zone) { buildChatRows(state.items, today, zone) }
+    val orbState =
+        when {
+            state.voice is VoiceRecorder.VoiceUiState.Listening -> OrbState.LISTENING
+            state.speaking -> OrbState.SPEAKING
+            else -> OrbState.IDLE
+        }
+    val (statusRes, statusTone) = statusFor(state)
     Scaffold(
+        modifier = Modifier.fillMaxSize(),
+        containerColor = MaterialTheme.colorScheme.background,
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
         topBar = {
-            TopAppBar(
-                title = { Text(stringResource(R.string.app_name)) },
-                actions = {
-                    TextButton(onClick = onOpenSettings) { Text(stringResource(R.string.action_settings)) }
-                    TextButton(onClick = onOpenDiagnostics) { Text(stringResource(R.string.action_diagnostics)) }
-                },
+            AppTopBar(
+                subtitle = state.hostLabel ?: stringResource(R.string.top_bar_no_host),
+                statusText = stringResource(statusRes),
+                statusTone = statusTone,
+                onOpenSettings = onOpenSettings,
+                onOpenDiagnostics = onOpenDiagnostics,
+                modifier = Modifier.statusBarsPadding(),
             )
         },
     ) { padding ->
@@ -114,7 +169,9 @@ internal fun ConversationScreenContent(
             modifier =
                 Modifier
                     .fillMaxSize()
-                    .padding(padding),
+                    .padding(padding)
+                    .navigationBarsPadding()
+                    .imePadding(),
         ) {
             Box(
                 modifier =
@@ -123,183 +180,187 @@ internal fun ConversationScreenContent(
                         .fillMaxWidth(),
             ) {
                 if (state.items.isEmpty()) {
-                    Column(
-                        modifier =
-                            Modifier
-                                .fillMaxSize()
-                                .padding(24.dp),
-                        verticalArrangement = Arrangement.Center,
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                    ) {
-                        Text(
-                            text = stringResource(R.string.conversation_empty_title),
-                            style = MaterialTheme.typography.titleMedium,
-                        )
-                        Spacer(Modifier.height(4.dp))
-                        Text(
-                            text = stringResource(R.string.conversation_empty_body),
-                            style = MaterialTheme.typography.bodyMedium,
-                            textAlign = TextAlign.Center,
-                        )
-                    }
+                    EmptyState(modifier = Modifier.align(Alignment.Center))
                 } else {
-                    val listState = rememberLazyListState()
-                    LaunchedEffect(state.items.size) {
-                        listState.animateScrollToItem(state.items.lastIndex)
-                    }
-                    LazyColumn(
-                        state = listState,
-                        modifier = Modifier.fillMaxSize(),
-                        contentPadding = PaddingValues(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        items(state.items, key = { it.key }) { item ->
-                            ChatBubble(item = item, onRetry = onRetry)
-                        }
-                    }
+                    MessageList(rows = rows, working = state.working, onRetry = onRetry)
                 }
             }
-
-            StatusStrip(state = state, onOpenSettings = onOpenSettings)
-
-            OutlinedTextField(
+            ConversationCards(
+                state = state,
+                onOpenSettings = onOpenSettings,
+                onStopListening = onOrbClick,
+            )
+            Composer(
                 value = state.draft,
                 onValueChange = {
                     if (it.length <= ThreadRepository.MAX_MESSAGE_LENGTH) onDraftChange(it)
                 },
-                placeholder = { Text(stringResource(R.string.conversation_input_hint)) },
-                maxLines = 4,
-                modifier =
-                    Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 12.dp),
+                onSend = onSend,
+                onOrbClick = onOrbClick,
+                orbState = orbState,
             )
-
-            Row(
-                modifier =
-                    Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 12.dp, vertical = 4.dp),
-                horizontalArrangement = Arrangement.End,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                TextButton(onClick = onMicClick) {
-                    Text(
-                        stringResource(
-                            if (listening) R.string.conversation_stop_voice else R.string.conversation_talk,
-                        ),
-                    )
-                }
-                Button(
-                    onClick = onSend,
-                    enabled = state.draft.isNotBlank(),
-                ) {
-                    Text(stringResource(R.string.conversation_send))
-                }
-            }
         }
     }
 }
 
 @Composable
-private fun ChatBubble(
-    item: ChatItem,
+private fun MessageList(
+    rows: List<ChatRow>,
+    working: Boolean,
     onRetry: () -> Unit,
 ) {
-    val isUser = item.sender == Sender.USER
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = if (isUser) Arrangement.End else Arrangement.Start,
-    ) {
-        Column(horizontalAlignment = if (isUser) Alignment.End else Alignment.Start) {
-            Surface(
-                color =
-                    if (isUser) {
-                        MaterialTheme.colorScheme.primaryContainer
-                    } else {
-                        MaterialTheme.colorScheme.surfaceVariant
-                    },
-                contentColor =
-                    if (isUser) {
-                        MaterialTheme.colorScheme.onPrimaryContainer
-                    } else {
-                        MaterialTheme.colorScheme.onSurfaceVariant
-                    },
-                shape = MaterialTheme.shapes.medium,
-                modifier = Modifier.widthIn(max = 300.dp),
-            ) {
-                Text(
-                    text = item.text,
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-                )
-            }
-            when (item.pending) {
-                PendingVisual.SENDING -> {
-                    Text(
-                        text = stringResource(R.string.conversation_pending),
-                        style = MaterialTheme.typography.labelSmall,
-                    )
-                }
+    val listState = rememberLazyListState()
+    val total = rows.size + if (working) 1 else 0
+    val scope = rememberCoroutineScope()
+    LaunchedEffect(total, rows.lastOrNull()?.key, working) {
+        if (total > 0) listState.animateScrollToItem(total - 1)
+    }
+    Box(modifier = Modifier.fillMaxSize()) {
+        LazyColumn(
+            state = listState,
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(horizontal = Spacing.lg, vertical = Spacing.md),
+            verticalArrangement = Arrangement.spacedBy(Spacing.sm),
+        ) {
+            items(rows, key = { it.key }) { row ->
+                when (row) {
+                    is ChatRow.Day -> {
+                        DaySeparator(label = row.label)
+                    }
 
-                PendingVisual.FAILED -> {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(
-                            text = stringResource(R.string.conversation_send_failed),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.error,
+                    is ChatRow.Message -> {
+                        MessageBubble(
+                            item = row.item,
+                            onRetry = onRetry,
+                            timestampLabel = row.timeLabel,
+                            modifier = Modifier.animateItem(),
                         )
-                        TextButton(onClick = onRetry) {
-                            Text(stringResource(R.string.conversation_retry))
-                        }
                     }
                 }
-
-                null -> {
-                    Unit
-                }
+            }
+            if (working) {
+                item(key = "typing") { TypingBubble() }
+            }
+        }
+        val atEnd by remember {
+            derivedStateOf {
+                val info = listState.layoutInfo
+                val lastVisible = info.visibleItemsInfo.lastOrNull()?.index ?: 0
+                info.totalItemsCount == 0 || lastVisible >= info.totalItemsCount - 1
+            }
+        }
+        if (!atEnd) {
+            SmallFloatingActionButton(
+                onClick = {
+                    scope.launch {
+                        listState.animateScrollToItem((total - 1).coerceAtLeast(0))
+                    }
+                },
+                containerColor = MaterialTheme.colorScheme.surface,
+                contentColor = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.align(Alignment.BottomEnd).padding(Spacing.md),
+            ) {
+                Icon(
+                    painter = painterResource(R.drawable.ic_arrow_down),
+                    contentDescription = stringResource(R.string.conversation_scroll_to_bottom),
+                )
             }
         }
     }
 }
 
 @Composable
-private fun StatusStrip(
+private fun DaySeparator(label: DayLabel) {
+    val text =
+        when (label) {
+            DayLabel.Today -> {
+                stringResource(R.string.day_today)
+            }
+
+            DayLabel.Yesterday -> {
+                stringResource(R.string.day_yesterday)
+            }
+
+            is DayLabel.Date -> {
+                DateTimeFormatter
+                    .ofLocalizedDate(FormatStyle.MEDIUM)
+                    .withLocale(LocalLocale.current.platformLocale)
+                    .format(label.date)
+            }
+        }
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(vertical = Spacing.xs),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
+    ) {
+        HorizontalDivider(
+            modifier = Modifier.weight(1f),
+            color = MaterialTheme.colorScheme.outlineVariant,
+        )
+        Text(
+            text = text.uppercase(),
+            style = MonoLabel.copy(letterSpacing = 1.2.sp),
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        HorizontalDivider(
+            modifier = Modifier.weight(1f),
+            color = MaterialTheme.colorScheme.outlineVariant,
+        )
+    }
+}
+
+@Composable
+private fun TypingBubble() {
+    val colors = AppTheme.colors
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.Start,
+    ) {
+        Row(
+            modifier =
+                Modifier
+                    .clip(BubbleShapeAgent)
+                    .background(colors.bubbleAgent)
+                    .border(1.dp, colors.bubbleAgentBorder, BubbleShapeAgent)
+                    .padding(horizontal = 18.dp, vertical = 15.dp),
+        ) {
+            TypingDots()
+        }
+    }
+}
+
+@Composable
+private fun ConversationCards(
     state: ConversationUiState,
     onOpenSettings: () -> Unit,
+    onStopListening: () -> Unit,
 ) {
-    Column(
-        modifier =
-            Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 4.dp),
-    ) {
+    val cardModifier = Modifier.padding(horizontal = Spacing.lg, vertical = Spacing.xxs)
+    Column(modifier = Modifier.fillMaxWidth().padding(top = Spacing.xs)) {
         when (val status = state.syncStatus) {
             SyncStatus.NeedsSetup -> {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        text = stringResource(R.string.conversation_needs_setup),
-                        style = MaterialTheme.typography.bodySmall,
-                        modifier = Modifier.weight(1f),
-                    )
-                    TextButton(onClick = onOpenSettings) {
-                        Text(stringResource(R.string.conversation_open_settings))
-                    }
-                }
+                StatusCard(
+                    text = stringResource(R.string.conversation_needs_setup),
+                    tone = StatusCardTone.WARN,
+                    actionLabel = stringResource(R.string.conversation_open_settings),
+                    onAction = onOpenSettings,
+                    modifier = cardModifier,
+                )
             }
 
             SyncStatus.AuthError -> {
-                Text(
+                StatusCard(
                     text = stringResource(R.string.conversation_auth_error),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.error,
+                    tone = StatusCardTone.ERROR,
+                    modifier = cardModifier,
                 )
             }
 
             is SyncStatus.Unreachable -> {
-                Text(
+                StatusCard(
                     text = stringResource(R.string.conversation_unreachable),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.error,
+                    tone = StatusCardTone.ERROR,
+                    modifier = cardModifier,
                 )
             }
 
@@ -307,30 +368,27 @@ private fun StatusStrip(
                 Unit
             }
         }
-
         when (val voice = state.voice) {
             is VoiceRecorder.VoiceUiState.Listening -> {
-                Text(
+                StatusCard(
                     text = stringResource(R.string.conversation_listening),
-                    style = MaterialTheme.typography.labelMedium,
+                    tone = StatusCardTone.INFO,
+                    actionLabel = stringResource(R.string.conversation_stop_voice),
+                    onAction = onStopListening,
+                    modifier = cardModifier,
                 )
             }
 
             is VoiceRecorder.VoiceUiState.Error -> {
-                Text(
+                StatusCard(
                     text = stringResource(voiceErrorRes(voice.reason)),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.error,
+                    tone = StatusCardTone.ERROR,
+                    modifier = cardModifier,
                 )
             }
 
             VoiceRecorder.VoiceUiState.Idle -> {
-                if (state.working) {
-                    Text(
-                        text = stringResource(R.string.conversation_working),
-                        style = MaterialTheme.typography.labelMedium,
-                    )
-                }
+                Unit
             }
         }
     }

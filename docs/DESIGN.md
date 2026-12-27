@@ -1,0 +1,86 @@
+# Design system
+
+The Slice 4 visual system — "Technical" (decision [D13](decision-log.md)): tight 12 dp radii,
+monospace labels/timestamps/code, a dark-first slate palette with a cyan accent and a
+paper/ink light variant. A **fixed brand palette** in both modes (no wallpaper-driven dynamic
+colour). Every screen is built from the tokens and components in `ui/theme` and `ui/components`.
+
+## Tokens (`ui/theme`)
+
+| File | What it owns |
+|---|---|
+| `Color.kt` | `LightColorScheme` / `DarkColorScheme` (Material 3) plus `AppColors` — the tokens Material 3 does not carry: bubbles, code blocks, inline code, status pill tones, brand mark, voice orb, field, divider, snackbar. Reached through `AppTheme.colors`. |
+| `Type.kt` | Bundled **Inter** (`res/font/inter_*.ttf`, SIL OFL 1.1 — licence in `docs/licenses/Inter-OFL.txt`) for Latin, system fallback for other scripts; `AppTypography` scale; `MonoLabel`, `MonoCode`, `MonoWordmark` (platform monospace). |
+| `Shape.kt` | `AppShapes` (4/8/12/16/20 dp) and named shapes: `BubbleShapeUser`, `BubbleShapeAgent` (12 dp, 4 dp tail), `CodeShape`, `FieldShape`, `OrbShape`, `CardShape`, `PillShape`. |
+| `Spacing.kt` | 4 dp grid: `xxs 2`, `xs 4`, `sm 8`, `md 12`, `lg 16`, `xl 20`, `xxl 24`, `huge 32`. |
+| `Theme.kt` | `NanoClawTalkTheme(darkTheme)` — provides both schemes through `MaterialTheme` and `LocalAppColors`. |
+
+## Components (`ui/components`)
+
+| Component | Notes |
+|---|---|
+| `BrandMark` | Cyan `//` strokes in a bordered 8 dp tile; drawn on a `Canvas` (no stray text semantics). |
+| `StatusPill` | Uppercase monospace chip + dot, four tones (OK / BUSY / WARN / OFF). |
+| `AppTopBar` | Brand mark, uppercase wordmark + host label, status pill, overflow menu (Settings, Diagnostics). 48 dp menu button. |
+| `ScreenTopBar` | Back button + wordmark title for Settings and Diagnostics. |
+| `MessageBubble` | User = accent fill, right; agent = bordered surface, left, Markdown-rendered. Max 80 % width, asymmetric radii, long-press copy (plus a TalkBack "Copy" custom action), pending / failed states, optional HH:mm label. |
+| `MarkdownText` | `multiplatform-markdown-renderer-m3` 0.46.0 (GFM: headings, lists, tables, quotes, links, alerts) themed to the tokens; fenced code blocks get a terminal header (language + 48 dp copy button). Parsed synchronously (`immediate = true`) — replies are short and screenshot tests stay deterministic. |
+| `TypingDots` | Three fading dots inside an agent bubble. Static alpha steps, not an infinite animation, so Compose tests and screenshots never hang. |
+| `MicOrb` | 52 dp rounded-square voice control: idle (mic), listening (stop glyph + 2 dp accent ring), speaking state available. |
+| `Composer` | Bordered field with placeholder and 48 dp send button inside + the orb beside it. `imePadding()` keeps it above the keyboard. |
+| `EmptyState` | Brand mark, explanation, two hints (type / tap the orb). |
+| `StatusCard` | INFO / WARN / ERROR card with optional action — setup, auth, unreachable, listening, voice errors. |
+| `SectionCard` | Titled card with a monospace uppercase label for Settings and Diagnostics. |
+
+## Screens
+
+- **Conversation** — `AppTopBar`; `LazyColumn` of day separators (`TODAY`, `YESTERDAY`,
+  localized date) and bubbles with animated item placement; typing-dots bubble while working;
+  floating scroll-to-latest button when not at the end; `StatusCard`s above the composer;
+  composer with `imePadding()`. Status pill: Set up / Offline / Working / Connected.
+- **Settings** — Connection card (URL + token with show/hide, inline validation, Test
+  connection calling the events endpoint, Save), Voice info card, About card (version,
+  diagnostics link). Save returns to the conversation with a snackbar.
+- **Diagnostics** — App / Voice / Report cards built from `DiagnosticsFormatter.sections`;
+  monospace report block; Copy (snackbar confirmation) and Share. Numbers unchanged from
+  Slice 2.
+- **Shell** — `AnimatedContent` cross-fade between the three destinations, BackHandler on the
+  secondary screens, deep link `nanoclawtalk://open`, splash screen (brand mark on slate) and
+  adaptive icon (cyan `//` foreground, slate background, monochrome layer).
+
+## Accessibility & i18n
+
+- 48 dp touch targets for every interactive control (`IconButton`, `MicOrb`, buttons).
+- Content descriptions on every icon control; copy actions exposed through the bubble's
+  custom accessibility action; status labels are text, not colour alone.
+- All UI copy lives in `values/strings.xml` and `values-nl/strings.xml`.
+- fontScale 1.5 and 2.0 are part of the screenshot matrix; long titles ellipsize rather than
+  clip.
+- The diagnostics **report** block stays English (it is a technical artefact shared as text);
+  the section titles and chrome around it are localized.
+
+## Screenshot testing (Roborazzi)
+
+- Tooling: `io.github.takahirom.roborazzi:roborazzi` + `-compose` 1.84.0 (Apache-2.0) under
+  Robolectric 4.17 native graphics, Linux container only.
+- Goldens: `app/src/test/screenshots/*.png` (16 images: conversation empty / populated /
+  listening / failed / setup / working, light + dark; fontScale 1.5 + 2.0; Settings light +
+  dark + token-shown; Diagnostics light + dark; type scale).
+- **The normal test run verifies** (`roborazzi.test.verify=true` is applied by the Gradle test
+  configuration when no roborazzi flag is passed), so the standard gate and CI fail on any
+  unrecorded visual change.
+- Recording: `scripts/android-build.sh :app:testDebugUnitTest --tests
+  "com.macjuu.nanoclawtalk.ui.ScreenshotsTest" -Proborazzi.test.record=true` writes PNGs to
+  `build/outputs/roborazzi/goldens/` (copied back by the build script); copy them into
+  `app/src/test/screenshots/` and review. Never record on macOS — the container is the
+  reference renderer.
+- Concept renders from the direction round are in the git history of the Phase 0 commit;
+  `docs/screenshots/` holds the selected references linked from the README.
+
+## Dependencies added in Slice 4
+
+| Dependency | Licence | Why |
+|---|---|---|
+| `com.mikepenz:multiplatform-markdown-renderer` / `-m3` 0.46.0 | Apache-2.0 | GFM Markdown rendering in Compose; 0.46.0 aligns with Compose 1.12.1 / Kotlin 2.4.21 / compileSdk 37.0 |
+| Inter 4.1 (`res/font/*.ttf`) | SIL OFL 1.1 (`docs/licenses/Inter-OFL.txt`) | Bundled Latin typeface |
+| `io.github.takahirom.roborazzi:roborazzi` / `-compose` 1.84.0 | Apache-2.0 | Test-only screenshot capture / verify |

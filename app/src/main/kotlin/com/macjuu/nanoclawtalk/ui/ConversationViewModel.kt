@@ -7,6 +7,8 @@ import com.macjuu.nanoclawtalk.data.PendingVisual
 import com.macjuu.nanoclawtalk.data.Sender
 import com.macjuu.nanoclawtalk.data.SyncStatus
 import com.macjuu.nanoclawtalk.data.ThreadRepository
+import com.macjuu.nanoclawtalk.settings.SettingsRepository
+import com.macjuu.nanoclawtalk.voice.VoiceDiagnostics
 import com.macjuu.nanoclawtalk.voice.VoiceRecorder
 import com.macjuu.nanoclawtalk.voice.VoiceSpeaker
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -51,6 +53,19 @@ internal fun shouldSpeakReplies(
     sentSinceLaunch: Boolean,
 ): Boolean = resumed && baseline != null && maxReplySeq > baseline && (sentSinceLaunch || baseline > 0L)
 
+/** The host label shown under the wordmark: the configured server's host, or null. */
+internal fun hostLabelFor(serverBaseUrl: String): String? {
+    if (serverBaseUrl.isBlank()) return null
+    return try {
+        java.net
+            .URI(serverBaseUrl.trim())
+            .host
+            ?.takeIf { it.isNotBlank() }
+    } catch (_: Exception) {
+        null
+    }
+}
+
 data class ConversationUiState(
     val items: List<ChatItem> = emptyList(),
     val syncStatus: SyncStatus = SyncStatus.Idle,
@@ -58,6 +73,15 @@ data class ConversationUiState(
     val hasFailed: Boolean = false,
     val draft: String = "",
     val voice: VoiceRecorder.VoiceUiState = VoiceRecorder.VoiceUiState.Idle,
+    val hostLabel: String? = null,
+    val speaking: Boolean = false,
+)
+
+private data class ConversationSlice(
+    val items: List<ChatItem>,
+    val syncStatus: SyncStatus,
+    val draft: String,
+    val voice: VoiceRecorder.VoiceUiState,
 )
 
 @HiltViewModel
@@ -67,6 +91,7 @@ class ConversationViewModel
         private val repository: ThreadRepository,
         private val recorder: VoiceRecorder,
         private val speaker: VoiceSpeaker,
+        private val settingsRepository: SettingsRepository,
     ) : ViewModel() {
         private val draft = MutableStateFlow("")
         private val resumed = MutableStateFlow(false)
@@ -75,14 +100,27 @@ class ConversationViewModel
         private var lastSeenReplySeq: Long? = null
 
         private val _state: StateFlow<ConversationUiState> =
-            combine(repository.items, repository.syncStatus, draft, recorder.state) { items, status, draftText, voice ->
+            combine(
+                combine(
+                    repository.items,
+                    repository.syncStatus,
+                    draft,
+                    recorder.state,
+                ) { items, status, draftText, voice ->
+                    ConversationSlice(items, status, draftText, voice)
+                },
+                settingsRepository.settings,
+                VoiceDiagnostics.metrics,
+            ) { slice, settings, voiceMetrics ->
                 ConversationUiState(
-                    items = items,
-                    syncStatus = status,
-                    working = isWorking(items),
-                    hasFailed = items.any { it.pending == PendingVisual.FAILED },
-                    draft = draftText,
-                    voice = voice,
+                    items = slice.items,
+                    syncStatus = slice.syncStatus,
+                    working = isWorking(slice.items),
+                    hasFailed = slice.items.any { it.pending == PendingVisual.FAILED },
+                    draft = slice.draft,
+                    voice = slice.voice,
+                    hostLabel = hostLabelFor(settings.serverBaseUrl),
+                    speaking = voiceMetrics.playbackActive,
                 )
             }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), ConversationUiState())
         val state: StateFlow<ConversationUiState> = _state
@@ -155,6 +193,11 @@ class ConversationViewModel
 
         fun stopListening() {
             recorder.stopEarly()
+        }
+
+        /** Tapping the orb while a reply is being spoken stops the speech. */
+        fun stopSpeaking() {
+            speaker.stop()
         }
 
         fun retryFailed() {

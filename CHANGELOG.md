@@ -6,6 +6,46 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.4.0] — 2026-12-27
+
+Slice 4 — UI/design overhaul ("Technical" direction, D13).
+
+### Added
+
+- Design system: fixed brand palette (slate/cyan dark-first + paper/ink light), bundled
+  **Inter** (SIL OFL 1.1) for Latin, monospace labels/code, tight 12 dp radii, spacing scale.
+  Tokens in `ui/theme` (`Color.kt`, `Type.kt`, `Shape.kt`, `Spacing.kt`, `Theme.kt`) and the
+  `AppTheme.colors` semantic layer.
+- Component library in `ui/components`: `BrandMark`, `StatusPill`, `AppTopBar`,
+  `ScreenTopBar`, `MessageBubble` (asymmetric 80 %-width bubbles, long-press copy, pending /
+  failed states), `MarkdownText` (GFM via multiplatform-markdown-renderer 0.46.0: headings,
+  lists, tables, quotes, links, alerts; terminal code blocks with a copy button),
+  `TypingDots`, `MicOrb`, `Composer`, `EmptyState`, `StatusCard`, `SectionCard`.
+- Conversation rebuild: top bar with host label + status pill (Set up / Offline / Working /
+  Connected) + overflow menu; day separators and HH:mm timestamps; typing-dots bubble;
+  scroll-to-latest button; status cards for setup/auth/unreachable/listening/voice errors;
+  composer with `imePadding()` so the keyboard never covers it; empty-state hero.
+- Settings rebuild: Connection / Voice / About cards; token show/hide; inline validation;
+  **Test connection** (calls the host events endpoint and reports ok / unauthorized /
+  unreachable); Save returns to the conversation with a snackbar; version + Diagnostics link.
+- Diagnostics rebuild: App / Voice / Report cards from one formatter, monospace report block,
+  Copy (with snackbar) and Share; the Slice 2 numbers are unchanged.
+- Splash screen (brand mark on the slate brand colour) and refined adaptive icon (cyan `//`
+  foreground, slate background, monochrome layer).
+- Cross-fade between screens; BackHandler and `nanoclawtalk://open` preserved.
+- Roborazzi screenshot tests (16 goldens in `app/src/test/screenshots/`, light + dark,
+  fontScale 1.5/2.0) — verified by the normal test run and CI, recorded only in the Linux
+  container. Docs: `docs/DESIGN.md`, README screenshots.
+- Accessibility/i18n pass: 48 dp touch targets, content descriptions on every icon control,
+  TalkBack copy actions on bubbles, every string in EN + NL.
+
+### Changed
+
+- Theme no longer uses Material You dynamic colour; the brand palette is fixed.
+- Reply bubbles render Markdown instead of raw text.
+- Diagnostics report line `Android 16 (API 36)` is now `Android: 16 (API 36)` (values
+  unchanged) so the report is the exact flattening of the screen's cards.
+
 ## [0.3.0] — 2026-12-27
 
 Slice 2 — voice.
