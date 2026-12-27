@@ -47,6 +47,10 @@ colour). Every screen is built from the tokens and components in `ui/theme` and 
 - **Shell** — `AnimatedContent` cross-fade between the three destinations, BackHandler on the
   secondary screens, deep link `nanoclawtalk://open`, splash screen (brand mark on slate) and
   adaptive icon (cyan `//` foreground, slate background, monochrome layer).
+- **PTT overlay *(Slice 5)*** — `ptt/PttScreen.kt`: translucent dimmed scrim with a centred
+  card (wordmark, 48 dp ✕, `MicOrb`, live partial in a bordered field, Stop button, or the
+  permission ask / error phase). Tap outside or Back cancels; the screen stays dark when
+  triggered from the lock screen.
 
 ## Accessibility & i18n
 
@@ -63,9 +67,10 @@ colour). Every screen is built from the tokens and components in `ui/theme` and 
 
 - Tooling: `io.github.takahirom.roborazzi:roborazzi` + `-compose` 1.84.0 (Apache-2.0) under
   Robolectric 4.17 native graphics, Linux container only.
-- Goldens: `app/src/test/screenshots/*.png` (16 images: conversation empty / populated /
+- Goldens: `app/src/test/screenshots/*.png` (20 images: conversation empty / populated /
   listening / failed / setup / working, light + dark; fontScale 1.5 + 2.0; Settings light +
-  dark + token-shown; Diagnostics light + dark; type scale).
+  dark + token-shown; Diagnostics light + dark; PTT listening light + dark, permission,
+  error; type scale).
 - **The normal test run verifies** (`roborazzi.test.verify=true` is applied by the Gradle test
   configuration when no roborazzi flag is passed), so the standard gate and CI fail on any
   unrecorded visual change.
@@ -84,3 +89,4 @@ colour). Every screen is built from the tokens and components in `ui/theme` and 
 | `com.mikepenz:multiplatform-markdown-renderer` / `-m3` 0.46.0 | Apache-2.0 | GFM Markdown rendering in Compose; 0.46.0 aligns with Compose 1.12.1 / Kotlin 2.4.21 / compileSdk 37.0 |
 | Inter 4.1 (`res/font/*.ttf`) | SIL OFL 1.1 (`docs/licenses/Inter-OFL.txt`) | Bundled Latin typeface |
 | `io.github.takahirom.roborazzi:roborazzi` / `-compose` 1.84.0 | Apache-2.0 | Test-only screenshot capture / verify |
+| `org.unifiedpush.android:connector` 3.3.6 | Apache-2.0 | UnifiedPush wake-and-speak (distributor = ntfy app) |

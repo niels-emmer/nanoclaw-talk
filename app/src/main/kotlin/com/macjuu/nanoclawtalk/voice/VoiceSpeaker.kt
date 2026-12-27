@@ -33,12 +33,29 @@ class VoiceSpeaker
         private var requestedAt = 0L
         private var outstandingUtterances = 0
         private var lastUtteranceId = ""
+        private var pendingStarted: (() -> Unit)? = null
+        private var pendingFailed: (() -> Unit)? = null
+        private var startedFired = false
 
-        /** Speak a reply. No-op when the message has no speakable prose (e.g. only code). */
-        fun speak(markdown: String) {
+        /**
+         * Speak a reply. Returns false (and is a no-op) when the message has no speakable
+         * prose (e.g. only code), true when the utterance is queued or initialising.
+         *
+         * [onStarted] fires once, on the main thread, when the first chunk actually starts
+         * speaking; [onFailed] fires instead when TTS cannot start or speech is stopped before
+         * it started. Callers use these to commit or release their claim on a reply.
+         */
+        fun speak(
+            markdown: String,
+            onStarted: (() -> Unit)? = null,
+            onFailed: (() -> Unit)? = null,
+        ): Boolean {
             val chunks = SpeechSanitizer.splitForSpeech(SpeechSanitizer.toSpoken(markdown))
-            if (chunks.isEmpty()) return
+            if (chunks.isEmpty()) return false
             mainHandler.post {
+                pendingStarted = onStarted
+                pendingFailed = onFailed
+                startedFired = false
                 if (ready) {
                     startSpeaking(chunks)
                 } else {
@@ -47,10 +64,15 @@ class VoiceSpeaker
                     ensureEngine()
                 }
             }
+            return true
         }
 
         fun stop() {
             mainHandler.post {
+                // Speech stopped before the first chunk started: release the caller's claim.
+                if (!startedFired) pendingFailed?.invoke()
+                pendingStarted = null
+                pendingFailed = null
                 // Invalidates anything queued or initialising: late speak() runnables and the
                 // TTS onInit callback compare generations and become no-ops.
                 generation += 1
@@ -82,6 +104,9 @@ class VoiceSpeaker
                         if (queued != null && pendingGeneration == generation) startSpeaking(queued)
                     } else {
                         pendingChunks = null
+                        pendingStarted = null
+                        pendingFailed?.invoke()
+                        pendingFailed = null
                         VoiceService.stopPlayback(context)
                     }
                 }
@@ -104,6 +129,9 @@ class VoiceSpeaker
             }
             outstandingUtterances = queued
             if (queued == 0) {
+                pendingStarted = null
+                pendingFailed?.invoke()
+                pendingFailed = null
                 VoiceService.stopPlayback(context)
             } else {
                 VoiceService.startPlayback(context)
@@ -121,6 +149,12 @@ class VoiceSpeaker
 
         private fun utteranceFinished(utteranceId: String?) {
             if (!isCurrent(utteranceId)) return
+            if (utteranceId == utteranceId(generation, 0) && !startedFired) {
+                // Engine error before the first chunk ever started.
+                pendingStarted = null
+                pendingFailed?.invoke()
+                pendingFailed = null
+            }
             outstandingUtterances = (outstandingUtterances - 1).coerceAtLeast(0)
             if (outstandingUtterances == 0) VoiceService.stopPlayback(context)
         }
@@ -133,6 +167,12 @@ class VoiceSpeaker
                             it.copy(
                                 lastTtsStartMs = SystemClock.elapsedRealtime() - requestedAt,
                             )
+                        }
+                        if (!startedFired) {
+                            startedFired = true
+                            pendingFailed = null
+                            pendingStarted?.invoke()
+                            pendingStarted = null
                         }
                     }
                 }

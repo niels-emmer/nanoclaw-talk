@@ -5,6 +5,7 @@ import io.ktor.client.call.body
 import io.ktor.client.engine.okhttp.OkHttp
 import io.ktor.client.plugins.HttpTimeout
 import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
+import io.ktor.client.request.delete
 import io.ktor.client.request.get
 import io.ktor.client.request.header
 import io.ktor.client.request.parameter
@@ -51,6 +52,22 @@ data class EventDto(
 data class EventsResponse(
     val events: List<EventDto>,
     @SerialName("next_cursor") val nextCursor: Long,
+)
+
+/**
+ * Register the UnifiedPush endpoint with the host (Slice 5 wake-and-speak).
+ * `transport` deliberately has no default: kotlinx.serialization omits default values, and
+ * the host requires the field to be present on the wire.
+ */
+@Serializable
+data class PushRegistrationRequest(
+    val transport: String,
+    val endpoint: String,
+)
+
+@Serializable
+data class PushRegistrationResponse(
+    val ok: Boolean = true,
 )
 
 /** Result of one call to the host, with the failure kinds the UI treats differently. */
@@ -106,6 +123,30 @@ class MobileApi(
                 header(HttpHeaders.Authorization, "Bearer $token")
                 parameter("after", after)
                 parameter("limit", limit)
+            }
+        }
+
+    suspend fun registerPush(
+        baseUrl: String,
+        token: String,
+        endpoint: String,
+    ): ApiOutcome<PushRegistrationResponse> =
+        execute {
+            http.post(baseUrl.trimEnd('/') + "/webhook/mobile/push") {
+                header(HttpHeaders.Authorization, "Bearer $token")
+                contentType(ContentType.Application.Json)
+                setBody(PushRegistrationRequest(transport = "unifiedpush", endpoint = endpoint))
+            }
+        }
+
+    /** Clear the stored UnifiedPush endpoint on the host (distributor unregistered us). */
+    suspend fun clearPush(
+        baseUrl: String,
+        token: String,
+    ): ApiOutcome<PushRegistrationResponse> =
+        execute {
+            http.delete(baseUrl.trimEnd('/') + "/webhook/mobile/push") {
+                header(HttpHeaders.Authorization, "Bearer $token")
             }
         }
 

@@ -1,6 +1,10 @@
 package com.macjuu.nanoclawtalk.diagnostics
 
+import com.macjuu.nanoclawtalk.push.PushMetrics
 import com.macjuu.nanoclawtalk.voice.VoiceMetrics
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
 
 /** A snapshot of the facts the Diagnostics screen reports. */
 data class DiagnosticsSnapshot(
@@ -16,7 +20,7 @@ data class DiagnosticsSnapshot(
     val heapClassMb: Int,
 )
 
-enum class DiagnosticsSectionKind { APP, VOICE }
+enum class DiagnosticsSectionKind { APP, VOICE, PUSH }
 
 data class DiagnosticsRow(
     val label: String,
@@ -39,6 +43,7 @@ object DiagnosticsFormatter {
     fun sections(
         snapshot: DiagnosticsSnapshot,
         voice: VoiceMetrics = VoiceMetrics(),
+        push: PushMetrics = PushMetrics(),
     ): List<DiagnosticsSection> =
         listOf(
             DiagnosticsSection(
@@ -59,15 +64,20 @@ object DiagnosticsFormatter {
                 kind = DiagnosticsSectionKind.VOICE,
                 rows = voiceRows(voice),
             ),
+            DiagnosticsSection(
+                kind = DiagnosticsSectionKind.PUSH,
+                rows = pushRows(push),
+            ),
         )
 
     fun format(
         snapshot: DiagnosticsSnapshot,
         voice: VoiceMetrics = VoiceMetrics(),
+        push: PushMetrics = PushMetrics(),
     ): String =
         (
             listOf(header(snapshot)) +
-                sections(snapshot, voice).flatMap { section ->
+                sections(snapshot, voice, push).flatMap { section ->
                     section.rows.map { "${it.label}: ${it.value}" }
                 }
         ).joinToString("\n")
@@ -94,4 +104,35 @@ object DiagnosticsFormatter {
             DiagnosticsRow("Foreground service", foregroundService),
         )
     }
+
+    /** Content-free push wake facts: never the endpoint URL, never a payload. */
+    private fun pushRows(push: PushMetrics): List<DiagnosticsRow> {
+        val registration = if (push.registered) "registered" else "not registered"
+        val endpoint =
+            when {
+                push.endpointUploaded -> "sent"
+                push.endpointUploadError != null -> "failed (${push.endpointUploadError})"
+                else -> "not sent"
+            }
+        val lastWake =
+            push.lastMessageAtMs?.let { WALL_CLOCK.format(Instant.ofEpochMilli(it)) } ?: "never"
+        val sync =
+            when (push.lastSyncOk) {
+                true -> "ok"
+                false -> "failed"
+                null -> "not checked"
+            }
+        return listOf(
+            DiagnosticsRow("Push distributor", push.distributor ?: "none"),
+            DiagnosticsRow(
+                "Push registration",
+                registration + (push.registrationError?.let { " ($it)" } ?: ""),
+            ),
+            DiagnosticsRow("Push endpoint", endpoint),
+            DiagnosticsRow("Push last wake", "$lastWake; sync $sync; speech ${push.lastOutcome ?: "none"}"),
+        )
+    }
+
+    private val WALL_CLOCK: DateTimeFormatter =
+        DateTimeFormatter.ofPattern("HH:mm:ss").withZone(ZoneId.systemDefault())
 }

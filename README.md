@@ -5,12 +5,13 @@ bring-your-own-host client: point it at your own NanoClaw host, and chat or spea
 you already message on other surfaces. Voice runs through Android's on-device speech engines —
 audio never leaves the phone except as text sent to your own host.
 
-> **Status: Slices 0–2 and 4 (foundations; async transport + text chat; voice; UI redesign).**
-> The app connects to a NanoClaw host's `mobile` channel over Tailscale, replays events by
-> cursor, keeps an offline-friendly outbound queue, speaks/listens on-device, and renders the
-> conversation with a designed "Technical" visual system. Hardening and hardware-key PTT are
-> tracked in [Roadmap](#roadmap) — see [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) and
-> [`docs/DESIGN.md`](docs/DESIGN.md).
+> **Status: Slices 0–2, 4 and 5 (foundations; async transport + text chat; voice; UI
+> redesign; hardware-key PTT + wake-and-speak).** The app connects to a NanoClaw host's
+> `mobile` channel over Tailscale, replays events by cursor, keeps an offline-friendly
+> outbound queue, speaks/listens on-device, renders the conversation with a designed
+> "Technical" visual system, and can talk from a hardware-key trigger and speak replies that
+> arrive while the phone is locked. See [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md),
+> [`docs/DESIGN.md`](docs/DESIGN.md) and [Roadmap](#roadmap).
 
 ## How it works
 
@@ -35,6 +36,14 @@ NanoClaw fork, not in this repo; this repo is the app. The diagram is generated 
   `TextToSpeech` speak new replies while the app is open — no bundled ONNX models, no cloud
   audio. The microphone foreground service runs only while listening; playback only while
   speaking.
+- **Hardware-key PTT.** A trigger (Good Lock Routines+/RegiStar, a shortcut, or the **Talk**
+  entry) opens the PTT overlay, listens immediately, auto-stops on silence, auto-sends and
+  leaves — from the lock screen too, with the screen staying dark.
+- **Wake-and-speak.** When Marvin replies while the phone is locked (app swiped away), the
+  host sends an opaque UnifiedPush ping via the ntfy app; the app wakes in the
+  raise-to-foreground window, syncs the reply over Tailscale and speaks it — no touch needed.
+  Silent/vibrate/DND stays silent and only notifies; tapping the notification plays the
+  latest unspoken reply once. A single persisted `last_spoken_seq` prevents double-speak.
 
 ## Screenshots
 
@@ -45,6 +54,10 @@ NanoClaw fork, not in this repo; this repo is the app. The diagram is generated 
 | Settings (dark) | Diagnostics (dark) |
 |---|---|
 | ![Settings, dark](docs/screenshots/settings-dark.png) | ![Diagnostics, dark](docs/screenshots/diagnostics-dark.png) |
+
+| PTT overlay (dark) | PTT permission (light) |
+|---|---|
+| ![PTT overlay, dark](docs/screenshots/ptt-listening-dark.png) | ![PTT permission, light](docs/screenshots/ptt-permission-light.png) |
 
 More in [`docs/screenshots/`](docs/screenshots/) — every state is captured by the Roborazzi
 screenshot tests under `app/src/test/screenshots/` (see [`docs/DESIGN.md`](docs/DESIGN.md)).
@@ -58,7 +71,7 @@ screenshot tests under `app/src/test/screenshots/` (see [`docs/DESIGN.md`](docs/
 | **2 — Voice** | Tap-to-talk with VAD auto-stop, mic foreground service while recording, on-device STT, editable transcript, TTS with Markdown stripped, playback service only while speaking | **Built** |
 | **3 — Hardening → daily driver** | Airplane-mode and Wi-Fi↔5G handoffs, force-stop mid-turn, reinstall restores history, two weeks daily driver | In progress (manual soak) |
 | **4 — UI/design overhaul** | "Technical" visual system — theme tokens, component library, conversation rebuild (Markdown, typing dots, voice orb, IME insets, scroll button), Settings + Diagnostics rebuild, splash + icon, a11y/i18n/fontScale, Roborazzi screenshots | **Built** |
-| **5 — Hardware-key PTT + wake-and-speak** | PTT activity + shortcut, UnifiedPush wake-and-speak via ntfy, single reply announcer, host push endpoint | Planned |
+| **5 — Hardware-key PTT + wake-and-speak** | PTT activity + shortcut, UnifiedPush wake-and-speak via ntfy, single reply announcer, host push endpoint | **Built** |
 
 Out of scope for v1: approvals, sub-agent tree, multi-agent picker, wake word, Bluetooth
 specifics, bundled STT/TTS models.
@@ -67,8 +80,9 @@ specifics, bundled STT/TTS models.
 
 Kotlin 2.4 · Jetpack Compose (Material 3, fixed brand palette, bundled Inter) · Hilt (KSP) ·
 DataStore · Room · WorkManager · Ktor client (OkHttp) + kotlinx-serialization ·
-multiplatform-markdown-renderer-m3 · Kotlin coroutines · Keystore AES-GCM for the token ·
-minSdk 31 · targetSdk 36 · compileSdk 37 · arm64-v8a only.
+multiplatform-markdown-renderer-m3 · UnifiedPush connector (ntfy distributor) · Kotlin
+coroutines · Keystore AES-GCM for the token · minSdk 31 · targetSdk 36 · compileSdk 37 ·
+arm64-v8a only.
 
 Pinned versions live in [`gradle/libs.versions.toml`](gradle/libs.versions.toml) — the source
 of truth.
@@ -113,9 +127,9 @@ Host-side setup (nanoclaw `mobile` channel, `tailscale serve` route, ntfy user/t
 ```
 app/                        single Gradle module (Compose + Hilt)
   src/main/kotlin/…/        application, settings, data (api/Room/repo), work, voice,
-                            diagnostics, ui (theme, components, screens)
+                            push, ptt, diagnostics, ui (theme, components, screens)
   src/test/kotlin/…/        JUnit + Robolectric + Roborazzi screenshot tests
-  src/test/screenshots/     16 committed screenshot goldens (verified by the test run)
+  src/test/screenshots/     20 committed screenshot goldens (verified by the test run)
 docker/android-build/       pinned JDK 21 + Android SDK toolchain image
 scripts/                    android-build.sh, secret-scan.sh, create-release-keystore.sh
 .github/workflows/          ci (gate), secrets (scan), release (signed APK)

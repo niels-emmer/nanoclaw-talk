@@ -24,6 +24,8 @@ room = "2.8.5"
 work = "2.12.0"
 ktor = "3.6.0"
 serialization = "1.11.0"
+# Slice 5: UnifiedPush connector (Apache-2.0, Maven Central) for wake-and-speak.
+unifiedpush = "3.3.6"
 # --- test ---
 junit4 = "4.13.2"
 robolectric = "4.17"
@@ -83,6 +85,9 @@ androidx-room-compiler = { module = "androidx.room:room-compiler", version.ref =
 
 # --- Background work (Slice 1) ---
 androidx-work-runtime-ktx = { module = "androidx.work:work-runtime-ktx", version.ref = "work" }
+
+# --- Push wake (Slice 5) ---
+unifiedpush-connector = { module = "org.unifiedpush.android:connector", version.ref = "unifiedpush" }
 
 # --- DI ---
 # The compiler runs through KSP, never kapt — kapt is incompatible with AGP 9's DSL.

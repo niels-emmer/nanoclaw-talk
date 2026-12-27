@@ -143,3 +143,24 @@ the copy button; `SpeechSanitizer` and the read-aloud path are untouched.
 *Rejected:* the Quiet & tactile and Material You Expressive concept directions; dynamic colour
 (device-dependent identity); system-only type; an in-house Markdown parser (dependency avoided but
 more edge-case surface to own).
+
+## D14 — Slice 5: UnifiedPush via ntfy, PTT from the lock screen, silent/DND rule, Good Lock trigger (2026-12-27)
+
+The timeboxed S24 spike was **green**: with the app swiped from Recents and the screen locked,
+an opaque UnifiedPush push (connector 3.3.6, distributor = ntfy 1.21.1+) let the app legally
+start the `mediaPlayback` FGS inside the raise-to-foreground window, sync over Tailscale and
+speak the reply. UnifiedPush therefore stays the wake transport; the FCM high-priority
+fallback stays documented but unused. **PTT from the lock screen is allowed** (`showWhenLocked`,
+`turnScreenOn=false`, screen stays dark; falls back to unlocked-only if One UI blocks mic
+capture). **Silent/vibrate/DND never speaks** — it still notifies and leaves the reply
+unclaimed for an explicit notification tap (a "always/never" setting is a possible follow-up).
+The S24 trigger is **Good Lock Routines+/RegiStar**, so the app exposes `PttActivity` directly
+(`action.PTT`, `nanoclawtalk://ptt`), a **"Talk" launcher alias** and a static `ptt` shortcut;
+two launcher entries are deliberate. Push facts: host stores the endpoint in
+`data/mobile-push.json` (0600, host allow-list), publishes an opaque `reply` body with the
+ntfy token and falls back to the plain-topic ping; `last_spoken_seq` lives in a backup-excluded
+DataStore (plaintext endpoint accepted as low-value, see slice-5 threat model).
+
+*Rejected:* FCM high-priority (needs Firebase + google-services + a service account; keep as
+documented fallback only); PTT unlocked-only (verified lockscreen-capable); a changing ptt
+entry point per trigger app; an always/never speech setting in this slice.

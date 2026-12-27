@@ -1,5 +1,6 @@
 package com.macjuu.nanoclawtalk.diagnostics
 
+import com.macjuu.nanoclawtalk.push.PushMetrics
 import com.macjuu.nanoclawtalk.voice.VoiceMetrics
 import org.junit.Assert.assertEquals
 import org.junit.Test
@@ -41,9 +42,32 @@ class DiagnosticsFormatterTest {
             Last STT: 1234 ms
             Last TTS start: 250 ms
             Foreground service: mediaPlayback
+            Push distributor: none
+            Push registration: not registered
+            Push endpoint: not sent
+            Push last wake: never; sync not checked; speech none
             """.trimIndent(),
             DiagnosticsFormatter.format(snapshot, voice),
         )
+    }
+
+    @Test
+    fun `formats push wake measurements without the endpoint or any content`() {
+        val push =
+            PushMetrics(
+                distributor = "io.heckel.ntfy",
+                registered = true,
+                endpointUploaded = true,
+                lastSyncOk = true,
+                lastOutcome = "spoke",
+            )
+        val report = DiagnosticsFormatter.format(snapshot, push = push)
+        val text = report.lines()
+        assertEquals("Push distributor: io.heckel.ntfy", text[9])
+        assertEquals("Push registration: registered", text[10])
+        assertEquals("Push endpoint: sent", text[11])
+        assertEquals("Push last wake: never; sync ok; speech spoke", text[12])
+        assertEquals(false, report.contains("https://"))
     }
 
     @Test
@@ -58,15 +82,16 @@ class DiagnosticsFormatterTest {
     @Test
     fun `sections are the single source and their rows flatten to the report`() {
         val voice = VoiceMetrics(onDeviceSttAvailable = true, lastTtsStartMs = 250)
-        val sections = DiagnosticsFormatter.sections(snapshot, voice)
+        val push = PushMetrics(distributor = "io.heckel.ntfy", registered = true, endpointUploaded = true)
+        val sections = DiagnosticsFormatter.sections(snapshot, voice, push)
         assertEquals(
-            listOf(DiagnosticsSectionKind.APP, DiagnosticsSectionKind.VOICE),
+            listOf(DiagnosticsSectionKind.APP, DiagnosticsSectionKind.VOICE, DiagnosticsSectionKind.PUSH),
             sections.map { it.kind },
         )
         val flat = sections.flatMap { section -> section.rows.map { "${it.label}: ${it.value}" } }
-        val report = DiagnosticsFormatter.format(snapshot, voice).lines()
+        val report = DiagnosticsFormatter.format(snapshot, voice, push).lines()
         assertEquals(DiagnosticsFormatter.header(snapshot), report.first())
         assertEquals(flat, report.drop(1))
-        assertEquals(8, flat.size)
+        assertEquals(12, flat.size)
     }
 }

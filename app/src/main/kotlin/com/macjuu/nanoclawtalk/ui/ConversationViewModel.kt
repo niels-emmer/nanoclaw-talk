@@ -4,9 +4,13 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.macjuu.nanoclawtalk.data.ChatItem
 import com.macjuu.nanoclawtalk.data.PendingVisual
+import com.macjuu.nanoclawtalk.data.ReplyRow
 import com.macjuu.nanoclawtalk.data.Sender
 import com.macjuu.nanoclawtalk.data.SyncStatus
 import com.macjuu.nanoclawtalk.data.ThreadRepository
+import com.macjuu.nanoclawtalk.push.PushManager
+import com.macjuu.nanoclawtalk.push.ReplyAnnouncer
+import com.macjuu.nanoclawtalk.push.TapToPlaySignal
 import com.macjuu.nanoclawtalk.settings.SettingsRepository
 import com.macjuu.nanoclawtalk.voice.VoiceDiagnostics
 import com.macjuu.nanoclawtalk.voice.VoiceRecorder
@@ -92,6 +96,9 @@ class ConversationViewModel
         private val recorder: VoiceRecorder,
         private val speaker: VoiceSpeaker,
         private val settingsRepository: SettingsRepository,
+        private val announcer: ReplyAnnouncer,
+        private val tapToPlay: TapToPlaySignal,
+        private val pushManager: PushManager,
     ) : ViewModel() {
         private val draft = MutableStateFlow("")
         private val resumed = MutableStateFlow(false)
@@ -151,11 +158,17 @@ class ConversationViewModel
                     if (baseline == null) {
                         // First emission: whatever replies exist are history, never spoken.
                         lastSeenReplySeq = maxReply
+                        announcer.markSpokenThrough(maxReply)
                         return@collect
                     }
                     if (shouldSpeakReplies(resumed.value, baseline, maxReply, sentSinceLaunch)) {
-                        val fresh = items.filter { it.sender == Sender.REPLY && (it.seq ?: 0L) > baseline }
-                        speaker.speak(fresh.joinToString("\n\n") { it.text })
+                        val fresh =
+                            items
+                                .filter { it.sender == Sender.REPLY && (it.seq ?: 0L) > baseline }
+                                .mapNotNull { item -> item.seq?.let { seq -> ReplyRow(seq, item.text) } }
+                        // The announcer double-checks the persisted last_spoken_seq, so a reply
+                        // already spoken by the push path is never spoken again here.
+                        announcer.speakNewReplies(fresh)
                     }
                     if (maxReply > baseline) lastSeenReplySeq = maxReply
                 }
@@ -207,10 +220,22 @@ class ConversationViewModel
             }
         }
 
-        /** Called on every resume (including a notification tap): replay the cursor. */
+        /**
+         * Called on every resume (including a notification tap): replay the cursor, retry a
+         * pending push-endpoint upload, and honour a one-shot tap-to-play request by speaking
+         * the latest unspoken reply (the persisted last_spoken_seq prevents any double-speak).
+         */
         fun onResumed() {
             resumed.value = true
-            viewModelScope.launch { repository.sync() }
+            pushManager.retryUpload()
+            viewModelScope.launch {
+                val synced = repository.sync()
+                // Consume only on a successful sync: a failed sync leaves the request pending
+                // so the next resume can still play the reply.
+                if (synced && tapToPlay.consume()) {
+                    announcer.speakNewReplies(repository.replies())
+                }
+            }
         }
 
         /** Leaving the foreground cancels listening and stops any speech immediately. */

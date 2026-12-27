@@ -45,6 +45,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.macjuu.nanoclawtalk.BuildConfig
 import com.macjuu.nanoclawtalk.R
+import com.macjuu.nanoclawtalk.push.PushDiagnostics
 import com.macjuu.nanoclawtalk.ui.components.ScreenTopBar
 import com.macjuu.nanoclawtalk.ui.components.SectionCard
 import com.macjuu.nanoclawtalk.ui.theme.AppTheme
@@ -78,9 +79,10 @@ fun currentDiagnosticsSnapshot(context: Context): DiagnosticsSnapshot {
 fun DiagnosticsScreen(onBack: () -> Unit) {
     val context = LocalContext.current
     val voiceMetrics by VoiceDiagnostics.metrics.collectAsStateWithLifecycle()
+    val pushMetrics by PushDiagnostics.metrics.collectAsStateWithLifecycle()
     val snapshot = remember { currentDiagnosticsSnapshot(context) }
-    val sections = DiagnosticsFormatter.sections(snapshot, voiceMetrics)
-    val report = DiagnosticsFormatter.format(snapshot, voiceMetrics)
+    val sections = DiagnosticsFormatter.sections(snapshot, voiceMetrics, pushMetrics)
+    val report = DiagnosticsFormatter.format(snapshot, voiceMetrics, pushMetrics)
     DiagnosticsScreenContent(
         snapshot = snapshot,
         sections = sections,
@@ -257,4 +259,5 @@ private fun sectionTitleRes(kind: DiagnosticsSectionKind): Int =
     when (kind) {
         DiagnosticsSectionKind.APP -> R.string.diagnostics_section_app
         DiagnosticsSectionKind.VOICE -> R.string.diagnostics_section_voice
+        DiagnosticsSectionKind.PUSH -> R.string.diagnostics_section_push
     }

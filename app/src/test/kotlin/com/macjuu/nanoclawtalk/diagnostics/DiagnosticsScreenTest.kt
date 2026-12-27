@@ -4,6 +4,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import com.macjuu.nanoclawtalk.ui.theme.NanoClawTalkTheme
 import com.macjuu.nanoclawtalk.voice.VoiceMetrics
 import org.junit.Assert.assertEquals
@@ -68,17 +69,24 @@ class DiagnosticsScreenTest {
     }
 
     @Test
-    fun `copy and share buttons invoke their callbacks`() {
+    fun `the copy button invokes its callback`() {
         var copied = 0
-        var shared = 0
-        show(onCopy = { copied++ }, onShare = { shared++ })
+        show(onCopy = { copied++ })
 
-        compose.onNodeWithText("Copy").performClick()
-        compose.waitForIdle()
-        compose.onNodeWithText("Share").performClick()
+        compose.onNodeWithText("Copy").performScrollTo().performClick()
         compose.waitForIdle()
 
         assertEquals(1, copied)
+    }
+
+    @Test
+    fun `the share button invokes its callback`() {
+        var shared = 0
+        show(onShare = { shared++ })
+
+        compose.onNodeWithText("Share").performScrollTo().performClick()
+        compose.waitForIdle()
+
         assertEquals(1, shared)
     }
 }

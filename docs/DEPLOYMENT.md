@@ -118,6 +118,53 @@ The mobile channel lives in the nanoclaw fork on office-pc (`src/channels/mobile
 
 No endorsement changes for Slice 0's install steps. Slice 1 is version `0.2.0` (versionCode 2).
 
+## Slice 5 — UnifiedPush wake-and-speak + PTT trigger
+
+### Host (nanoclaw fork, office-pc, `feat/mobile-channel` — not in this repo)
+
+- Optional `MOBILE_PUSH_ALLOWED_HOST` in `.env`; default = host of `MOBILE_NTFY_URL`
+  (`ntfy.macjuu.com`).
+- `POST /webhook/mobile/push` (bearer) `{ "transport": "unifiedpush", "endpoint": "https://ntfy.macjuu.com/up…?up=1" }`
+  → stored atomically in `data/mobile-push.json` (0600); `DELETE` clears it. Validation:
+  https only, allow-listed host, `/up…` path, default port, no credentials, ≤ 2048 chars.
+- On turn completion the notifier publishes the opaque body `reply` to the stored endpoint
+  with `MOBILE_NTFY_TOKEN`; when no endpoint is stored (or the publish fails) it falls back
+  to the plain-topic ntfy ping. The `nanoclaw-mobile` token may write `up*` topics (server
+  default is read-write; anonymous is currently allowed too).
+- Rebuild + restart: `npm run build && systemctl --user restart nanoclaw-v2-f4bb9b8e.service`;
+  the log shows `Mobile channel: UnifiedPush endpoint registered` once the phone checks in.
+- Tests: `npx vitest run src/channels/mobile.test.ts src/channels/mobile-push.test.ts`.
+
+### Phone setup on the S24
+
+1. **Distributor**: the app selects `io.heckel.ntfy` as the UnifiedPush distributor on first
+   start (or the OS picker appears). Check Diagnostics → PUSH WAKE: distributor
+   `io.heckel.ntfy`, registration `registered`, endpoint `sent`.
+2. **Battery**: set the ntfy app to *Unrestricted* (Settings → Apps → ntfy → Battery →
+   Unrestricted) so its connection survives Doze; setting NanoClaw Talk to Unrestricted also
+   helps sibling wake reliability.
+3. **Do not force-stop NanoClaw Talk** — Android delivers no pushes to a force-stopped app
+   until it is opened again. After a reboot, open the app once.
+4. **Hardware trigger (Good Lock Routines+ / RegiStar)**:
+   - Routines+: Modes & Routines → new routine → trigger **Button action (Side)** → action
+     **Open an app or do an app action** → pick **Talk** (the mic-icon launcher entry) or the
+     app's **Talk** shortcut.
+   - RegiStar: Back-Tap / Side-Key press-and-hold → Open App → **Talk**.
+   - Tasker / any launch-intent picker: action `com.macjuu.nanoclawtalk.action.PTT` or deep
+     link `nanoclawtalk://ptt` (works while the device is unlocked; while locked those explicit
+     intents are refused — use the **Talk** launcher entry for lock-screen PTT).
+   - The normal NanoClaw Talk icon opens the full app; **Talk** opens only the PTT overlay. It
+     also shows in the launcher (deliberate: app pickers list both).
+5. **Lock screen**: PTT works with the screen locked and keeps it dark
+   (`showWhenLocked` + `turnScreenOn=false`). If One UI blocks microphone capture over the
+   keyguard, remove `android:showWhenLocked="true"` from `PttActivity` (unlocked-only
+   fallback).
+6. **Silent / Do Not Disturb**: replies are not spoken in silent/vibrate/DND; the notification
+   still appears and tapping it plays the latest unspoken reply once. Our notification has a
+   **Stop speaking** action; the orb in the chat stops speech too.
+7. **Fallback path**: with UnifiedPush unregistered, the plain-topic ntfy ping still works
+   (tap → app opens → speaks the latest unspoken reply).
+
 ## Google Play (later, optional)
 
 Not started. When it becomes a goal:
