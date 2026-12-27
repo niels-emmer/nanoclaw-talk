@@ -10,19 +10,14 @@ audio never leaves the phone except as text sent to your own host.
 > offline-friendly outbound queue, and speaks/listens on-device. Hardening is the remaining
 > slice — see [Roadmap](#roadmap) and [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md).
 
-## How it works (target design)
+## How it works
 
-```
-Phone (NanoClaw Talk)                         Your host (NanoClaw + Tailscale)
-┌────────────────────────────┐   HTTPS /    ┌──────────────────────────────────┐
-│ chat + push-to-talk voice  │  Tailscale   │ nanoclaw `mobile` channel        │
-│ cursor event replay        │─────────────▶│  POST …/messages  → 202 + cursor │
-│ on-device STT / TTS        │◀─────────────│  GET  …/events?after=<cursor>    │
-└─────────────┬──────────────┘              └──────────────────────────────────┘
-              │ ntfy app (opaque ping, deep link — no message content)
-              ▼
-   self-hosted ntfy  ──▶  notification: "Marvin replied — tap to open"
-```
+![NanoClaw Talk on the phone, the nanoclaw mobile channel on your host, the agent group behind it, and the opaque ntfy ping that wakes the app](docs/diagrams/how-it-works.svg)
+
+The host half of the picture — the nanoclaw `mobile` channel adapter — lives in your
+NanoClaw fork, not in this repo; this repo is the app. The diagram is generated from
+[`docs/diagrams/src/how-it-works.diagram.json`](docs/diagrams/src/how-it-works.diagram.json)
+(see [`docs/diagrams/README.md`](docs/diagrams/README.md) to rebuild it).
 
 - **Async transport, never a blocking request.** A turn can take minutes; the app posts an
   idempotent message, gets `202 {job_id, cursor}` immediately, and replays events by cursor
@@ -101,6 +96,7 @@ docker/android-build/       pinned JDK 21 + Android SDK toolchain image
 scripts/                    android-build.sh, secret-scan.sh, create-release-keystore.sh
 .github/workflows/          ci (gate), secrets (scan), release (signed APK)
 docs/                       ARCHITECTURE, DEVELOPMENT, DEPLOYMENT, decision-log, threat-models
+docs/diagrams/              how-it-works diagram: spec → .excalidraw → rendered .svg
 gradle/libs.versions.toml   version catalog (source of truth for pins)
 ```
 

@@ -1,0 +1,1056 @@
+{
+  "type": "excalidraw",
+  "version": 2,
+  "source": "https://excalidraw.com",
+  "elements": [
+    {
+      "id": "phone",
+      "type": "frame",
+      "x": 52,
+      "y": 58,
+      "width": 412,
+      "height": 505,
+      "angle": 0,
+      "strokeColor": "#1971c2",
+      "backgroundColor": "transparent",
+      "fillStyle": "solid",
+      "strokeWidth": 2,
+      "strokeStyle": "solid",
+      "roundness": null,
+      "roughness": 0,
+      "opacity": 100,
+      "seed": 1126164786,
+      "version": 1,
+      "versionNonce": 291796841,
+      "index": null,
+      "isDeleted": false,
+      "groupIds": [],
+      "frameId": null,
+      "boundElements": [],
+      "updated": 1798399243406,
+      "link": null,
+      "locked": false,
+      "name": "Phone",
+      "customData": {
+        "excalidrawGenerators": {
+          "source": "docs/diagrams/src/how-it-works.diagram.json",
+          "generator": "excalidraw-diagrams@1"
+        }
+      }
+    },
+    {
+      "id": "host",
+      "type": "frame",
+      "x": 672,
+      "y": 58,
+      "width": 1136,
+      "height": 200,
+      "angle": 0,
+      "strokeColor": "#2f9e44",
+      "backgroundColor": "transparent",
+      "fillStyle": "solid",
+      "strokeWidth": 2,
+      "strokeStyle": "solid",
+      "roundness": null,
+      "roughness": 0,
+      "opacity": 100,
+      "seed": 182054824,
+      "version": 1,
+      "versionNonce": 1737760488,
+      "index": null,
+      "isDeleted": false,
+      "groupIds": [],
+      "frameId": null,
+      "boundElements": [],
+      "updated": 1798399243406,
+      "link": null,
+      "locked": false,
+      "name": "Your host — NanoClaw + Tailscale",
+      "customData": {
+        "excalidrawGenerators": {
+          "source": "docs/diagrams/src/how-it-works.diagram.json",
+          "generator": "excalidraw-diagrams@1"
+        }
+      }
+    },
+    {
+      "id": "app",
+      "type": "rectangle",
+      "x": 80,
+      "y": 110,
+      "width": 340,
+      "height": 115,
+      "angle": 0,
+      "strokeColor": "#1971c2",
+      "backgroundColor": "#e7f5ff",
+      "fillStyle": "solid",
+      "strokeWidth": 2,
+      "strokeStyle": "solid",
+      "roundness": {
+        "type": 3
+      },
+      "roughness": 0,
+      "opacity": 100,
+      "seed": 1783763982,
+      "version": 1,
+      "versionNonce": 1650356077,
+      "index": null,
+      "isDeleted": false,
+      "groupIds": [],
+      "frameId": "phone",
+      "boundElements": [
+        {
+          "type": "text",
+          "id": "bIjxPwOGrc3mkmae"
+        },
+        {
+          "type": "arrow",
+          "id": "e-1"
+        },
+        {
+          "type": "arrow",
+          "id": "e-5"
+        }
+      ],
+      "updated": 1798399243406,
+      "link": null,
+      "locked": false,
+      "customData": {
+        "excalidrawGenerators": {
+          "source": "docs/diagrams/src/how-it-works.diagram.json",
+          "generator": "excalidraw-diagrams@1"
+        }
+      }
+    },
+    {
+      "id": "bIjxPwOGrc3mkmae",
+      "type": "text",
+      "x": 107,
+      "y": 130,
+      "width": 286,
+      "height": 75,
+      "angle": 0,
+      "strokeColor": "#1971c2",
+      "backgroundColor": "transparent",
+      "fillStyle": "solid",
+      "strokeWidth": 2,
+      "strokeStyle": "solid",
+      "roundness": null,
+      "roughness": 0,
+      "opacity": 100,
+      "seed": 942399888,
+      "version": 1,
+      "versionNonce": 1920704731,
+      "index": null,
+      "isDeleted": false,
+      "groupIds": [],
+      "frameId": "phone",
+      "boundElements": [],
+      "updated": 1798399243407,
+      "link": null,
+      "locked": false,
+      "text": "NanoClaw Talk\nCompose UI · cursor replay\non-device STT / TTS",
+      "originalText": "NanoClaw Talk\nCompose UI · cursor replay\non-device STT / TTS",
+      "fontSize": 20,
+      "fontFamily": 2,
+      "textAlign": "center",
+      "verticalAlign": "middle",
+      "containerId": "app",
+      "autoResize": true,
+      "lineHeight": 1.25,
+      "customData": {
+        "excalidrawGenerators": {
+          "source": "docs/diagrams/src/how-it-works.diagram.json",
+          "generator": "excalidraw-diagrams@1"
+        }
+      }
+    },
+    {
+      "id": "notif",
+      "type": "rectangle",
+      "x": 80,
+      "y": 420,
+      "width": 356,
+      "height": 115,
+      "angle": 0,
+      "strokeColor": "#6741d9",
+      "backgroundColor": "#f3f0ff",
+      "fillStyle": "solid",
+      "strokeWidth": 2,
+      "strokeStyle": "solid",
+      "roundness": {
+        "type": 3
+      },
+      "roughness": 0,
+      "opacity": 100,
+      "seed": 1654161540,
+      "version": 1,
+      "versionNonce": 1555084791,
+      "index": null,
+      "isDeleted": false,
+      "groupIds": [],
+      "frameId": "phone",
+      "boundElements": [
+        {
+          "type": "text",
+          "id": "l5Pjg6u2m5MnM8yd"
+        },
+        {
+          "type": "arrow",
+          "id": "e-4"
+        },
+        {
+          "type": "arrow",
+          "id": "e-5"
+        }
+      ],
+      "updated": 1798399243407,
+      "link": null,
+      "locked": false,
+      "customData": {
+        "excalidrawGenerators": {
+          "source": "docs/diagrams/src/how-it-works.diagram.json",
+          "generator": "excalidraw-diagrams@1"
+        }
+      }
+    },
+    {
+      "id": "l5Pjg6u2m5MnM8yd",
+      "type": "text",
+      "x": 137,
+      "y": 440,
+      "width": 243,
+      "height": 75,
+      "angle": 0,
+      "strokeColor": "#6741d9",
+      "backgroundColor": "transparent",
+      "fillStyle": "solid",
+      "strokeWidth": 2,
+      "strokeStyle": "solid",
+      "roundness": null,
+      "roughness": 0,
+      "opacity": 100,
+      "seed": 1337218707,
+      "version": 1,
+      "versionNonce": 1784597618,
+      "index": null,
+      "isDeleted": false,
+      "groupIds": [],
+      "frameId": "phone",
+      "boundElements": [],
+      "updated": 1798399243407,
+      "link": null,
+      "locked": false,
+      "text": "ntfy Android app\n\"<assistant> replied —\ntap to open\"",
+      "originalText": "ntfy Android app\n\"<assistant> replied —\ntap to open\"",
+      "fontSize": 20,
+      "fontFamily": 2,
+      "textAlign": "center",
+      "verticalAlign": "middle",
+      "containerId": "notif",
+      "autoResize": true,
+      "lineHeight": 1.25,
+      "customData": {
+        "excalidrawGenerators": {
+          "source": "docs/diagrams/src/how-it-works.diagram.json",
+          "generator": "excalidraw-diagrams@1"
+        }
+      }
+    },
+    {
+      "id": "channel",
+      "type": "rectangle",
+      "x": 700,
+      "y": 110,
+      "width": 400,
+      "height": 120,
+      "angle": 0,
+      "strokeColor": "#2f9e44",
+      "backgroundColor": "#ebfbee",
+      "fillStyle": "solid",
+      "strokeWidth": 2,
+      "strokeStyle": "solid",
+      "roundness": null,
+      "roughness": 0,
+      "opacity": 100,
+      "seed": 9277091,
+      "version": 1,
+      "versionNonce": 591422515,
+      "index": null,
+      "isDeleted": false,
+      "groupIds": [],
+      "frameId": "host",
+      "boundElements": [
+        {
+          "type": "text",
+          "id": "mKngGi3jKj9tdmEQ"
+        },
+        {
+          "type": "arrow",
+          "id": "e-1"
+        },
+        {
+          "type": "arrow",
+          "id": "e-2"
+        },
+        {
+          "type": "arrow",
+          "id": "e-3"
+        }
+      ],
+      "updated": 1798399243407,
+      "link": null,
+      "locked": false,
+      "customData": {
+        "excalidrawGenerators": {
+          "source": "docs/diagrams/src/how-it-works.diagram.json",
+          "generator": "excalidraw-diagrams@1"
+        }
+      }
+    },
+    {
+      "id": "mKngGi3jKj9tdmEQ",
+      "type": "text",
+      "x": 735,
+      "y": 133,
+      "width": 330,
+      "height": 75,
+      "angle": 0,
+      "strokeColor": "#2f9e44",
+      "backgroundColor": "transparent",
+      "fillStyle": "solid",
+      "strokeWidth": 2,
+      "strokeStyle": "solid",
+      "roundness": null,
+      "roughness": 0,
+      "opacity": 100,
+      "seed": 852594005,
+      "version": 1,
+      "versionNonce": 612375496,
+      "index": null,
+      "isDeleted": false,
+      "groupIds": [],
+      "frameId": "host",
+      "boundElements": [],
+      "updated": 1798399243407,
+      "link": null,
+      "locked": false,
+      "text": "nanoclaw mobile channel\nPOST …/messages → 202 + cursor\nGET …/events?after=<cursor>",
+      "originalText": "nanoclaw mobile channel\nPOST …/messages → 202 + cursor\nGET …/events?after=<cursor>",
+      "fontSize": 20,
+      "fontFamily": 2,
+      "textAlign": "center",
+      "verticalAlign": "middle",
+      "containerId": "channel",
+      "autoResize": true,
+      "lineHeight": 1.25,
+      "customData": {
+        "excalidrawGenerators": {
+          "source": "docs/diagrams/src/how-it-works.diagram.json",
+          "generator": "excalidraw-diagrams@1"
+        }
+      }
+    },
+    {
+      "id": "agent",
+      "type": "rectangle",
+      "x": 1380,
+      "y": 110,
+      "width": 400,
+      "height": 90,
+      "angle": 0,
+      "strokeColor": "#2f9e44",
+      "backgroundColor": "#ebfbee",
+      "fillStyle": "solid",
+      "strokeWidth": 2,
+      "strokeStyle": "solid",
+      "roundness": null,
+      "roughness": 0,
+      "opacity": 100,
+      "seed": 1499828013,
+      "version": 1,
+      "versionNonce": 2135018377,
+      "index": null,
+      "isDeleted": false,
+      "groupIds": [],
+      "frameId": "host",
+      "boundElements": [
+        {
+          "type": "text",
+          "id": "3BAYoJD4BthFERY3"
+        },
+        {
+          "type": "arrow",
+          "id": "e-2"
+        }
+      ],
+      "updated": 1798399243407,
+      "link": null,
+      "locked": false,
+      "customData": {
+        "excalidrawGenerators": {
+          "source": "docs/diagrams/src/how-it-works.diagram.json",
+          "generator": "excalidraw-diagrams@1"
+        }
+      }
+    },
+    {
+      "id": "3BAYoJD4BthFERY3",
+      "type": "text",
+      "x": 1398,
+      "y": 130,
+      "width": 364,
+      "height": 50,
+      "angle": 0,
+      "strokeColor": "#2f9e44",
+      "backgroundColor": "transparent",
+      "fillStyle": "solid",
+      "strokeWidth": 2,
+      "strokeStyle": "solid",
+      "roundness": null,
+      "roughness": 0,
+      "opacity": 100,
+      "seed": 1416729831,
+      "version": 1,
+      "versionNonce": 1868772132,
+      "index": null,
+      "isDeleted": false,
+      "groupIds": [],
+      "frameId": "host",
+      "boundElements": [],
+      "updated": 1798399243407,
+      "link": null,
+      "locked": false,
+      "text": "agent group \"Marvin\"\nsession_mode: shared · own thread",
+      "originalText": "agent group \"Marvin\"\nsession_mode: shared · own thread",
+      "fontSize": 20,
+      "fontFamily": 2,
+      "textAlign": "center",
+      "verticalAlign": "middle",
+      "containerId": "agent",
+      "autoResize": true,
+      "lineHeight": 1.25,
+      "customData": {
+        "excalidrawGenerators": {
+          "source": "docs/diagrams/src/how-it-works.diagram.json",
+          "generator": "excalidraw-diagrams@1"
+        }
+      }
+    },
+    {
+      "id": "ntfy",
+      "type": "rectangle",
+      "x": 700,
+      "y": 360,
+      "width": 380,
+      "height": 90,
+      "angle": 0,
+      "strokeColor": "#6741d9",
+      "backgroundColor": "#f3f0ff",
+      "fillStyle": "solid",
+      "strokeWidth": 2,
+      "strokeStyle": "solid",
+      "roundness": null,
+      "roughness": 0,
+      "opacity": 100,
+      "seed": 1464875520,
+      "version": 1,
+      "versionNonce": 1147166497,
+      "index": null,
+      "isDeleted": false,
+      "groupIds": [],
+      "frameId": null,
+      "boundElements": [
+        {
+          "type": "text",
+          "id": "1ghJrzqnzbV9LV6C"
+        },
+        {
+          "type": "arrow",
+          "id": "e-3"
+        },
+        {
+          "type": "arrow",
+          "id": "e-4"
+        }
+      ],
+      "updated": 1798399243407,
+      "link": null,
+      "locked": false,
+      "customData": {
+        "excalidrawGenerators": {
+          "source": "docs/diagrams/src/how-it-works.diagram.json",
+          "generator": "excalidraw-diagrams@1"
+        }
+      }
+    },
+    {
+      "id": "1ghJrzqnzbV9LV6C",
+      "type": "text",
+      "x": 731,
+      "y": 380,
+      "width": 319,
+      "height": 50,
+      "angle": 0,
+      "strokeColor": "#6741d9",
+      "backgroundColor": "transparent",
+      "fillStyle": "solid",
+      "strokeWidth": 2,
+      "strokeStyle": "solid",
+      "roundness": null,
+      "roughness": 0,
+      "opacity": 100,
+      "seed": 407157515,
+      "version": 1,
+      "versionNonce": 1672568188,
+      "index": null,
+      "isDeleted": false,
+      "groupIds": [],
+      "frameId": null,
+      "boundElements": [],
+      "updated": 1798399243407,
+      "link": null,
+      "locked": false,
+      "text": "self-hosted ntfy\nprotected topic · opaque ping",
+      "originalText": "self-hosted ntfy\nprotected topic · opaque ping",
+      "fontSize": 20,
+      "fontFamily": 2,
+      "textAlign": "center",
+      "verticalAlign": "middle",
+      "containerId": "ntfy",
+      "autoResize": true,
+      "lineHeight": 1.25,
+      "customData": {
+        "excalidrawGenerators": {
+          "source": "docs/diagrams/src/how-it-works.diagram.json",
+          "generator": "excalidraw-diagrams@1"
+        }
+      }
+    },
+    {
+      "id": "e-1",
+      "type": "arrow",
+      "x": 420,
+      "y": 168,
+      "width": 280,
+      "height": 1,
+      "angle": 0,
+      "strokeColor": "#1971c2",
+      "backgroundColor": "transparent",
+      "fillStyle": "solid",
+      "strokeWidth": 2,
+      "strokeStyle": "solid",
+      "roundness": {
+        "type": 2
+      },
+      "roughness": 0,
+      "opacity": 100,
+      "seed": 625929802,
+      "version": 1,
+      "versionNonce": 709195388,
+      "index": null,
+      "isDeleted": false,
+      "groupIds": [],
+      "frameId": null,
+      "boundElements": [],
+      "updated": 1798399243407,
+      "link": null,
+      "locked": false,
+      "points": [
+        [
+          0,
+          0
+        ],
+        [
+          280,
+          1
+        ]
+      ],
+      "lastCommittedPoint": null,
+      "startBinding": {
+        "elementId": "app",
+        "focus": 0,
+        "gap": 5
+      },
+      "endBinding": {
+        "elementId": "channel",
+        "focus": 0,
+        "gap": 5
+      },
+      "startArrowhead": null,
+      "endArrowhead": "arrow",
+      "elbowed": false,
+      "customData": {
+        "excalidrawGenerators": {
+          "source": "docs/diagrams/src/how-it-works.diagram.json",
+          "generator": "excalidraw-diagrams@1"
+        }
+      }
+    },
+    {
+      "id": "RavewEC_7EhJZP-o",
+      "type": "text",
+      "x": 472,
+      "y": 123,
+      "width": 176,
+      "height": 40,
+      "angle": 0,
+      "strokeColor": "#1971c2",
+      "backgroundColor": "transparent",
+      "fillStyle": "solid",
+      "strokeWidth": 2,
+      "strokeStyle": "solid",
+      "roundness": null,
+      "roughness": 0,
+      "opacity": 100,
+      "seed": 502603929,
+      "version": 1,
+      "versionNonce": 1669609710,
+      "index": null,
+      "isDeleted": false,
+      "groupIds": [],
+      "frameId": null,
+      "boundElements": [],
+      "updated": 1798399243407,
+      "link": null,
+      "locked": false,
+      "text": "HTTPS over Tailscale\nbearer token",
+      "originalText": "HTTPS over Tailscale\nbearer token",
+      "fontSize": 16,
+      "fontFamily": 2,
+      "textAlign": "center",
+      "verticalAlign": "middle",
+      "containerId": null,
+      "autoResize": true,
+      "lineHeight": 1.25,
+      "customData": {
+        "excalidrawGenerators": {
+          "source": "docs/diagrams/src/how-it-works.diagram.json",
+          "generator": "excalidraw-diagrams@1"
+        },
+        "edgeLabelFor": "e-1"
+      }
+    },
+    {
+      "id": "e-2",
+      "type": "arrow",
+      "x": 1100,
+      "y": 166,
+      "width": 280,
+      "height": 6,
+      "angle": 0,
+      "strokeColor": "#2f9e44",
+      "backgroundColor": "transparent",
+      "fillStyle": "solid",
+      "strokeWidth": 2,
+      "strokeStyle": "solid",
+      "roundness": {
+        "type": 2
+      },
+      "roughness": 0,
+      "opacity": 100,
+      "seed": 548214326,
+      "version": 1,
+      "versionNonce": 860938203,
+      "index": null,
+      "isDeleted": false,
+      "groupIds": [],
+      "frameId": "host",
+      "boundElements": [],
+      "updated": 1798399243407,
+      "link": null,
+      "locked": false,
+      "points": [
+        [
+          0,
+          0
+        ],
+        [
+          280,
+          -6
+        ]
+      ],
+      "lastCommittedPoint": null,
+      "startBinding": {
+        "elementId": "channel",
+        "focus": 0,
+        "gap": 5
+      },
+      "endBinding": {
+        "elementId": "agent",
+        "focus": 0,
+        "gap": 5
+      },
+      "startArrowhead": null,
+      "endArrowhead": "arrow",
+      "elbowed": false,
+      "customData": {
+        "excalidrawGenerators": {
+          "source": "docs/diagrams/src/how-it-works.diagram.json",
+          "generator": "excalidraw-diagrams@1"
+        }
+      }
+    },
+    {
+      "id": "cQRkLfd6qj7aWjht",
+      "type": "text",
+      "x": 1134,
+      "y": 137,
+      "width": 212,
+      "height": 20,
+      "angle": 0,
+      "strokeColor": "#2f9e44",
+      "backgroundColor": "transparent",
+      "fillStyle": "solid",
+      "strokeWidth": 2,
+      "strokeStyle": "solid",
+      "roundness": null,
+      "roughness": 0,
+      "opacity": 100,
+      "seed": 1415697659,
+      "version": 1,
+      "versionNonce": 1615413465,
+      "index": null,
+      "isDeleted": false,
+      "groupIds": [],
+      "frameId": "host",
+      "boundElements": [],
+      "updated": 1798399243407,
+      "link": null,
+      "locked": false,
+      "text": "inbound.db / outbound.db",
+      "originalText": "inbound.db / outbound.db",
+      "fontSize": 16,
+      "fontFamily": 3,
+      "textAlign": "center",
+      "verticalAlign": "middle",
+      "containerId": null,
+      "autoResize": true,
+      "lineHeight": 1.25,
+      "customData": {
+        "excalidrawGenerators": {
+          "source": "docs/diagrams/src/how-it-works.diagram.json",
+          "generator": "excalidraw-diagrams@1"
+        },
+        "edgeLabelFor": "e-2"
+      }
+    },
+    {
+      "id": "e-3",
+      "type": "arrow",
+      "x": 897,
+      "y": 230,
+      "width": 6,
+      "height": 130,
+      "angle": 0,
+      "strokeColor": "#6741d9",
+      "backgroundColor": "transparent",
+      "fillStyle": "solid",
+      "strokeWidth": 2,
+      "strokeStyle": "dashed",
+      "roundness": {
+        "type": 2
+      },
+      "roughness": 0,
+      "opacity": 100,
+      "seed": 1388642834,
+      "version": 1,
+      "versionNonce": 2056161924,
+      "index": null,
+      "isDeleted": false,
+      "groupIds": [],
+      "frameId": null,
+      "boundElements": [],
+      "updated": 1798399243407,
+      "link": null,
+      "locked": false,
+      "points": [
+        [
+          0,
+          0
+        ],
+        [
+          -6,
+          130
+        ]
+      ],
+      "lastCommittedPoint": null,
+      "startBinding": {
+        "elementId": "channel",
+        "focus": 0,
+        "gap": 5
+      },
+      "endBinding": {
+        "elementId": "ntfy",
+        "focus": 0,
+        "gap": 5
+      },
+      "startArrowhead": null,
+      "endArrowhead": "arrow",
+      "elbowed": false,
+      "customData": {
+        "excalidrawGenerators": {
+          "source": "docs/diagrams/src/how-it-works.diagram.json",
+          "generator": "excalidraw-diagrams@1"
+        }
+      }
+    },
+    {
+      "id": "4w2cpSFnFlA9ibVY",
+      "type": "text",
+      "x": 905,
+      "y": 285,
+      "width": 203,
+      "height": 20,
+      "angle": 0,
+      "strokeColor": "#6741d9",
+      "backgroundColor": "transparent",
+      "fillStyle": "solid",
+      "strokeWidth": 2,
+      "strokeStyle": "solid",
+      "roundness": null,
+      "roughness": 0,
+      "opacity": 100,
+      "seed": 1113224938,
+      "version": 1,
+      "versionNonce": 1403456513,
+      "index": null,
+      "isDeleted": false,
+      "groupIds": [],
+      "frameId": null,
+      "boundElements": [],
+      "updated": 1798399243407,
+      "link": null,
+      "locked": false,
+      "text": "opaque ping + deep link",
+      "originalText": "opaque ping + deep link",
+      "fontSize": 16,
+      "fontFamily": 2,
+      "textAlign": "center",
+      "verticalAlign": "middle",
+      "containerId": null,
+      "autoResize": true,
+      "lineHeight": 1.25,
+      "customData": {
+        "excalidrawGenerators": {
+          "source": "docs/diagrams/src/how-it-works.diagram.json",
+          "generator": "excalidraw-diagrams@1"
+        },
+        "edgeLabelFor": "e-3"
+      }
+    },
+    {
+      "id": "e-4",
+      "type": "arrow",
+      "x": 700,
+      "y": 427,
+      "width": 264,
+      "height": 30,
+      "angle": 0,
+      "strokeColor": "#6741d9",
+      "backgroundColor": "transparent",
+      "fillStyle": "solid",
+      "strokeWidth": 2,
+      "strokeStyle": "solid",
+      "roundness": {
+        "type": 2
+      },
+      "roughness": 0,
+      "opacity": 100,
+      "seed": 409001556,
+      "version": 1,
+      "versionNonce": 123576516,
+      "index": null,
+      "isDeleted": false,
+      "groupIds": [],
+      "frameId": null,
+      "boundElements": [],
+      "updated": 1798399243407,
+      "link": null,
+      "locked": false,
+      "points": [
+        [
+          0,
+          0
+        ],
+        [
+          -264,
+          30
+        ]
+      ],
+      "lastCommittedPoint": null,
+      "startBinding": {
+        "elementId": "ntfy",
+        "focus": 0,
+        "gap": 5
+      },
+      "endBinding": {
+        "elementId": "notif",
+        "focus": 0,
+        "gap": 5
+      },
+      "startArrowhead": null,
+      "endArrowhead": "arrow",
+      "elbowed": false,
+      "customData": {
+        "excalidrawGenerators": {
+          "source": "docs/diagrams/src/how-it-works.diagram.json",
+          "generator": "excalidraw-diagrams@1"
+        }
+      }
+    },
+    {
+      "id": "NUJNgRLZBiWTD0-W",
+      "type": "text",
+      "x": 515,
+      "y": 416,
+      "width": 106,
+      "height": 20,
+      "angle": 0,
+      "strokeColor": "#6741d9",
+      "backgroundColor": "transparent",
+      "fillStyle": "solid",
+      "strokeWidth": 2,
+      "strokeStyle": "solid",
+      "roundness": null,
+      "roughness": 0,
+      "opacity": 100,
+      "seed": 713171408,
+      "version": 1,
+      "versionNonce": 491662088,
+      "index": null,
+      "isDeleted": false,
+      "groupIds": [],
+      "frameId": null,
+      "boundElements": [],
+      "updated": 1798399243407,
+      "link": null,
+      "locked": false,
+      "text": "notification",
+      "originalText": "notification",
+      "fontSize": 16,
+      "fontFamily": 2,
+      "textAlign": "center",
+      "verticalAlign": "middle",
+      "containerId": null,
+      "autoResize": true,
+      "lineHeight": 1.25,
+      "customData": {
+        "excalidrawGenerators": {
+          "source": "docs/diagrams/src/how-it-works.diagram.json",
+          "generator": "excalidraw-diagrams@1"
+        },
+        "edgeLabelFor": "e-4"
+      }
+    },
+    {
+      "id": "e-5",
+      "type": "arrow",
+      "x": 257,
+      "y": 420,
+      "width": 5,
+      "height": 195,
+      "angle": 0,
+      "strokeColor": "#1971c2",
+      "backgroundColor": "transparent",
+      "fillStyle": "solid",
+      "strokeWidth": 2,
+      "strokeStyle": "dashed",
+      "roundness": {
+        "type": 2
+      },
+      "roughness": 0,
+      "opacity": 100,
+      "seed": 459126052,
+      "version": 1,
+      "versionNonce": 1709499990,
+      "index": null,
+      "isDeleted": false,
+      "groupIds": [],
+      "frameId": "phone",
+      "boundElements": [],
+      "updated": 1798399243407,
+      "link": null,
+      "locked": false,
+      "points": [
+        [
+          0,
+          0
+        ],
+        [
+          -5,
+          -195
+        ]
+      ],
+      "lastCommittedPoint": null,
+      "startBinding": {
+        "elementId": "notif",
+        "focus": 0,
+        "gap": 5
+      },
+      "endBinding": {
+        "elementId": "app",
+        "focus": 0,
+        "gap": 5
+      },
+      "startArrowhead": null,
+      "endArrowhead": "arrow",
+      "elbowed": false,
+      "customData": {
+        "excalidrawGenerators": {
+          "source": "docs/diagrams/src/how-it-works.diagram.json",
+          "generator": "excalidraw-diagrams@1"
+        }
+      }
+    },
+    {
+      "id": "nxG8tApz9vg0yfFW",
+      "type": "text",
+      "x": 264,
+      "y": 303,
+      "width": 141,
+      "height": 40,
+      "angle": 0,
+      "strokeColor": "#1971c2",
+      "backgroundColor": "transparent",
+      "fillStyle": "solid",
+      "strokeWidth": 2,
+      "strokeStyle": "solid",
+      "roundness": null,
+      "roughness": 0,
+      "opacity": 100,
+      "seed": 1988518208,
+      "version": 1,
+      "versionNonce": 1711722177,
+      "index": null,
+      "isDeleted": false,
+      "groupIds": [],
+      "frameId": "phone",
+      "boundElements": [],
+      "updated": 1798399243407,
+      "link": null,
+      "locked": false,
+      "text": "tap → deep link\nreplay by cursor",
+      "originalText": "tap → deep link\nreplay by cursor",
+      "fontSize": 16,
+      "fontFamily": 2,
+      "textAlign": "center",
+      "verticalAlign": "middle",
+      "containerId": null,
+      "autoResize": true,
+      "lineHeight": 1.25,
+      "customData": {
+        "excalidrawGenerators": {
+          "source": "docs/diagrams/src/how-it-works.diagram.json",
+          "generator": "excalidraw-diagrams@1"
+        },
+        "edgeLabelFor": "e-5"
+      }
+    }
+  ],
+  "appState": {
+    "viewBackgroundColor": "#ffffff",
+    "gridSize": null
+  },
+  "files": {}
+}

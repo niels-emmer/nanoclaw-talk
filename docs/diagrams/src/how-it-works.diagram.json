@@ -1,0 +1,101 @@
+{
+  "title": "NanoClaw Talk — how it works",
+  "nodes": [
+    {
+      "id": "app",
+      "label": "NanoClaw Talk",
+      "note": "Compose UI · cursor replay\non-device STT / TTS",
+      "kind": "pill",
+      "color": "blue",
+      "x": 80,
+      "y": 110,
+      "width": 340,
+      "height": 115
+    },
+    {
+      "id": "notif",
+      "label": "ntfy Android app",
+      "note": "\"<assistant> replied —\ntap to open\"",
+      "kind": "pill",
+      "color": "violet",
+      "x": 80,
+      "y": 420,
+      "width": 356,
+      "height": 115
+    },
+    {
+      "id": "channel",
+      "label": "nanoclaw mobile channel",
+      "note": "POST …/messages → 202 + cursor\nGET …/events?after=<cursor>",
+      "color": "green",
+      "x": 700,
+      "y": 110,
+      "width": 400,
+      "height": 120
+    },
+    {
+      "id": "agent",
+      "label": "agent group \"Marvin\"",
+      "note": "session_mode: shared · own thread",
+      "color": "green",
+      "x": 1380,
+      "y": 110,
+      "width": 400,
+      "height": 90
+    },
+    {
+      "id": "ntfy",
+      "label": "self-hosted ntfy",
+      "note": "protected topic · opaque ping",
+      "color": "violet",
+      "x": 700,
+      "y": 360,
+      "width": 380,
+      "height": 90
+    }
+  ],
+  "edges": [
+    {
+      "from": "app",
+      "to": "channel",
+      "label": "HTTPS over Tailscale\nbearer token",
+      "color": "blue"
+    },
+    {
+      "from": "channel",
+      "to": "agent",
+      "label": "inbound.db / outbound.db",
+      "font": "code",
+      "color": "green"
+    },
+    {
+      "from": "channel",
+      "to": "ntfy",
+      "label": "opaque ping + deep link",
+      "style": "dashed",
+      "color": "violet"
+    },
+    {
+      "from": "ntfy",
+      "to": "notif",
+      "label": "notification",
+      "color": "violet"
+    },
+    {
+      "from": "notif",
+      "to": "app",
+      "label": "tap → deep link\nreplay by cursor",
+      "style": "dashed",
+      "color": "blue"
+    }
+  ],
+  "groups": [
+    { "id": "phone", "label": "Phone", "nodes": ["app", "notif"], "color": "blue" },
+    {
+      "id": "host",
+      "label": "Your host — NanoClaw + Tailscale",
+      "nodes": ["channel", "agent"],
+      "color": "green"
+    }
+  ]
+}
