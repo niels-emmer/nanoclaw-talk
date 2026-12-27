@@ -53,10 +53,14 @@ data class EventsResponse(
     @SerialName("next_cursor") val nextCursor: Long,
 )
 
-/** Register the UnifiedPush endpoint with the host (Slice 5 wake-and-speak). */
+/**
+ * Register the UnifiedPush endpoint with the host (Slice 5 wake-and-speak).
+ * `transport` deliberately has no default: kotlinx.serialization omits default values, and
+ * the host requires the field to be present on the wire.
+ */
 @Serializable
 data class PushRegistrationRequest(
-    val transport: String = "unifiedpush",
+    val transport: String,
     val endpoint: String,
 )
 
@@ -130,7 +134,7 @@ class MobileApi(
             http.post(baseUrl.trimEnd('/') + "/webhook/mobile/push") {
                 header(HttpHeaders.Authorization, "Bearer $token")
                 contentType(ContentType.Application.Json)
-                setBody(PushRegistrationRequest(endpoint = endpoint))
+                setBody(PushRegistrationRequest(transport = "unifiedpush", endpoint = endpoint))
             }
         }
 

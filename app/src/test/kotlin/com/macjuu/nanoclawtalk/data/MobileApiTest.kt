@@ -103,6 +103,39 @@ class MobileApiTest {
         }
 
     @Test
+    fun `registerPush sends both transport and endpoint on the wire`() =
+        runBlocking {
+            var path = ""
+            var auth = ""
+            var body = ""
+            val api =
+                mockApi { request ->
+                    path = request.url.encodedPath
+                    auth = request.headers[HttpHeaders.Authorization] ?: ""
+                    body = bodyText(request.body)
+                    respond(
+                        content = """{"ok":true,"transport":"unifiedpush"}""",
+                        status = HttpStatusCode.OK,
+                        headers = jsonHeaders(),
+                    )
+                }
+
+            val outcome =
+                api.registerPush(
+                    "https://host.example.ts.net/nanoclaw",
+                    "secret-token",
+                    "https://ntfy.example.test/upAbCdEfGhIjKl?up=1",
+                )
+
+            assertEquals(ApiOutcome.Success(PushRegistrationResponse(ok = true)), outcome)
+            assertEquals("/nanoclaw/webhook/mobile/push", path)
+            assertEquals("Bearer secret-token", auth)
+            // The host rejects a body without "transport"; serde must not drop the field.
+            assertTrue(body.contains("\"transport\":\"unifiedpush\""))
+            assertTrue(body.contains("\"endpoint\":\"https://ntfy.example.test/upAbCdEfGhIjKl?up=1\""))
+        }
+
+    @Test
     fun `401 maps to Unauthorized and 500 to HttpError`() =
         runBlocking {
             val unauthorized = mockApi { respond(content = "", status = HttpStatusCode.Unauthorized) }
