@@ -41,8 +41,8 @@ android {
         applicationId = "com.macjuu.nanoclawtalk"
         minSdk = 31
         targetSdk = 36
-        versionCode = 3
-        versionName = "0.3.0"
+        versionCode = 4
+        versionName = "0.3.1-spike"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         // Agreed device floor: arm64-v8a only. Enforced here so no dependency can quietly
         // reintroduce 32-bit or x86 native libraries.
@@ -118,6 +118,9 @@ dependencies {
     implementation(libs.androidx.room.ktx)
     ksp(libs.androidx.room.compiler)
     implementation(libs.androidx.work.runtime.ktx)
+
+    // Slice 5: UnifiedPush connector (wake-and-speak via the ntfy app as distributor).
+    implementation(libs.unifiedpush.connector)
 
     debugImplementation(libs.compose.ui.tooling)
     debugImplementation(libs.compose.ui.test.manifest)

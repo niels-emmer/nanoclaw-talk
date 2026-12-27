@@ -53,6 +53,18 @@ data class EventsResponse(
     @SerialName("next_cursor") val nextCursor: Long,
 )
 
+/** Register the UnifiedPush endpoint with the host (Slice 5 wake-and-speak). */
+@Serializable
+data class PushRegistrationRequest(
+    val transport: String = "unifiedpush",
+    val endpoint: String,
+)
+
+@Serializable
+data class PushRegistrationResponse(
+    val ok: Boolean = true,
+)
+
 /** Result of one call to the host, with the failure kinds the UI treats differently. */
 sealed interface ApiOutcome<out T> {
     data class Success<T>(
@@ -106,6 +118,19 @@ class MobileApi(
                 header(HttpHeaders.Authorization, "Bearer $token")
                 parameter("after", after)
                 parameter("limit", limit)
+            }
+        }
+
+    suspend fun registerPush(
+        baseUrl: String,
+        token: String,
+        endpoint: String,
+    ): ApiOutcome<PushRegistrationResponse> =
+        execute {
+            http.post(baseUrl.trimEnd('/') + "/webhook/mobile/push") {
+                header(HttpHeaders.Authorization, "Bearer $token")
+                contentType(ContentType.Application.Json)
+                setBody(PushRegistrationRequest(endpoint = endpoint))
             }
         }
 

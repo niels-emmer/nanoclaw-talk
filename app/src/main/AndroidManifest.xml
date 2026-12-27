@@ -12,6 +12,10 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
+    <!-- Slice 5: our own "reply" notification (opaque text). -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- Short partial wakelock while the push wake path syncs over the tailnet. -->
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
 
     <application
         android:name=".NanoClawTalkApplication"
@@ -49,5 +53,23 @@
             android:name=".voice.VoiceService"
             android:exported="false"
             android:foregroundServiceType="microphone|mediaPlayback" />
+
+        <!--
+          UnifiedPush: the connector library supplies the exported MessagingReceiver and the
+          raise-to-foreground service; this is the internal (unexported) PushService it
+          forwards events to. Distributor = the ntfy app (user-selected).
+        -->
+        <service
+            android:name=".push.PushServiceImpl"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="org.unifiedpush.android.connector.PUSH_EVENT" />
+            </intent-filter>
+        </service>
+
+        <!-- "Stop speaking" action on our opaque reply notification. -->
+        <receiver
+            android:name=".push.StopSpeechReceiver"
+            android:exported="false" />
     </application>
 </manifest>

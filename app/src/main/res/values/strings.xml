@@ -29,6 +29,12 @@
     <string name="voice_notification_speaking">Speaking reply…</string>
     <string name="voice_notification_both">Listening and speaking…</string>
 
+    <!-- Reply notification (opaque: no reply content) -->
+    <string name="reply_notification_channel">Replies</string>
+    <string name="reply_notification_text">New reply — tap to open</string>
+    <string name="reply_notification_retry">New reply — tap to retry</string>
+    <string name="reply_notification_stop">Stop speaking</string>
+
     <!-- Top bar actions -->
     <string name="action_settings">Settings</string>
     <string name="action_diagnostics">Diagnostics</string>

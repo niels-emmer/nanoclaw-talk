@@ -38,6 +38,12 @@ data class SyncStateEntity(
     val cursor: Long = 0,
 )
 
+/** Projection of a cached reply, for the speech path (seq is the dedupe key). */
+data class ReplyRow(
+    val seq: Long,
+    val text: String,
+)
+
 object PendingStatus {
     const val QUEUED = "queued"
     const val SUBMITTED = "submitted"
@@ -51,6 +57,9 @@ interface ThreadDao {
 
     @Query("SELECT * FROM pending_turns ORDER BY createdAt ASC")
     fun pendingTurns(): Flow<List<PendingTurnEntity>>
+
+    @Query("SELECT seq, text FROM messages WHERE type = 'reply' ORDER BY seq ASC")
+    suspend fun replies(): List<ReplyRow>
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertMessages(messages: List<MessageEntity>)

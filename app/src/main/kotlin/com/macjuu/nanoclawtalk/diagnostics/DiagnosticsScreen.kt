@@ -27,6 +27,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.macjuu.nanoclawtalk.BuildConfig
 import com.macjuu.nanoclawtalk.R
+import com.macjuu.nanoclawtalk.push.PushDiagnostics
 import com.macjuu.nanoclawtalk.voice.VoiceDiagnostics
 
 fun currentDiagnosticsSnapshot(context: Context): DiagnosticsSnapshot {
@@ -54,7 +55,8 @@ fun DiagnosticsScreen(onBack: () -> Unit) {
     val context = LocalContext.current
     val shareChooserTitle = stringResource(R.string.diagnostics_share_chooser)
     val voiceMetrics by VoiceDiagnostics.metrics.collectAsStateWithLifecycle()
-    val report = DiagnosticsFormatter.format(currentDiagnosticsSnapshot(context), voiceMetrics)
+    val pushMetrics by PushDiagnostics.metrics.collectAsStateWithLifecycle()
+    val report = DiagnosticsFormatter.format(currentDiagnosticsSnapshot(context), voiceMetrics, pushMetrics)
     Scaffold(
         topBar = {
             TopAppBar(

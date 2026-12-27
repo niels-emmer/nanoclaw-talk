@@ -1,6 +1,10 @@
 package com.macjuu.nanoclawtalk.diagnostics
 
+import com.macjuu.nanoclawtalk.push.PushMetrics
 import com.macjuu.nanoclawtalk.voice.VoiceMetrics
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
 
 /** A snapshot of the facts the Diagnostics screen reports. */
 data class DiagnosticsSnapshot(
@@ -21,6 +25,7 @@ object DiagnosticsFormatter {
     fun format(
         snapshot: DiagnosticsSnapshot,
         voice: VoiceMetrics = VoiceMetrics(),
+        push: PushMetrics = PushMetrics(),
     ): String =
         buildString {
             appendLine("NanoClaw Talk ${snapshot.appVersionName} (${snapshot.appVersionCode})")
@@ -49,5 +54,31 @@ object DiagnosticsFormatter {
                     else -> "none"
                 }
             appendLine("Foreground service: $foregroundService")
+            appendLine("Push distributor: ${push.distributor ?: "none"}")
+            val registration =
+                if (push.registered) "registered" else "not registered"
+            appendLine(
+                "Push registration: $registration" +
+                    (push.registrationError?.let { " ($it)" } ?: ""),
+            )
+            val endpoint =
+                when {
+                    push.endpointUploaded -> "sent"
+                    push.endpointUploadError != null -> "failed (${push.endpointUploadError})"
+                    else -> "not sent"
+                }
+            appendLine("Push endpoint: $endpoint")
+            val lastWake =
+                push.lastMessageAtMs?.let { WALL_CLOCK.format(Instant.ofEpochMilli(it)) } ?: "never"
+            val sync =
+                when (push.lastSyncOk) {
+                    true -> "ok"
+                    false -> "failed"
+                    null -> "not checked"
+                }
+            appendLine("Push last wake: $lastWake; sync $sync; speech ${push.lastOutcome ?: "none"}")
         }.trimEnd()
+
+    private val WALL_CLOCK: DateTimeFormatter =
+        DateTimeFormatter.ofPattern("HH:mm:ss").withZone(ZoneId.systemDefault())
 }

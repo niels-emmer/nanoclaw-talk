@@ -24,6 +24,11 @@
     <string name="voice_notification_speaking">Antwoord inspreken…</string>
     <string name="voice_notification_both">Luisteren en spreken…</string>
 
+    <string name="reply_notification_channel">Antwoorden</string>
+    <string name="reply_notification_text">Nieuw antwoord — tik om te openen</string>
+    <string name="reply_notification_retry">Nieuw antwoord — tik om opnieuw te proberen</string>
+    <string name="reply_notification_stop">Stop met spreken</string>
+
     <string name="action_settings">Instellingen</string>
     <string name="action_diagnostics">Diagnostiek</string>
     <string name="action_back">Terug</string>
