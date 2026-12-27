@@ -16,7 +16,7 @@ import javax.inject.Singleton
  * Speaks replies with the system TextToSpeech engine: Markdown stripped to prose, routed with
  * `USAGE_ASSISTANT`, and preceded by a short silence so a Bluetooth route switch does not clip
  * the first syllable. The `mediaPlayback` foreground service runs only while an utterance is
- * speaking and is stopped when the last chunk finishes or fails.
+ * speaking and is stopped when the last chunk finishes, errors or is cancelled.
  */
 @Singleton
 class VoiceSpeaker
@@ -28,7 +28,10 @@ class VoiceSpeaker
         private var engine: TextToSpeech? = null
         private var ready = false
         private var pendingChunks: List<String>? = null
+        private var pendingGeneration = 0
+        private var generation = 0
         private var requestedAt = 0L
+        private var outstandingUtterances = 0
         private var lastUtteranceId = ""
 
         /** Speak a reply. No-op when the message has no speakable prose (e.g. only code). */
@@ -40,6 +43,7 @@ class VoiceSpeaker
                     startSpeaking(chunks)
                 } else {
                     pendingChunks = chunks
+                    pendingGeneration = generation
                     ensureEngine()
                 }
             }
@@ -47,6 +51,11 @@ class VoiceSpeaker
 
         fun stop() {
             mainHandler.post {
+                // Invalidates anything queued or initialising: late speak() runnables and the
+                // TTS onInit callback compare generations and become no-ops.
+                generation += 1
+                pendingChunks = null
+                outstandingUtterances = 0
                 engine?.stop()
                 VoiceService.stopPlayback(context)
             }
@@ -70,7 +79,7 @@ class VoiceSpeaker
                         ready = true
                         val queued = pendingChunks
                         pendingChunks = null
-                        if (queued != null) startSpeaking(queued)
+                        if (queued != null && pendingGeneration == generation) startSpeaking(queued)
                     } else {
                         pendingChunks = null
                         VoiceService.stopPlayback(context)
@@ -81,21 +90,45 @@ class VoiceSpeaker
 
         private fun startSpeaking(chunks: List<String>) {
             val tts = engine ?: return
+            val token = generation
             requestedAt = SystemClock.elapsedRealtime()
-            lastUtteranceId = UTTERANCE_PREFIX + (chunks.lastIndex)
-            VoiceService.startPlayback(context)
+            lastUtteranceId = utteranceId(token, chunks.lastIndex)
             // A short silence first: gives the audio route (e.g. Bluetooth) time to settle so the
             // first word is not clipped.
             tts.playSilentUtterance(LEAD_IN_SILENCE_MS, TextToSpeech.QUEUE_FLUSH, LEAD_IN_ID)
+            var queued = 0
             chunks.forEachIndexed { index, chunk ->
-                tts.speak(chunk, TextToSpeech.QUEUE_ADD, null, UTTERANCE_PREFIX + index)
+                if (tts.speak(chunk, TextToSpeech.QUEUE_ADD, null, utteranceId(token, index)) == TextToSpeech.SUCCESS) {
+                    queued += 1
+                }
             }
+            outstandingUtterances = queued
+            if (queued == 0) {
+                VoiceService.stopPlayback(context)
+            } else {
+                VoiceService.startPlayback(context)
+            }
+        }
+
+        private fun utteranceId(
+            token: Int,
+            index: Int,
+        ): String = "$UTTERANCE_PREFIX$token-$index"
+
+        /** Ignore callbacks from an utterance belonging to a generation that was stopped. */
+        private fun isCurrent(utteranceId: String?): Boolean =
+            utteranceId != null && utteranceId.startsWith("$UTTERANCE_PREFIX$generation-")
+
+        private fun utteranceFinished(utteranceId: String?) {
+            if (!isCurrent(utteranceId)) return
+            outstandingUtterances = (outstandingUtterances - 1).coerceAtLeast(0)
+            if (outstandingUtterances == 0) VoiceService.stopPlayback(context)
         }
 
         private val progressListener =
             object : UtteranceProgressListener() {
                 override fun onStart(utteranceId: String?) {
-                    if (utteranceId == UTTERANCE_PREFIX + "0") {
+                    if (utteranceId == utteranceId(generation, 0)) {
                         VoiceDiagnostics.update {
                             it.copy(
                                 lastTtsStartMs = SystemClock.elapsedRealtime() - requestedAt,
@@ -105,11 +138,11 @@ class VoiceSpeaker
                 }
 
                 override fun onDone(utteranceId: String?) {
-                    if (utteranceId == lastUtteranceId) VoiceService.stopPlayback(context)
+                    utteranceFinished(utteranceId)
                 }
 
                 override fun onError(utteranceId: String?) {
-                    VoiceService.stopPlayback(context)
+                    utteranceFinished(utteranceId)
                 }
             }
 

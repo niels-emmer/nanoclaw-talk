@@ -267,69 +267,69 @@ private fun StatusStrip(
     state: ConversationUiState,
     onOpenSettings: () -> Unit,
 ) {
-    val modifier =
-        Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 4.dp)
-    when (val status = state.syncStatus) {
-        SyncStatus.NeedsSetup -> {
-            Row(modifier = modifier, verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    text = stringResource(R.string.conversation_needs_setup),
-                    style = MaterialTheme.typography.bodySmall,
-                    modifier = Modifier.weight(1f),
-                )
-                TextButton(onClick = onOpenSettings) {
-                    Text(stringResource(R.string.conversation_open_settings))
+    Column(
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 4.dp),
+    ) {
+        when (val status = state.syncStatus) {
+            SyncStatus.NeedsSetup -> {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        text = stringResource(R.string.conversation_needs_setup),
+                        style = MaterialTheme.typography.bodySmall,
+                        modifier = Modifier.weight(1f),
+                    )
+                    TextButton(onClick = onOpenSettings) {
+                        Text(stringResource(R.string.conversation_open_settings))
+                    }
                 }
+            }
+
+            SyncStatus.AuthError -> {
+                Text(
+                    text = stringResource(R.string.conversation_auth_error),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error,
+                )
+            }
+
+            is SyncStatus.Unreachable -> {
+                Text(
+                    text = stringResource(R.string.conversation_unreachable),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error,
+                )
+            }
+
+            else -> {
+                Unit
             }
         }
 
-        SyncStatus.AuthError -> {
-            Text(
-                text = stringResource(R.string.conversation_auth_error),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.error,
-                modifier = modifier,
-            )
-        }
+        when (val voice = state.voice) {
+            is VoiceRecorder.VoiceUiState.Listening -> {
+                Text(
+                    text = stringResource(R.string.conversation_listening),
+                    style = MaterialTheme.typography.labelMedium,
+                )
+            }
 
-        is SyncStatus.Unreachable -> {
-            Text(
-                text = stringResource(R.string.conversation_unreachable),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.error,
-                modifier = modifier,
-            )
-        }
+            is VoiceRecorder.VoiceUiState.Error -> {
+                Text(
+                    text = stringResource(voiceErrorRes(voice.reason)),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error,
+                )
+            }
 
-        else -> {
-            when (val voice = state.voice) {
-                is VoiceRecorder.VoiceUiState.Listening -> {
+            VoiceRecorder.VoiceUiState.Idle -> {
+                if (state.working) {
                     Text(
-                        text = stringResource(R.string.conversation_listening),
+                        text = stringResource(R.string.conversation_working),
                         style = MaterialTheme.typography.labelMedium,
-                        modifier = modifier,
                     )
-                }
-
-                is VoiceRecorder.VoiceUiState.Error -> {
-                    Text(
-                        text = stringResource(voiceErrorRes(voice.reason)),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.error,
-                        modifier = modifier,
-                    )
-                }
-
-                VoiceRecorder.VoiceUiState.Idle -> {
-                    if (state.working) {
-                        Text(
-                            text = stringResource(R.string.conversation_working),
-                            style = MaterialTheme.typography.labelMedium,
-                            modifier = modifier,
-                        )
-                    }
                 }
             }
         }

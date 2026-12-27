@@ -11,13 +11,15 @@ object SpeechSanitizer {
     private val FENCED_CODE = Regex("```[\\s\\S]*?```")
     private val IMAGE = Regex("!\\[([^\\]]*)\\]\\([^)]*\\)")
     private val LINK = Regex("\\[([^\\]]+)\\]\\([^)]*\\)")
-    private val BARE_URL = Regex("https?://\\S+")
+    private val BARE_URL = Regex("(?:(?:https?|ftp|mailto):|www\\.)\\S+")
     private val HTML_TAG = Regex("<[^>]+>")
     private val HEADING = Regex("^\\s{0,3}#{1,6}\\s+", RegexOption.MULTILINE)
     private val QUOTE = Regex("^\\s{0,3}>\\s?", RegexOption.MULTILINE)
     private val BULLET = Regex("^\\s{0,3}[-*+]\\s+", RegexOption.MULTILINE)
     private val NUMBERED = Regex("^\\s{0,3}\\d+\\.\\s+", RegexOption.MULTILINE)
     private val INLINE_CODE = Regex("`([^`]+)`")
+
+    // Bold/italic/strike markers; identifiers like snake_case lose their underscores in speech.
     private val EMPHASIS = Regex("[*_~]{1,3}")
     private val HORIZONTAL_RULE = Regex("^\\s*([-*_]\\s*){3,}$", RegexOption.MULTILINE)
     private val SPACES = Regex("[ \\t]+")
@@ -27,9 +29,15 @@ object SpeechSanitizer {
         var text = markdown.replace("\r\n", "\n")
         text = FENCED_CODE.replace(text, " ")
         text = IMAGE.replace(text) { it.groupValues[1] }
-        text = LINK.replace(text, "$1")
+        text =
+            LINK.replace(text) { match ->
+                val label = match.groupValues[1]
+                // Never read a URL aloud, even when it is the link's visible label.
+                if (BARE_URL.containsMatchIn(label)) " " else label
+            }
         text = BARE_URL.replace(text, " ")
         text = HTML_TAG.replace(text, " ")
+        // Table rows are omitted; prose that merely starts with a pipe is rare enough to lose.
         text = text.lines().filterNot { it.trimStart().startsWith("|") }.joinToString("\n")
         text = HEADING.replace(text, "")
         text = QUOTE.replace(text, "")

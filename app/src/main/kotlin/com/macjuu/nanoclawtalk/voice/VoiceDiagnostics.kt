@@ -12,6 +12,7 @@ data class VoiceMetrics(
     val lastTtsStartMs: Long? = null,
     val microphoneActive: Boolean = false,
     val playbackActive: Boolean = false,
+    val foregroundStartRefused: Boolean = false,
 )
 
 /**
@@ -31,6 +32,17 @@ object VoiceDiagnostics {
         microphoneActive: Boolean,
         playbackActive: Boolean,
     ) {
-        update { it.copy(microphoneActive = microphoneActive, playbackActive = playbackActive) }
+        update {
+            it.copy(
+                microphoneActive = microphoneActive,
+                playbackActive = playbackActive,
+                foregroundStartRefused = false,
+            )
+        }
+    }
+
+    /** A foreground-service start was refused by the OS (recorded, content-free). */
+    fun noteForegroundRefused() {
+        update { it.copy(foregroundStartRefused = true) }
     }
 }

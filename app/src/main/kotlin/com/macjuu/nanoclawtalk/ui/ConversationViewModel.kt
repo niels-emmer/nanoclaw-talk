@@ -29,6 +29,28 @@ internal fun isWorking(items: List<ChatItem>): Boolean {
     return sending || awaitingReply
 }
 
+/** Appends dictated text after whatever the composer already held, separated by a space. */
+internal fun mergeDictation(
+    prefix: String,
+    dictated: String,
+): String {
+    if (dictated.isBlank()) return prefix
+    if (prefix.isBlank()) return dictated
+    return if (prefix.last().isWhitespace()) prefix + dictated else "$prefix $dictated"
+}
+
+/**
+ * Only replies that arrive while the conversation is resumed are spoken, and never the initial
+ * history load: a reply is live when this session has sent a turn ([sentSinceLaunch]) or when a
+ * reply baseline already existed before it (baseline > 0).
+ */
+internal fun shouldSpeakReplies(
+    resumed: Boolean,
+    baseline: Long?,
+    maxReplySeq: Long,
+    sentSinceLaunch: Boolean,
+): Boolean = resumed && baseline != null && maxReplySeq > baseline && (sentSinceLaunch || baseline > 0L)
+
 data class ConversationUiState(
     val items: List<ChatItem> = emptyList(),
     val syncStatus: SyncStatus = SyncStatus.Idle,
@@ -48,6 +70,9 @@ class ConversationViewModel
     ) : ViewModel() {
         private val draft = MutableStateFlow("")
         private val resumed = MutableStateFlow(false)
+        private var listeningPrefix: String? = null
+        private var sentSinceLaunch = false
+        private var lastSeenReplySeq: Long? = null
 
         private val _state: StateFlow<ConversationUiState> =
             combine(repository.items, repository.syncStatus, draft, recorder.state) { items, status, draftText, voice ->
@@ -63,36 +88,49 @@ class ConversationViewModel
         val state: StateFlow<ConversationUiState> = _state
 
         init {
-            // Live transcript: partial results update the composer while listening; the final
-            // result stays there for editing before Send.
+            // Live transcript: partials are appended to the text that was in the composer when
+            // Talk was tapped; the final result stays there for editing before Send.
             viewModelScope.launch {
                 recorder.state.collect { voice ->
-                    if (voice is VoiceRecorder.VoiceUiState.Listening && voice.partial.isNotEmpty()) {
-                        draft.value = voice.partial
+                    when (voice) {
+                        is VoiceRecorder.VoiceUiState.Listening -> {
+                            val prefix = listeningPrefix
+                            if (prefix != null && voice.partial.isNotEmpty()) {
+                                draft.value = mergeDictation(prefix, voice.partial)
+                            }
+                        }
+
+                        else -> {
+                            listeningPrefix = null
+                        }
                     }
                 }
             }
-            // Auto-speak: only replies that arrive while the conversation is resumed are spoken;
-            // the first emission is the baseline, so opening the app never reads history aloud.
             viewModelScope.launch {
-                var baseline: Long? = null
                 repository.items.collect { items ->
                     val maxReply = items.filter { it.sender == Sender.REPLY }.mapNotNull { it.seq }.maxOrNull() ?: 0L
-                    val seen = baseline
-                    if (seen == null) {
-                        baseline = maxReply
-                    } else if (maxReply > seen) {
-                        val fresh = items.filter { it.sender == Sender.REPLY && (it.seq ?: 0L) > seen }
-                        baseline = maxReply
-                        if (resumed.value && fresh.isNotEmpty()) {
-                            speaker.speak(fresh.joinToString("\n\n") { it.text })
-                        }
+                    val baseline = lastSeenReplySeq
+                    if (baseline == null) {
+                        // First emission: whatever replies exist are history, never spoken.
+                        lastSeenReplySeq = maxReply
+                        return@collect
                     }
+                    if (shouldSpeakReplies(resumed.value, baseline, maxReply, sentSinceLaunch)) {
+                        val fresh = items.filter { it.sender == Sender.REPLY && (it.seq ?: 0L) > baseline }
+                        speaker.speak(fresh.joinToString("\n\n") { it.text })
+                    }
+                    if (maxReply > baseline) lastSeenReplySeq = maxReply
                 }
             }
         }
 
         fun onDraftChange(text: String) {
+            // Editing while listening ends dictation so the user's edit is not overwritten by the
+            // next partial result.
+            if (recorder.state.value is VoiceRecorder.VoiceUiState.Listening) {
+                listeningPrefix = null
+                recorder.cancel()
+            }
             draft.value = text
             recorder.clearError()
         }
@@ -101,11 +139,18 @@ class ConversationViewModel
             val text = draft.value
             if (text.isBlank() || text.trim().length > ThreadRepository.MAX_MESSAGE_LENGTH) return
             draft.value = ""
+            sentSinceLaunch = true
             viewModelScope.launch { repository.send(text) }
         }
 
         fun startListening() {
-            recorder.start { final -> draft.value = final }
+            val prefix = draft.value
+            listeningPrefix = prefix
+            recorder.clearError()
+            recorder.start { final ->
+                listeningPrefix = null
+                draft.value = mergeDictation(prefix, final)
+            }
         }
 
         fun stopListening() {
@@ -128,6 +173,7 @@ class ConversationViewModel
         /** Leaving the foreground cancels listening and stops any speech immediately. */
         fun onPaused() {
             resumed.value = false
+            listeningPrefix = null
             recorder.cancel()
             speaker.stop()
         }

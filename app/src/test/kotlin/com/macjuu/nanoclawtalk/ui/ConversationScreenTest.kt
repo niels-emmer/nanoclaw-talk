@@ -148,4 +148,17 @@ class ConversationScreenTest {
         compose.waitForIdle()
         assertTrue(retried)
     }
+
+    @Test
+    fun `a voice error is shown alongside a sync error`() {
+        show(
+            ConversationUiState(
+                syncStatus = SyncStatus.NeedsSetup,
+                voice = VoiceUiState.Error(VoiceError.UNAVAILABLE),
+            ),
+        )
+
+        compose.onNodeWithText("Set the server URL and access token in Settings to connect.").assertIsDisplayed()
+        compose.onNodeWithText("On-device speech recognition is not available on this device.").assertIsDisplayed()
+    }
 }

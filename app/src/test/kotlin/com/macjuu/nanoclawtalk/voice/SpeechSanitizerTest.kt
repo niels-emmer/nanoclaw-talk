@@ -75,4 +75,15 @@ class SpeechSanitizerTest {
         // Nothing is lost apart from the whitespace the cut consumed.
         assertEquals(long.replace(" ", ""), chunks.joinToString("").replace(" ", ""))
     }
+
+    @Test
+    fun `url-like link labels and non-http schemes are never spoken`() {
+        val markdown =
+            "See [https://example.com/token-abc](https://example.com/x) " +
+                "and ftp://files.example and www.example.org here."
+
+        val spoken = SpeechSanitizer.toSpoken(markdown)
+
+        assertEquals("See and and here.", spoken)
+    }
 }

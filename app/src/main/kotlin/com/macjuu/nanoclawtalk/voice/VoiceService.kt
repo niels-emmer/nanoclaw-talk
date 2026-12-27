@@ -141,7 +141,8 @@ class VoiceService : Service() {
                 }
             } catch (_: IllegalStateException) {
                 // Background-start restrictions: the caller (app in foreground) cannot get here;
-                // if it ever does, the voice path already failed and there is nothing to stop.
+                // record the refusal (no content) so Diagnostics shows it.
+                VoiceDiagnostics.noteForegroundRefused()
             }
         }
     }

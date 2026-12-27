@@ -3,6 +3,7 @@ package com.macjuu.nanoclawtalk.ui
 import com.macjuu.nanoclawtalk.data.ChatItem
 import com.macjuu.nanoclawtalk.data.PendingVisual
 import com.macjuu.nanoclawtalk.data.Sender
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -47,5 +48,27 @@ class ConversationLogicTest {
         assertFalse(
             isWorking(listOf(ChatItem("p-1", Sender.USER, "not sent", pending = PendingVisual.FAILED))),
         )
+    }
+
+    @Test
+    fun `dictation is appended after existing draft text`() {
+        assertEquals("hello", mergeDictation("", "hello"))
+        assertEquals("hello world", mergeDictation("hello", "world"))
+        assertEquals("hello world", mergeDictation("hello ", "world"))
+        assertEquals("hello", mergeDictation("hello", ""))
+        assertEquals("", mergeDictation("", ""))
+    }
+
+    @Test
+    fun `only live replies arriving while resumed are spoken`() {
+        // A reply after a reply baseline existed is live.
+        assertTrue(shouldSpeakReplies(resumed = true, baseline = 3L, maxReplySeq = 5L, sentSinceLaunch = false))
+        // First replies in a session are spoken only after this session sent a turn.
+        assertFalse(shouldSpeakReplies(resumed = true, baseline = 0L, maxReplySeq = 3L, sentSinceLaunch = false))
+        assertTrue(shouldSpeakReplies(resumed = true, baseline = 0L, maxReplySeq = 3L, sentSinceLaunch = true))
+        // Nothing new, not resumed, or no baseline yet: never.
+        assertFalse(shouldSpeakReplies(resumed = true, baseline = 5L, maxReplySeq = 5L, sentSinceLaunch = true))
+        assertFalse(shouldSpeakReplies(resumed = false, baseline = 3L, maxReplySeq = 5L, sentSinceLaunch = true))
+        assertFalse(shouldSpeakReplies(resumed = true, baseline = null, maxReplySeq = 5L, sentSinceLaunch = true))
     }
 }

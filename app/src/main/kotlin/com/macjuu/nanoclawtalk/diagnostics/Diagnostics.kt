@@ -42,6 +42,7 @@ object DiagnosticsFormatter {
             appendLine("Last TTS start: ${voice.lastTtsStartMs?.let { "$it ms" } ?: "not measured"}")
             val foregroundService =
                 when {
+                    voice.foregroundStartRefused -> "start refused"
                     voice.microphoneActive && voice.playbackActive -> "microphone + mediaPlayback"
                     voice.microphoneActive -> "microphone"
                     voice.playbackActive -> "mediaPlayback"

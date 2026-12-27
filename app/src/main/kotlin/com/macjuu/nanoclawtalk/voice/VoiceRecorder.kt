@@ -1,7 +1,9 @@
 package com.macjuu.nanoclawtalk.voice
 
+import android.Manifest
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
@@ -10,6 +12,7 @@ import android.os.SystemClock
 import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
+import androidx.core.content.ContextCompat
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -22,8 +25,12 @@ import javax.inject.Singleton
  * available from API 31. The recognizer's own endpointing (voice-activity auto-stop) ends the
  * utterance on silence; tapping the mic again finishes early with the best result so far.
  *
- * The microphone foreground service runs only between [start] and the moment the recognizer
- * finishes, fails or is cancelled.
+ * Every state transition happens on the main looper, which is also what SpeechRecognizer
+ * requires. That makes [start] re-entrant-safe: a second tap while a start is queued or a
+ * session is live is ignored rather than leaking the first recognizer.
+ *
+ * The microphone foreground service is started only after `startListening` succeeds and runs
+ * only until the recognizer finishes, fails or is cancelled.
  */
 @Singleton
 class VoiceRecorder
@@ -50,6 +57,7 @@ class VoiceRecorder
         val state: StateFlow<VoiceUiState> = _state.asStateFlow()
 
         private var recognizer: SpeechRecognizer? = null
+        private var starting = false
         private var startedAt = 0L
         private var onFinal: ((String) -> Unit)? = null
 
@@ -70,10 +78,18 @@ class VoiceRecorder
          * once, on completion. Endpointing (VAD) ends the session automatically after silence.
          */
         fun start(onFinal: (String) -> Unit) {
-            if (_state.value is VoiceUiState.Listening) return
-            this.onFinal = onFinal
-            startedAt = SystemClock.elapsedRealtime()
             mainHandler.post {
+                if (starting || _state.value is VoiceUiState.Listening) return@post
+                starting = true
+                this.onFinal = onFinal
+                startedAt = SystemClock.elapsedRealtime()
+                val permitted =
+                    ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) ==
+                        PackageManager.PERMISSION_GRANTED
+                if (!permitted) {
+                    fail(VoiceError.FAILED)
+                    return@post
+                }
                 val available = isOnDeviceAvailable()
                 VoiceDiagnostics.update { it.copy(onDeviceSttAvailable = available) }
                 if (!available) {
@@ -93,7 +109,6 @@ class VoiceRecorder
                 recognizer = created
                 created.setRecognitionListener(listener)
                 _state.value = VoiceUiState.Listening()
-                VoiceService.startMic(context)
                 val intent =
                     Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
                         putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
@@ -101,6 +116,9 @@ class VoiceRecorder
                     }
                 try {
                     created.startListening(intent)
+                    // Only now: the service would otherwise be left foregrounded if startListening
+                    // threw synchronously.
+                    VoiceService.startMic(context)
                 } catch (_: RuntimeException) {
                     cleanup()
                     fail(VoiceError.FAILED)
@@ -110,7 +128,10 @@ class VoiceRecorder
 
         /** Tap again to finish early; the recognizer still delivers its best result. */
         fun stopEarly() {
-            mainHandler.post { recognizer?.stopListening() }
+            mainHandler.post {
+                if (starting && recognizer == null) return@post
+                recognizer?.stopListening()
+            }
         }
 
         /** Discard the session without a result (e.g. the screen is left). */
@@ -184,6 +205,7 @@ class VoiceRecorder
         }
 
         private fun cleanup() {
+            starting = false
             recognizer?.destroy()
             recognizer = null
             VoiceService.stopMic(context)
