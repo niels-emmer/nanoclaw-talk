@@ -5,10 +5,10 @@ bring-your-own-host client: point it at your own NanoClaw host, and chat or spea
 you already message on other surfaces. Voice runs through Android's on-device speech engines —
 audio never leaves the phone except as text sent to your own host.
 
-> **Status: Slices 0–1 (foundations; async transport + text chat).** The app connects to a
-> NanoClaw host's `mobile` channel over Tailscale, replays events by cursor and keeps an
-> offline-friendly outbound queue. Voice arrives in the next slice — see [Roadmap](#roadmap)
-> and [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md).
+> **Status: Slices 0–2 (foundations; async transport + text chat; voice).** The app connects
+> to a NanoClaw host's `mobile` channel over Tailscale, replays events by cursor, keeps an
+> offline-friendly outbound queue, and speaks/listens on-device. Hardening is the remaining
+> slice — see [Roadmap](#roadmap) and [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md).
 
 ## How it works (target design)
 
@@ -33,8 +33,11 @@ Phone (NanoClaw Talk)                         Your host (NanoClaw + Tailscale)
   the internet.
 - **Opaque wakeup via ntfy.** Only a ping ("replied — tap to open") travels through ntfy;
   the reply content is fetched over the tailnet API.
-- **Voice on device.** Android system on-device STT (`SpeechRecognizer`) and TTS
-  (`TextToSpeech`) for v1 — no bundled ONNX models, no cloud audio.
+- **Voice on device.** Tap **Talk**, speak, and the transcript lands in the composer for
+  editing before Send. Android's on-device `SpeechRecognizer` (auto-stops on silence) and
+  `TextToSpeech` speak new replies while the app is open — no bundled ONNX models, no cloud
+  audio. The microphone foreground service runs only while listening; playback only while
+  speaking.
 
 ## Roadmap
 
@@ -42,8 +45,8 @@ Phone (NanoClaw Talk)                         Your host (NanoClaw + Tailscale)
 |---|---|---|
 | **0 — Foundations** | Repo scaffold, pinned Kotlin/Compose toolchain in Docker, CI, signed release workflow, settings (host URL + sealed token), diagnostics placeholder | **Built** |
 | **1 — Async transport + text chat** | nanoclaw `mobile` channel adapter (`POST /messages`, `GET /events` cursor replay, history), Room queue + retry, chat UI, ntfy ping + deep link | **Built** |
-| **2 — Voice** | Tap-to-talk with VAD auto-stop, mic foreground service while recording, NL+EN on-device STT, editable transcript, TTS with Markdown stripped, playback service only while speaking | Next |
-| **3 — Hardening → daily driver** | Airplane-mode and Wi-Fi↔5G handoffs, force-stop mid-turn, reinstall restores history, two weeks daily driver | Planned |
+| **2 — Voice** | Tap-to-talk with VAD auto-stop, mic foreground service while recording, on-device STT, editable transcript, TTS with Markdown stripped, playback service only while speaking | **Built** |
+| **3 — Hardening → daily driver** | Airplane-mode and Wi-Fi↔5G handoffs, force-stop mid-turn, reinstall restores history, two weeks daily driver | Next |
 
 Out of scope for v1: approvals, sub-agent tree, multi-agent picker, wake word, Bluetooth
 specifics, bundled STT/TTS models.
@@ -92,7 +95,7 @@ Host-side setup (nanoclaw `mobile` channel, `tailscale serve` route, ntfy user/t
 
 ```
 app/                        single Gradle module (Compose + Hilt)
-  src/main/kotlin/…/        application, settings, data (api/Room/repository), work, diagnostics, ui
+  src/main/kotlin/…/        application, settings, data (api/Room/repo), work, voice, diagnostics, ui
   src/test/kotlin/…/        JUnit + Robolectric tests
 docker/android-build/       pinned JDK 21 + Android SDK toolchain image
 scripts/                    android-build.sh, secret-scan.sh, create-release-keystore.sh
@@ -103,8 +106,8 @@ gradle/libs.versions.toml   version catalog (source of truth for pins)
 
 ## Testing
 
-`scripts/android-build.sh test` runs JUnit + Robolectric on the JVM (31 tests after
-Slice 1) — there is no emulator and no adb on the device. Compose UI tests run under Robolectric with the SDK pinned to 33
+`scripts/android-build.sh test` runs JUnit + Robolectric on the JVM — there is no emulator
+and no adb on the device. Compose UI tests run under Robolectric with the SDK pinned to 33
 (Espresso's event injector needs `InputManager.getInstance()`, removed in API 34). CI runs
 `test spotlessCheck lint` on every push. Verification is adb-free by design: in-app
 diagnostics, server logs and a manual checklist per slice.

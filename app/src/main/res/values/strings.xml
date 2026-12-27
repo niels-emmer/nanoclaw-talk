@@ -16,6 +16,18 @@
     <string name="conversation_unreachable">Can’t reach the host. It will retry automatically.</string>
     <string name="conversation_retry">Retry</string>
     <string name="conversation_send_failed">Not sent.</string>
+    <string name="conversation_talk">Talk</string>
+    <string name="conversation_stop_voice">Stop</string>
+    <string name="conversation_listening">Listening…</string>
+    <string name="conversation_voice_unavailable">On-device speech recognition is not available on this device.</string>
+    <string name="conversation_voice_no_match">Didn’t catch that — try again.</string>
+    <string name="conversation_voice_failed">Speech recognition failed — try again.</string>
+
+    <!-- Voice notification (while listening / speaking only) -->
+    <string name="voice_notification_channel">Voice</string>
+    <string name="voice_notification_listening">Listening…</string>
+    <string name="voice_notification_speaking">Speaking reply…</string>
+    <string name="voice_notification_both">Listening and speaking…</string>
 
     <!-- Top bar actions -->
     <string name="action_settings">Settings</string>
@@ -41,5 +53,4 @@
     <string name="diagnostics_title">Diagnostics</string>
     <string name="diagnostics_share">Share diagnostics</string>
     <string name="diagnostics_share_chooser">Share diagnostics</string>
-    <string name="diagnostics_placeholder">Voice, memory and foreground-service diagnostics arrive with the voice slice.</string>
 </resources>

@@ -12,6 +12,17 @@
     <string name="conversation_unreachable">Kan de host niet bereiken. Het wordt automatisch opnieuw geprobeerd.</string>
     <string name="conversation_retry">Opnieuw</string>
     <string name="conversation_send_failed">Niet verstuurd.</string>
+    <string name="conversation_talk">Praat</string>
+    <string name="conversation_stop_voice">Stop</string>
+    <string name="conversation_listening">Luistert…</string>
+    <string name="conversation_voice_unavailable">Spraakherkenning op het toestel is niet beschikbaar.</string>
+    <string name="conversation_voice_no_match">Niets verstaan — probeer opnieuw.</string>
+    <string name="conversation_voice_failed">Spraakherkenning mislukt — probeer opnieuw.</string>
+
+    <string name="voice_notification_channel">Spraak</string>
+    <string name="voice_notification_listening">Luistert…</string>
+    <string name="voice_notification_speaking">Antwoord inspreken…</string>
+    <string name="voice_notification_both">Luisteren en spreken…</string>
 
     <string name="action_settings">Instellingen</string>
     <string name="action_diagnostics">Diagnostiek</string>
@@ -34,5 +45,4 @@
     <string name="diagnostics_title">Diagnostiek</string>
     <string name="diagnostics_share">Diagnostiek delen</string>
     <string name="diagnostics_share_chooser">Diagnostiek delen</string>
-    <string name="diagnostics_placeholder">Spraak-, geheugen- en voorgronddienst-diagnostiek komen met de spraak-slice.</string>
 </resources>

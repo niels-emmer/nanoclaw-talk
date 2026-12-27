@@ -1,8 +1,8 @@
 # Architecture
 
-> Status: **Slices 0–1 built** (foundations; async transport + text chat). Sections marked
-> *(Slice 2)* describe the agreed design that is not in the code yet. Decisions and rejected
-> alternatives are in [`decision-log.md`](decision-log.md).
+> Status: **Slices 0–2 built** (foundations; async transport + text chat; voice). Sections
+> marked *(Slice 3)* describe work not in the code yet. Decisions and rejected alternatives
+> are in [`decision-log.md`](decision-log.md).
 
 ## System shape
 
@@ -96,11 +96,24 @@ URL.
   everything after it. Zero lost chunks, zero duplicate submissions.
 - **Follow-ups while busy** — messages queue on the host; the input never locks. Progress is
   a silent "working…" line; only turn completion notifies (or speaks, when foregrounded).
-- **Voice *(Slice 2)*** — tap-to-talk with voice-activity auto-stop. Microphone foreground
-  service only while recording; `SpeechRecognizer.createOnDeviceSpeechRecognizer` (NL + EN);
-  transcript is editable and goes into the chat. Replies are spoken via `TextToSpeech` with
-  Markdown stripped, `AudioAttributes.USAGE_ASSISTANT`; a playback foreground service runs
-  only while speaking. Nothing is held while waiting for the agent.
+- **Voice (Slice 2, built)** — the composer has a **Talk** button (→ **Stop** while
+  listening). It starts `SpeechRecognizer.createOnDeviceSpeechRecognizer` (API 31+; pre-flight
+  `isOnDeviceRecognitionAvailable` on API 33+) with partial results: partials fill the composer
+  live, the recognizer's own endpointing (VAD) stops on silence, a second tap finishes early.
+  The final transcript stays editable and is only sent on Send. Language is the device locale.
+  `RECORD_AUDIO` is requested on the first Talk tap.
+  - **Foreground service** (`VoiceService`): `microphone` type only between start and the
+    recognizer's result/error/cancel; `mediaPlayback` type only while an utterance speaks.
+    Pausing the screen cancels listening and stops speech. Nothing is held while waiting for
+    the agent.
+  - **TTS** (`VoiceSpeaker`): system engine, English, `AudioAttributes.USAGE_ASSISTANT`, a
+    250 ms lead-in silence, Markdown stripped to prose (`SpeechSanitizer`: code fences, tables
+    and bare URLs omitted; links keep their text; markers removed) and chunked under 3 500
+    characters. Auto-speak fires only for replies that arrive while the conversation is
+    resumed; the first emission is a baseline, so opening the app never reads history aloud and
+    replies that arrive while backgrounded stay silent (the notification covers those).
+  - **Diagnostics** adds memory (used/max/heap class), on-device STT availability, last STT
+    duration, last TTS start latency and the foreground-service state.
 - **No push SDK in the app** — the ntfy app shows the notification; our app only handles the
   deep link (`nanoclawtalk://open`, `MainActivity` `singleTop` + VIEW intent filter) and
   replays the cursor on resume (`LifecycleResumeEffect` in the conversation screen).
@@ -120,7 +133,7 @@ URL.
 |---|---|---|
 | **0 — Foundations** (built) | Scaffold, toolchain image, CI, release workflow, settings, diagnostics placeholder | CI green; signed APK on GitHub Releases installs and launches on the S24 |
 | **1 — Transport + text chat** | `mobile` adapter + tailnet serve; Room queue, cursor sync, chat UI, retry, idempotency; ntfy user/topic/ACL + opaque publish; deep link | Mock endpoint sleeping 12 min, dropping TCP mid-flight, emitting a completion ping → zero duplicates, zero lost chunks; real text round trip; airplane-mode mid-turn resumes; notification tap lands on the reply; follow-up while busy queues |
-| **2 — Voice** | Tap-to-talk + VAD auto-stop, mic FGS, NL+EN on-device STT, editable transcript, TTS, playback FGS, release engines after turn | Real NL and EN voice round trips on the S24; mic FGS ends on stop; nothing held while waiting; latency/memory captured in Diagnostics and accepted |
+| **2 — Voice** (built) | Tap-to-talk + VAD auto-stop, mic FGS, on-device STT, editable transcript, TTS, playback FGS, release engines after turn | Real NL and EN voice round trips on the S24; mic FGS ends on stop; nothing held while waiting; latency/memory captured in Diagnostics and accepted |
 | **3 — Hardening → daily driver** | Airplane-mode and Wi-Fi↔5G toggles, force-stop mid-turn, 20 consecutive voice turns, reinstall restores history, 401/unreachable states | Two weeks daily driver with zero lost/duplicated turns; then retire the Tasker channel token |
 
 ## Trust boundaries

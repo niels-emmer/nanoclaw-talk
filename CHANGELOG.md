@@ -6,6 +6,27 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.3.0] — 2026-12-27
+
+Slice 2 — voice.
+
+### Added
+
+- Tap-to-talk in the composer (`Talk` / `Stop`): on-device `SpeechRecognizer`
+  (`createOnDeviceSpeechRecognizer`, API 31+), live partial transcript in the input field,
+  voice-activity auto-stop from the recognizer's endpointing, early finish on a second tap.
+  The final transcript stays editable; nothing is sent until `Send`.
+- `RECORD_AUDIO` permission requested at the first Talk tap (not at launch).
+- Automatic spoken replies: system `TextToSpeech` (English), `USAGE_ASSISTANT` audio
+  attributes, 250 ms lead-in silence, Markdown stripped to prose (fenced code, tables and
+  bare URLs omitted; links keep their text), long replies chunked under 3 500 characters.
+  Only replies that arrive while the conversation is foregrounded are spoken; leaving the
+  app cancels listening and stops speech; opening the app never reads history aloud.
+- `VoiceService` foreground service with two scoped types: `microphone` only while
+  recognizing, `mediaPlayback` only while speaking; both stop as soon as their work ends.
+- Diagnostics: memory (used / max / heap class), on-device STT availability, last STT
+  duration, last TTS start latency, and the current foreground-service state.
+
 ## [0.2.0] — 2026-12-27
 
 Slice 1 — async transport + text chat.

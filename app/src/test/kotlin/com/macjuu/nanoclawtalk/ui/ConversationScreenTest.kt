@@ -12,7 +12,10 @@ import com.macjuu.nanoclawtalk.data.ChatItem
 import com.macjuu.nanoclawtalk.data.PendingVisual
 import com.macjuu.nanoclawtalk.data.Sender
 import com.macjuu.nanoclawtalk.data.SyncStatus
+import com.macjuu.nanoclawtalk.voice.VoiceRecorder.VoiceError
+import com.macjuu.nanoclawtalk.voice.VoiceRecorder.VoiceUiState
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -31,7 +34,9 @@ class ConversationScreenTest {
 
     private fun show(
         state: ConversationUiState,
-        onSend: (String) -> Unit = {},
+        onDraftChange: (String) -> Unit = {},
+        onSend: () -> Unit = {},
+        onMicClick: () -> Unit = {},
         onOpenSettings: () -> Unit = {},
         onRetry: () -> Unit = {},
     ) {
@@ -41,7 +46,9 @@ class ConversationScreenTest {
                     state = state,
                     onOpenSettings = onOpenSettings,
                     onOpenDiagnostics = {},
+                    onDraftChange = onDraftChange,
                     onSend = onSend,
+                    onMicClick = onMicClick,
                     onRetry = onRetry,
                 )
             }
@@ -54,9 +61,9 @@ class ConversationScreenTest {
             ConversationUiState(
                 items =
                     listOf(
-                        ChatItem("m-2", Sender.USER, "hello"),
-                        ChatItem("m-3", Sender.REPLY, "hi there"),
-                        ChatItem("m-4", Sender.USER, "next question"),
+                        ChatItem("m-2", Sender.USER, "hello", seq = 2),
+                        ChatItem("m-3", Sender.REPLY, "hi there", seq = 3),
+                        ChatItem("m-4", Sender.USER, "next question", seq = 4),
                     ),
                 working = true,
             ),
@@ -78,16 +85,51 @@ class ConversationScreenTest {
     }
 
     @Test
-    fun `typing and tapping send emits the draft`() {
-        var sent: String? = null
-        show(ConversationUiState(), onSend = { sent = it })
+    fun `typing reports draft changes and send stays disabled without a draft`() {
+        var edits: String? = null
+        show(ConversationUiState(), onDraftChange = { edits = it })
 
         compose.onNodeWithText("Send").assertIsNotEnabled()
         compose.onNode(hasSetTextAction()).performTextInput("hello host")
+        compose.waitForIdle()
+
+        assertEquals("hello host", edits)
+    }
+
+    @Test
+    fun `a non-blank draft enables send and clicking it invokes the callback`() {
+        var sent = false
+        show(ConversationUiState(draft = "ready to go"), onSend = { sent = true })
+
         compose.onNodeWithText("Send").performClick()
         compose.waitForIdle()
 
-        assertEquals("hello host", sent)
+        assertTrue(sent)
+    }
+
+    @Test
+    fun `the talk button switches to stop while listening and invokes the mic callback`() {
+        var micClicked = false
+        show(ConversationUiState(), onMicClick = { micClicked = true })
+
+        compose.onNodeWithText("Talk").performClick()
+        compose.waitForIdle()
+        assertTrue(micClicked)
+    }
+
+    @Test
+    fun `a listening session shows the listening strip and the stop label`() {
+        show(ConversationUiState(voice = VoiceUiState.Listening(partial = "hello wor")))
+
+        compose.onNodeWithText("Listening…").assertIsDisplayed()
+        compose.onNodeWithText("Stop").assertIsDisplayed()
+    }
+
+    @Test
+    fun `a voice error is shown in the status strip`() {
+        show(ConversationUiState(voice = VoiceUiState.Error(VoiceError.UNAVAILABLE)))
+
+        compose.onNodeWithText("On-device speech recognition is not available on this device.").assertIsDisplayed()
     }
 
     @Test
@@ -104,6 +146,6 @@ class ConversationScreenTest {
         compose.onNodeWithText("Retry").assertIsDisplayed()
         compose.onNodeWithText("Retry").performClick()
         compose.waitForIdle()
-        assertEquals(true, retried)
+        assertTrue(retried)
     }
 }

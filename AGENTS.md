@@ -11,8 +11,8 @@ on the reference host). Bring-your-own-host: configurable server URL + bearer to
 uses Android's **on-device** system STT/TTS. Transport is async (202 + cursor replay).
 Distribution: signed APK on GitHub Releases; Play Store is a later option.
 
-**Slices 0–1 are built** (scaffold, settings, diagnostics; async transport + text chat).
-Slices 2–3 (voice, hardening) are planned — full scope is in
+**Slices 0–2 are built** (scaffold, settings, diagnostics; async transport + text chat;
+voice). Slice 3 (hardening) is planned — full scope is in
 [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) and
 [`docs/decision-log.md`](docs/decision-log.md).
 
@@ -80,11 +80,17 @@ scripts/secret-scan.sh                            # scan tracked files for crede
   `next_cursor` alone.
 - **The Room DB `thread.db` is excluded from backup** (cloud + device transfer) alongside the
   datastore; the server is the source of truth, so reinstall re-syncs from cursor 0.
+- **SpeechRecognizer is main-thread only** — `createOnDeviceSpeechRecognizer`, `startListening`,
+  `stopListening`, `cancel`, `destroy` all run on the main looper in `VoiceRecorder`.
+- **Voice FGS is scoped**: `VoiceService` holds `microphone` only while recognizing and
+  `mediaPlayback` only while speaking; `onPaused` cancels listening and stops speech.
+- **Auto-speak baseline**: the first `items` emission only records the max reply seq, so opening
+  the app never reads history aloud; replies arriving while paused are not spoken on resume.
 
 ## Invariants (non-negotiable)
 
-- **Audio never leaves the phone except as text to your own host.** System engines must be
-  the on-device variants.
+- **Audio never leaves the phone except as text to your own host.** `VoiceRecorder` uses
+  `createOnDeviceSpeechRecognizer` only; `VoiceSpeaker` uses the local system TTS engine.
 - **Never hold a foreground service while waiting for the agent** — mic FGS only while
   recording, playback FGS only while speaking. Android 15+ caps dataSync/mediaProcessing.
 - **The token never appears in logs, UI, or git.** Settings shows only "already set".

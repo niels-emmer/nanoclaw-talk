@@ -4,9 +4,14 @@
     <!--
       The app talks to the user's own NanoClaw host. Cleartext is disabled at the OS
       level (network security config) except for loopback development addresses.
-      RECORD_AUDIO and the foreground-service types arrive with the voice slice.
+      RECORD_AUDIO is requested only when the user taps Talk; the microphone foreground
+      service runs only while listening and mediaPlayback only while a reply is spoken.
     -->
     <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
 
     <application
         android:name=".NanoClawTalkApplication"
@@ -39,5 +44,10 @@
                     android:host="open" />
             </intent-filter>
         </activity>
+
+        <service
+            android:name=".voice.VoiceService"
+            android:exported="false"
+            android:foregroundServiceType="microphone|mediaPlayback" />
     </application>
 </manifest>

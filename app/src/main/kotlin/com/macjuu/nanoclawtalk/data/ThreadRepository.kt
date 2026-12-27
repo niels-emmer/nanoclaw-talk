@@ -22,6 +22,8 @@ data class ChatItem(
     val sender: Sender,
     val text: String,
     val pending: PendingVisual? = null,
+    /** The server seq for synced messages; null for a local pending turn. */
+    val seq: Long? = null,
 )
 
 sealed interface SyncStatus {
@@ -81,6 +83,7 @@ class ThreadRepository
                             key = "m-${message.seq}",
                             sender = if (message.type == "user") Sender.USER else Sender.REPLY,
                             text = message.text,
+                            seq = message.seq,
                         )
                     }
                 val fromPending =
