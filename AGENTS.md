@@ -1,0 +1,92 @@
+# AGENTS.md — NanoClaw Talk
+
+> The always-on layer: what this is, the decisions not to re-litigate, the traps that
+> waste an hour, the short invariants, and where the depth lives. If it conflicts with
+> the code, trust the code and fix this file.
+
+## What this is
+
+An Android client for talking to a self-hosted **NanoClaw** orchestrator agent ("Marvin"
+on the reference host). Bring-your-own-host: configurable server URL + bearer token. Voice
+uses Android's **on-device** system STT/TTS. Transport is async (202 + cursor replay).
+Distribution: signed APK on GitHub Releases; Play Store is a later option.
+
+**Slice 0 is built** (scaffold, settings, diagnostics). Slices 1–3 (transport + chat, voice,
+hardening) are planned — full scope is in [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) and
+[`docs/decision-log.md`](docs/decision-log.md).
+
+## Do not re-litigate
+
+| | |
+|---|---|
+| Identity | `com.macjuu.nanoclawtalk`, display "NanoClaw Talk", public MIT repo |
+| Platform | minSdk **31** · targetSdk **36** · compileSdk **37** · build-tools 37.0.0 · JDK **21** · arm64-v8a |
+| Stack | Kotlin 2.4.21 · Compose BOM 2026.09.00 · Hilt (KSP) · MVVM/UDF · single `:app` module |
+| Transport | async only: `POST …/messages` → 202 + cursor; `GET …/events?after=` (never block for a turn) |
+| Server side | new `mobile` channel adapter in the user's nanoclaw fork; bearer token = `MOBILE_AUTH_TOKEN` (distinct from Tasker) |
+| Session | new `mobile` messaging group wired to the agent with `session_mode: shared`; own thread, same memory |
+| Network | **Tailscale-only** via existing `tailscale serve`; nothing new public; base URL configurable |
+| Wakeup | **ntfy** (self-hosted `https://ntfy.macjuu.com`, protected topic, **opaque** ping + deep link; no reply content in payload); ntfy Android app shows the notification |
+| Voice | Android **system on-device** STT/TTS first (`createOnDeviceSpeechRecognizer`, `TextToSpeech`); no bundled models until they fail the bar |
+| Audio privacy | audio never leaves the phone except as text to your own host |
+| History | server is source of truth for the mobile thread; app caches; reinstall restores |
+| Distribution | GitHub Releases signed APK; fresh keystore `~/.android-keys/nanoclawtalk-release.keystore`; **no adb** on the phone (banking apps) |
+| Tests | JUnit + Robolectric only (no emulator, no device automation); in-app Diagnostics + host logs + manual S24 checklist |
+
+## Commands
+
+No JDK/Gradle/Android SDK locally, and **no adb on the phone**. The container is the build:
+
+```bash
+scripts/android-build.sh :app:assembleDebug       # assemble
+scripts/android-build.sh test                     # unit + Robolectric tests
+scripts/android-build.sh test spotlessCheck lint  # full gate — run before a commit
+scripts/android-build.sh fix                      # spotlessApply, formatted sources copied back
+scripts/secret-scan.sh                            # scan tracked files for credentials
+```
+
+## Traps (hard-won — copied from marv2go where the same toolchain bit)
+
+- **AGP 9 has built-in Kotlin** — never apply `org.jetbrains.kotlin.android`; raise KGP + KSP
+  in the root `buildscript`. Compose compiler plugin stays, Kotlin-version-locked.
+- **Pin JDK 21 everywhere.** Never mix JDKs between local and CI.
+- **Robolectric needs `--add-opens` flags on JDK 17+** — already set once in root
+  `build.gradle.kts`. Without `jdk.internal.access` the runner dies before any test body.
+- **Compose UI tests under Robolectric pin `@Config(sdk = [33])`** — Espresso's event
+  injector reflects into `InputManager.getInstance()`, removed in API 34.
+- **Android builds are linux/amd64 only, and run in a container copy** — use
+  `scripts/android-build.sh`; never a bare `docker run` for Gradle. A host bind-mounted
+  Gradle home reproduces cache corruption on macOS; use the named volume.
+- **`spotlessApply` inside the container cannot fix your working tree** — use `scripts/android-build.sh fix`.
+- **A backticked Kotlin test name cannot contain `:`** (nor `. ; [ ] / < >`) — JVM identifier rules.
+- **minSdk is 31**, so `dynamicDarkColorScheme`/`dynamicLightColorScheme` are always available;
+  no curated fallback palette.
+- **Strings are externalised** — English default + Dutch (`values-nl`).
+- **The token is sealed with a Keystore AES-GCM key** (`AndroidKeystoreCipher`) and never
+  stored or logged in plaintext. A blank token input means "leave the stored token alone".
+- **No adb anywhere**: no `adb install`, logcat, dumpsys or instrumented tests. Evidence is CI
+  tests, the in-app Diagnostics screen, host logs, and a manual checklist on the phone.
+- **A tag `v*` triggers the signed release workflow** — it needs the GitHub secrets in
+  `docs/DEPLOYMENT.md`, and the version in `app/build.gradle.kts` should match the tag.
+
+## Invariants (non-negotiable)
+
+- **Audio never leaves the phone except as text to your own host.** System engines must be
+  the on-device variants.
+- **Never hold a foreground service while waiting for the agent** — mic FGS only while
+  recording, playback FGS only while speaking. Android 15+ caps dataSync/mediaProcessing.
+- **The token never appears in logs, UI, or git.** Settings shows only "already set".
+- **The base URL is HTTPS; plain HTTP only for loopback.**
+- **The ntfy ping stays opaque** — no reply text, no spoken summary in the payload.
+- **Idempotency key is stable across retries** (the same key re-sent must never duplicate a turn).
+- **Server is the source of truth for history**; the app cache is disposable.
+
+## Process
+
+- Commits prefixed `[ai]` when AI-authored; lifecycle report in the commit body for non-trivial
+  changes. **Do not push without explicit user approval.**
+- Record design changes in [`docs/decision-log.md`](docs/decision-log.md).
+- Read the doc for the area before editing: `docs/ARCHITECTURE.md` (shape, slice plan),
+  `docs/DEVELOPMENT.md` (toolchain, tests), `docs/DEPLOYMENT.md` (signing, release, phone install),
+  `docs/threat-models/` (before touching auth or storage).
+- Never print or commit secrets; `scripts/secret-scan.sh` is the backstop.

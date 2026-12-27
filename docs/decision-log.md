@@ -1,0 +1,130 @@
+# Decision log
+
+Architecture and product decisions with the reasoning and what was rejected. New decisions
+append at the bottom; do not rewrite history — supersede with a new entry.
+
+## D1 — Bring-your-own-host client, Android only (2026-12-27)
+
+The app talks to any NanoClaw host via a configurable server URL + bearer token; nothing
+personal is baked in. The author's host is the first test deployment. Kotlin + Compose,
+single `:app` module, minSdk 31, targetSdk 36, arm64-v8a only.
+
+*Rejected:* a single-user app with the host hardcoded (closes the door to publishing);
+Flutter/React Native (no reason to leave the platform stack); minSdk 26 (no device in scope
+needs it; 31 gives on-device speech recognition and modern foreground-service rules).
+
+## D2 — Toolchain: containerised Gradle, pinned like marv2go (2026-12-27)
+
+No JDK/Gradle/Android SDK on the dev machine; the Docker image (linux/amd64, JDK 21, SDK 37)
+is the build. Kotlin 2.4.21, AGP 9.4.1, Compose BOM 2026.09.00, Hilt (KSP), ktlint 1.8 via
+Spotless. Pins are copied from the proven marv2go toolchain rather than re-derived.
+
+*Rejected:* installing a local Android SDK (two toolchains drift); kapt (incompatible with
+AGP 9); detekt (no stable Gradle-9 release).
+
+## D3 — Async transport with cursor replay, never a blocking request (2026-12-27)
+
+`POST …/messages` returns `202 {job_id, cursor}` immediately; `GET …/events?after=<cursor>`
+replays status/final/error events. Idempotency key makes retries safe. Server (the nanoclaw
+mobile channel's session) is the source of truth for history; the app cache is disposable.
+
+*Rejected:* synchronous HTTP long-poll (the existing Tasker channel's 25 s timeout → 504;
+mobile NAT, Doze and OEM task killers make it unreliable); a separate bridge poking SQLite
+directly (brittle vs the channel-adapter extension point).
+
+## D4 — New native `mobile` channel adapter in the nanoclaw fork (2026-12-27)
+
+Implemented beside `tasker.ts` using the existing channel registration and webhook-server
+path, wired to the agent group (`Marvin` / `dm-with-niels`). `MOBILE_AUTH_TOKEN` is a
+separate env var from `TASKER_WEBHOOK_TOKEN`. Tasker stays wired as a fallback until the app
+is trusted.
+
+*Rejected:* extending nanoclaw-dashboard's FastAPI backend into a BFF (it is read-only
+telemetry and a second place to touch auth); reusing the Tasker channel as-is.
+
+## D5 — Own mobile thread on the same agent: `session_mode: shared` (2026-12-27)
+
+The new `mobile` messaging group is wired to Marvin with `session_mode: shared`: same memory,
+workspace and personality, its own conversation thread. WhatsApp, Matrix, CLI and Tasker
+wiring is untouched.
+
+*Rejected:* `agent-shared` (one conversation across all surfaces — bigger blast radius,
+larger context); taking over the Tasker session (breaks the fallback while it is still
+needed).
+
+## D6 — Tailscale-only exposure (2026-12-27)
+
+The mobile API is served over the existing `tailscale serve` on office-pc
+(`office-pc.tail8ccade.ts.net`), tailnet-only, HTTPS, bearer token on top. Base URL stays
+configurable so a public proxy is only a URL change. The phone keeps Tailscale active.
+
+*Rejected:* a public reverse proxy for the mobile API (nothing needs it; the Tasker endpoint's
+public bearer-only exposure is not a model to copy).
+
+## D7 — ntfy for wakeup, opaque payload, app shows nothing itself (2026-12-27)
+
+Wakeup uses the existing self-hosted ntfy at `https://ntfy.macjuu.com`: a dedicated ntfy user
+and token, a long random topic with anonymous access denied, published from nanoclaw over
+HTTPS. The payload is an opaque ping ("replied — tap to open") with a deep-link click URL.
+The ntfy Android app displays the notification (self-hosted ⇒ its own persistent connection,
+no FCM); tapping opens NanoClaw Talk, which replays the cursor over the tailnet and fetches
+the content.
+
+*Rejected:* FCM (the user chose no FCM); ntfy.sh public server (pings through a third party);
+UnifiedPush receiver in the app (more moving parts for v1); putting reply text in the
+notification (content must stay on the tailnet).
+
+## D8 — Voice: on-device system engines first, no bundled models in v1 (2026-12-27)
+
+Hard requirement: audio never leaves the phone except as text to your own host. v1 uses
+`SpeechRecognizer.createOnDeviceSpeechRecognizer` (NL + EN) and `TextToSpeech` (English
+replies, Markdown stripped). If the system engines fail the latency/quality bar on the S24,
+bundled sherpa-onnx Piper (TTS) and whisper.cpp/Zipformer (STT) with a `:tts` process are a
+follow-on.
+
+*Rejected:* starting with bundled ONNX models and the whole model matrix (hours of work and
+hundreds of MB before a single round trip is proven); Kokoro fp32 (RTF ~3.5 — too slow).
+
+## D9 — Interaction model (2026-12-27)
+
+Tap-to-talk with voice-activity auto-stop (not hold-to-talk); auto-speak replies when
+foregrounded; notification + tap-to-play when backgrounded. Follow-ups queue while the agent
+is busy; input never locks. Progress is a silent "working…" line; only turn completion
+notifies/speaks. No wake word, no Bluetooth specifics, no approvals, no sub-agent view or
+multi-agent picker in v1.
+
+*Rejected:* hold-to-talk (awkward while walking); background foreground-service wait
+(Android 15+ dataSync/mediaProcessing caps; mic FGS only while recording, playback FGS only
+while speaking).
+
+## D10 — History and settings (2026-12-27)
+
+Server-backed mobile thread (paginated history + cursor replay) so a reinstall or second
+device restores it. Settings are manual: server URL + access token, validated (HTTPS off
+loopback), token sealed with a non-exportable Android Keystore AES-GCM key, excluded from
+backup. QR pairing is a later nicety.
+
+*Rejected:* device-local-only thread; plaintext token in preferences; QR pairing in v1.
+
+## D11 — Distribution: signed APK on GitHub Releases; no adb; Play later (2026-12-27)
+
+Builds are signed in GitHub Actions from repository secrets and attached to GitHub Releases;
+the phone installs from the browser. No adb / developer options on the S24 (they break the
+user's banking apps). A fresh keystore `~/.android-keys/nanoclawtalk-release.keystore`
+(alias `nanoclawtalk`) is the app's identity. Play Store production is a later option
+(personal accounts need a 12-tester / 14-day closed test before production; privacy policy,
+Data safety, mic + foreground-service declarations).
+
+*Rejected:* Play internal testing now (no Play account in use; adds setup before the app
+works); debug builds as the daily driver (a debug key is not an identity and debug builds
+carry extra surface).
+
+## D12 — adb-free verification model (2026-12-27)
+
+Evidence is: CI JVM + Robolectric tests (transport state machine, idempotency, cursor replay,
+12-minute mock turn, socket-drop), the in-app Diagnostics screen (STT/TTS latency, memory via
+`ActivityManager`, foreground-service state, shareable report), server-side logs on office-pc,
+a short manual checklist per slice on the S24, and Play pre-launch reports if Play is used.
+
+*Rejected:* Gemini's `adb logcat` / `dumpsys meminfo` / `am compat` gates — unavailable
+without developer options.

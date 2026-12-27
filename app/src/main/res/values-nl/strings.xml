@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="conversation_title">Nog niet verbonden</string>
+    <string name="conversation_body">NanoClaw Talk praat hier straks met je NanoClaw-host. Chat en spraak komen in de volgende slices.</string>
+    <string name="conversation_open_settings">Instellingen openen</string>
+
+    <string name="action_settings">Instellingen</string>
+    <string name="action_diagnostics">Diagnostiek</string>
+    <string name="action_back">Terug</string>
+
+    <string name="settings_title">Instellingen</string>
+    <string name="settings_server_url_label">Server-URL</string>
+    <string name="settings_server_url_hint">https://jouw-host.tailnet.ts.net</string>
+    <string name="settings_token_label">Toegangstoken</string>
+    <string name="settings_token_hint_unset">Niet ingesteld</string>
+    <string name="settings_token_hint_set">Al ingesteld — typ een nieuwe waarde om te vervangen</string>
+    <string name="settings_save">Opslaan</string>
+    <string name="settings_saving">Opslaan…</string>
+    <string name="settings_saved">Opgeslagen</string>
+    <string name="settings_error_empty_url">Vul het adres van je NanoClaw-host in.</string>
+    <string name="settings_error_malformed_url">Dat lijkt geen geldige URL. Gebruik https://…</string>
+    <string name="settings_error_cleartext_url">Gebruik HTTPS. Onversleutelde HTTP mag alleen voor localhost.</string>
+    <string name="settings_error_encryption">De token kon niet veilig op dit toestel worden opgeslagen.</string>
+
+    <string name="diagnostics_title">Diagnostiek</string>
+    <string name="diagnostics_share">Diagnostiek delen</string>
+    <string name="diagnostics_share_chooser">Diagnostiek delen</string>
+    <string name="diagnostics_placeholder">Spraak-, geheugen- en voorgronddienst-diagnostiek komen met de spraak-slice.</string>
+</resources>

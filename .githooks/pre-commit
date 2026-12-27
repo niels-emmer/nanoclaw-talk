@@ -1,0 +1,17 @@
+#!/usr/bin/env bash
+#
+# Blocks a commit that introduces something shaped like a credential.
+#
+# One-time setup per clone, the same as the pre-push hook:
+#
+#   git config core.hooksPath .githooks
+#
+# This hook is a convenience, not a gate: `--no-verify` skips it, and `core.hooksPath` is
+# per-clone. The same scan runs in CI over the whole tree, which is what actually catches a
+# bypassed commit.
+
+set -euo pipefail
+
+REPO="$(git rev-parse --show-toplevel)"
+
+exec "$REPO/scripts/secret-scan.sh" --staged

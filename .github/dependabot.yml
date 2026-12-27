@@ -1,0 +1,35 @@
+version: 2
+
+# Version updates only. Security updates and alerts are repository settings, not this
+# file, and are enabled separately.
+updates:
+  # Versions are pinned exactly in gradle/libs.versions.toml. Dependabot reads the version
+  # catalog and the wrapper, so a bump arrives as a one-line change to the catalog.
+  #
+  # Expect these PRs to be green before merging: several AndroidX artefacts demand
+  # "compile against 37 or later", so a bump can break the build in a way only CI sees.
+  - package-ecosystem: gradle
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 5
+    labels: [dependencies]
+    commit-message:
+      prefix: 'chore(deps)'
+    groups:
+      gradle-minor-and-patch:
+        patterns: ['*']
+        update-types: [minor, patch]
+
+  # Actions are pinned by commit SHA in the workflows, for supply-chain reasons. Dependabot
+  # understands that pattern and updates both the SHA and the trailing version comment.
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 5
+    labels: [dependencies]
+    commit-message:
+      prefix: 'chore(ci)'

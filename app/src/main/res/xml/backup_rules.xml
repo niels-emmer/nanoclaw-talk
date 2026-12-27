@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  The pre-API-31 half of the backup control. allowBackup="false" in the manifest is
+  the primary control; this exists so the intent survives somebody later enabling
+  backup: the access token lives in files/datastore/, and it must not be copied off
+  the device. The Keystore key that opens the ciphertext is device-bound and never
+  leaves, so a restored copy would be unusable as well as unwanted.
+-->
+<full-backup-content>
+    <exclude domain="file" path="datastore/" />
+</full-backup-content>

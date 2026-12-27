@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!--
+      Compose draws everything, so this theme exists only to give the window a sane
+      background before the first frame and to suppress the action bar. All colour
+      comes from NanoClawTalkTheme.
+    -->
+    <style name="Theme.NanoClawTalk" parent="android:Theme.Material.Light.NoActionBar" />
+</resources>

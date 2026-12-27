@@ -1,0 +1,102 @@
+name: android
+
+# Any change that can affect the Gradle build. Kept explicit rather than "run always",
+# because this job builds a toolchain image and installs the Android SDK.
+on:
+  pull_request:
+    paths:
+      - '**/*.kt'
+      - '**/*.kts'
+      - 'app/src/main/res/**'
+      - 'app/src/main/AndroidManifest.xml'
+      - 'scripts/**'
+      - '.githooks/**'
+      - 'gradle/**'
+      - 'gradle.properties'
+      - 'settings.gradle.kts'
+      - 'build.gradle.kts'
+      - 'docker/android-build/**'
+      - 'scripts/android-build.sh'
+      - '.github/workflows/ci.yml'
+  push:
+    branches: [main]
+    paths:
+      - '**/*.kt'
+      - '**/*.kts'
+      - 'app/src/main/res/**'
+      - 'app/src/main/AndroidManifest.xml'
+      - 'scripts/**'
+      - '.githooks/**'
+      - 'gradle/**'
+      - 'gradle.properties'
+      - 'settings.gradle.kts'
+      - 'build.gradle.kts'
+      - 'docker/android-build/**'
+      - 'scripts/android-build.sh'
+      - '.github/workflows/ci.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  gate:
+    name: test + spotlessCheck + lint
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # No step after checkout needs git credentials. Keeping the token out of
+          # .git/config matters because the build mounts the repo into the container.
+          persist-credentials: false
+
+      - name: Set up Buildx
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      # Building the toolchain image installs the Android SDK, which is by far the most
+      # expensive step. Cached layers mean it is installed once, not on every run.
+      #
+      # `load: true` puts the image in the local daemon, so scripts/android-build.sh finds
+      # it by tag and skips building its own — the gate still runs through the one script.
+      - name: Build the toolchain image
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: docker/android-build
+          platforms: linux/amd64
+          load: true
+          tags: nanoclawtalk-android-build
+          cache-from: type=gha,scope=android-toolchain-nanoclawtalk
+          cache-to: type=gha,mode=max,scope=android-toolchain-nanoclawtalk
+
+      # The dependency cache, keyed on what actually determines it: the version catalog and
+      # the wrapper. It lives OUTSIDE the workspace on purpose (see scripts/android-build.sh).
+      - name: Restore the Gradle home
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/gradle-home
+          key: gradle-${{ runner.os }}-${{ hashFiles('gradle/libs.versions.toml', 'gradle/wrapper/gradle-wrapper.properties') }}
+          restore-keys: |
+            gradle-${{ runner.os }}-
+
+      - name: Gate
+        env:
+          GRADLE_HOME_DIR: ${{ runner.temp }}/gradle-home
+        run: scripts/android-build.sh test spotlessCheck lint
+
+      # The script copies reports back deliberately, including from a failed build, so a
+      # red run stays diagnosable after the container is gone.
+      - name: Test and lint reports
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: android-reports
+          path: |
+            **/build/reports/**
+            **/build/test-results/**
+          if-no-files-found: ignore
+          retention-days: 7
