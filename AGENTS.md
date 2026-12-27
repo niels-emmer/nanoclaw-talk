@@ -11,13 +11,13 @@ on the reference host). Bring-your-own-host: configurable server URL + bearer to
 uses Android's **on-device** system STT/TTS. Transport is async (202 + cursor replay).
 Distribution: signed APK on GitHub Releases; Play Store is a later option.
 
-**Slices 0–2 are built** (scaffold, settings, diagnostics; async transport + text chat;
-voice); Slice 3 (hardening) is the soak checklist in
-[`docs/hardening-checklist.md`](docs/hardening-checklist.md). **Next up:** Slice 4 (UI/design
-overhaul) and Slice 5 (hardware-key PTT + wake-and-speak) — plans in
-[`docs/plans/2026-12-27-ui-redesign.md`](docs/plans/2026-12-27-ui-redesign.md) and
-[`docs/plans/2026-12-27-ptt-intent.md`](docs/plans/2026-12-27-ptt-intent.md). Architecture:
-[`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md); decisions:
+**Slices 0–2, 4 and 5 are built** (scaffold, settings, diagnostics; async transport + text
+chat; voice; UI/design overhaul; hardware-key PTT + UnifiedPush wake-and-speak). Slice 3
+(hardening) is the soak checklist in
+[`docs/hardening-checklist.md`](docs/hardening-checklist.md). Architecture:
+[`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md); visual system:
+[`docs/DESIGN.md`](docs/DESIGN.md); threat models:
+[`docs/threat-models/`](docs/threat-models/); decisions:
 [`docs/decision-log.md`](docs/decision-log.md).
 
 ## Do not re-litigate
@@ -31,7 +31,7 @@ overhaul) and Slice 5 (hardware-key PTT + wake-and-speak) — plans in
 | Server side | new `mobile` channel adapter in the user's nanoclaw fork; bearer token = `MOBILE_AUTH_TOKEN` (distinct from Tasker) |
 | Session | new `mobile` messaging group wired to the agent with `session_mode: shared`; own thread, same memory |
 | Network | **Tailscale-only** via existing `tailscale serve`; nothing new public; base URL configurable |
-| Wakeup | **ntfy** (self-hosted `https://ntfy.macjuu.com`, protected topic, **opaque** ping + deep link; no reply content in payload); ntfy Android app shows the notification |
+| Wakeup | **UnifiedPush via the ntfy app as distributor** (connector 3.3.6, opaque `reply` push, raises to foreground; host stores the endpoint in `data/mobile-push.json`) with the old plain-topic ntfy ping as fallback; **no FCM** |
 | Voice | Android **system on-device** STT/TTS first (`createOnDeviceSpeechRecognizer`, `TextToSpeech`); no bundled models until they fail the bar |
 | Audio privacy | audio never leaves the phone except as text to your own host |
 | History | server is source of truth for the mobile thread; app caches; reinstall restores |
@@ -103,6 +103,19 @@ scripts/secret-scan.sh                            # scan tracked files for crede
   `mediaPlayback` only while speaking; `onPaused` cancels listening and stops speech.
 - **Auto-speak baseline**: the first `items` emission only records the max reply seq, so opening
   the app never reads history aloud; replies arriving while paused are not spoken on resume.
+- **One `ReplyAnnouncer` owns speech**: foreground, push and tap-to-play all go through it
+  keyed by the persisted `last_spoken_seq` (in `push_state` DataStore); never call
+  `VoiceSpeaker.speak` directly for replies. Silent/vibrate/DND never speaks (leases the
+  reply unclaimed; notification still posts).
+- **PTT entry points**: `PttActivity` is exported by design for `action.PTT`,
+  `nanoclawtalk://ptt`, the `PttAlias` ("Talk") launcher alias and the `ptt` static shortcut;
+  it listens → auto-sends via `ThreadRepository.send` → finishes, never writes a draft.
+  `showWhenLocked=true` + `turnScreenOn=false` (fallback: unlocked-only if One UI blocks mic).
+- **Push wake path**: start the `mediaPlayback` FGS synchronously in `PushManager.onPushMessage`
+  (inside the distributor's ~5 s raise window), sync over Tailscale for the short wakelock,
+  speak via `ReplyAnnouncer`, post the opaque notification. Host route
+  `POST/DELETE /webhook/mobile/push` is bearer-authed with an https + ntfy-host + `/up` allow-
+  list; host stays on office-pc `feat/mobile-channel` (commit dc6c435c).
 
 ## Invariants (non-negotiable)
 

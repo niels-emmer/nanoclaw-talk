@@ -1,8 +1,13 @@
 package com.macjuu.nanoclawtalk.ui
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onRoot
@@ -15,6 +20,11 @@ import com.macjuu.nanoclawtalk.data.SyncStatus
 import com.macjuu.nanoclawtalk.diagnostics.DiagnosticsFormatter
 import com.macjuu.nanoclawtalk.diagnostics.DiagnosticsScreenContent
 import com.macjuu.nanoclawtalk.diagnostics.DiagnosticsSnapshot
+import com.macjuu.nanoclawtalk.ptt.PttError
+import com.macjuu.nanoclawtalk.ptt.PttPhase
+import com.macjuu.nanoclawtalk.ptt.PttScreenContent
+import com.macjuu.nanoclawtalk.ptt.PttUiState
+import com.macjuu.nanoclawtalk.push.PushMetrics
 import com.macjuu.nanoclawtalk.settings.SettingsScreenContent
 import com.macjuu.nanoclawtalk.settings.SettingsUiState
 import com.macjuu.nanoclawtalk.ui.theme.NanoClawTalkTheme
@@ -245,7 +255,7 @@ class ScreenshotsTest {
                 onSave = {},
                 onTestConnection = {},
                 onOpenDiagnostics = {},
-                versionLabel = "0.4.0 (4)",
+                versionLabel = "0.5.0 (5)",
             )
         }
 
@@ -272,8 +282,8 @@ class ScreenshotsTest {
 
     private val diagnosticsSnapshot =
         DiagnosticsSnapshot(
-            appVersionName = "0.4.0",
-            appVersionCode = 4,
+            appVersionName = "0.5.0",
+            appVersionCode = 5,
             manufacturer = "samsung",
             model = "SM-S928B",
             androidRelease = "16",
@@ -292,13 +302,22 @@ class ScreenshotsTest {
             playbackActive = false,
         )
 
+    private val diagnosticsPush =
+        PushMetrics(
+            distributor = "io.heckel.ntfy",
+            registered = true,
+            endpointUploaded = true,
+            lastSyncOk = true,
+            lastOutcome = "spoke",
+        )
+
     private fun diagnostics(): @Composable () -> Unit =
         {
-            val sections = DiagnosticsFormatter.sections(diagnosticsSnapshot, diagnosticsVoice)
+            val sections = DiagnosticsFormatter.sections(diagnosticsSnapshot, diagnosticsVoice, diagnosticsPush)
             DiagnosticsScreenContent(
                 snapshot = diagnosticsSnapshot,
                 sections = sections,
-                report = DiagnosticsFormatter.format(diagnosticsSnapshot, diagnosticsVoice),
+                report = DiagnosticsFormatter.format(diagnosticsSnapshot, diagnosticsVoice, diagnosticsPush),
                 onBack = {},
                 onCopy = {},
                 onShare = {},
@@ -335,4 +354,44 @@ class ScreenshotsTest {
                 Text("Label Small 11", style = androidx.compose.material3.MaterialTheme.typography.labelSmall)
             }
         }
+
+    private fun ptt(state: PttUiState): @Composable () -> Unit =
+        {
+            Box(
+                modifier =
+                    Modifier
+                        .fillMaxSize()
+                        .background(MaterialTheme.colorScheme.background),
+            ) {
+                PttScreenContent(state = state, onAllowMicrophone = {}, onStop = {}, onCancel = {})
+            }
+        }
+
+    @Test
+    fun pttListeningLight() =
+        shoot(
+            "ptt-listening-light",
+            dark = false,
+            content = ptt(PttUiState(phase = PttPhase.LISTENING, partial = "remind me to call the dentist at four")),
+        )
+
+    @Test
+    fun pttListeningDark() =
+        shoot(
+            "ptt-listening-dark",
+            dark = true,
+            content = ptt(PttUiState(phase = PttPhase.LISTENING, partial = "remind me to call the dentist at four")),
+        )
+
+    @Test
+    fun pttPermissionLight() =
+        shoot("ptt-permission-light", dark = false, content = ptt(PttUiState(phase = PttPhase.NEED_PERMISSION)))
+
+    @Test
+    fun pttErrorDark() =
+        shoot(
+            "ptt-error-dark",
+            dark = true,
+            content = ptt(PttUiState(phase = PttPhase.ERROR, error = PttError.TOO_LONG)),
+        )
 }

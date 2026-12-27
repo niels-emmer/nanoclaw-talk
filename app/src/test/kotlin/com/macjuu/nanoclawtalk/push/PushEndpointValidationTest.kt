@@ -18,6 +18,7 @@ class PushEndpointValidationTest {
         assertFalse(isAcceptablePushEndpoint("https:///upAbCdEfGhIjKl"))
         assertFalse(isAcceptablePushEndpoint("https://ntfy.macjuu.com:8443/upAbCdEfGhIjKl"))
         assertFalse(isAcceptablePushEndpoint("/relative"))
+        assertFalse(isAcceptablePushEndpoint("https://ntfy.macjuu.com/not-a-topic"))
         assertFalse(isAcceptablePushEndpoint(""))
         assertFalse(isAcceptablePushEndpoint("https://ntfy.macjuu.com/" + "u".repeat(3000)))
     }

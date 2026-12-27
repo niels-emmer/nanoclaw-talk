@@ -11,6 +11,7 @@ import androidx.activity.enableEdgeToEdge
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
 import com.macjuu.nanoclawtalk.push.PushManager
+import com.macjuu.nanoclawtalk.push.TapToPlaySignal
 import com.macjuu.nanoclawtalk.ui.DeepLinkBus
 import com.macjuu.nanoclawtalk.ui.NanoClawTalkRoot
 import com.macjuu.nanoclawtalk.ui.theme.NanoClawTalkTheme
@@ -24,6 +25,9 @@ class MainActivity : ComponentActivity() {
 
     @Inject
     lateinit var pushManager: PushManager
+
+    @Inject
+    lateinit var tapToPlaySignal: TapToPlaySignal
 
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
@@ -69,6 +73,9 @@ class MainActivity : ComponentActivity() {
         val data = intent?.data
         if (intent?.action == Intent.ACTION_VIEW && data?.scheme == "nanoclawtalk" && data.host == "open") {
             deepLinkBus.openConversation()
+            // One-shot tap-to-play: speak the latest unspoken reply on the next resume when the
+            // push was missed or suppressed (silent mode).
+            tapToPlaySignal.request()
         }
     }
 

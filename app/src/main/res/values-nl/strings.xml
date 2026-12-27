@@ -97,4 +97,13 @@
     <string name="diagnostics_push_registration">Push-registratie</string>
     <string name="diagnostics_push_endpoint">Push-endpoint</string>
     <string name="diagnostics_push_last_wake">Laatste push-wake</string>
+    <string name="ptt_alias_label">Praat</string>
+    <string name="ptt_shortcut_short">Praat</string>
+    <string name="ptt_shortcut_long">Praat met NanoClaw</string>
+    <string name="ptt_permission_title">Microfoontoegang nodig</string>
+    <string name="ptt_permission_body">NanoClaw Talk luistert op het toestel om je bericht te versturen. Audio verlaat de telefoon nooit, behalve als tekst naar je host.</string>
+    <string name="ptt_permission_allow">Microfoon toestaan</string>
+    <string name="ptt_cancel">Annuleren</string>
+    <string name="ptt_listening_hint">Zeg wat je je agent wilt vertellen…</string>
+    <string name="ptt_error_too_long">Dat bericht is te lang.</string>
 </resources>

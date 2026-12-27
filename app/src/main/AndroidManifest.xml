@@ -47,7 +47,54 @@
                     android:scheme="nanoclawtalk"
                     android:host="open" />
             </intent-filter>
+            <!-- Static "Talk" shortcut for shortcut-aware pickers (Routines+, launchers). -->
+            <meta-data
+                android:name="android.app.shortcuts"
+                android:resource="@xml/shortcuts" />
         </activity>
+
+        <!--
+          Slice 5: hardware-key PTT overlay. Exported so the "Talk" launcher alias, the static
+          shortcut and trigger apps (Routines+/RegiStar/Tasker) can start it directly. Its own
+          task affinity means a trigger never brings the chat task forward; it leaves no Recents
+          entry, and showWhenLocked lets it run from the lock screen with the screen staying dark.
+        -->
+        <activity
+            android:name=".ptt.PttActivity"
+            android:exported="true"
+            android:excludeFromRecents="true"
+            android:launchMode="singleTask"
+            android:noHistory="true"
+            android:showWhenLocked="true"
+            android:taskAffinity=""
+            android:theme="@style/Theme.NanoClawTalk.Ptt"
+            android:turnScreenOn="false">
+            <intent-filter>
+                <action android:name="com.macjuu.nanoclawtalk.action.PTT" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data
+                    android:scheme="nanoclawtalk"
+                    android:host="ptt" />
+            </intent-filter>
+        </activity>
+
+        <!-- Second launcher entry ("Talk") so app pickers can target PTT directly. -->
+        <activity-alias
+            android:name=".ptt.PttAlias"
+            android:exported="true"
+            android:icon="@drawable/ic_ptt_launcher"
+            android:label="@string/ptt_alias_label"
+            android:targetActivity=".ptt.PttActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
 
         <service
             android:name=".voice.VoiceService"

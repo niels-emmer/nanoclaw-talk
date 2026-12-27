@@ -1,9 +1,10 @@
 # Architecture
 
-> Status: **Slices 0–2 and 4 built** (foundations; async transport + text chat; voice;
-> UI/design overhaul). Sections marked *(Slice 3)* describe work not in the code yet.
-> Decisions and rejected alternatives are in [`decision-log.md`](decision-log.md); the visual
-> system is described in [`DESIGN.md`](DESIGN.md).
+> Status: **Slices 0–2, 4 and 5 built** (foundations; async transport + text chat; voice;
+> UI/design overhaul; hardware-key PTT + wake-and-speak). Sections marked *(Slice 3)* describe
+> work not in the code yet. Decisions and rejected alternatives are in
+> [`decision-log.md`](decision-log.md); the visual system is described in
+> [`DESIGN.md`](DESIGN.md).
 
 ## System shape
 
@@ -50,6 +51,18 @@ component view.
   dedicated ntfy user owns the topic; anonymous access to it is denied.
 - **The phone** — the ntfy Android app shows the notification. Tapping it opens NanoClaw
   Talk, which replays the event cursor over Tailscale and renders (and speaks) the reply.
+  *(Slice 5)* the ntfy app also acts as the **UnifiedPush distributor**: the app registers,
+  uploads its endpoint to the host and receives an opaque push (via the distributor's
+  raise-to-foreground window) that wakes the app to sync and speak while the phone is locked.
+- **PTT (`ptt/`)** — `PttActivity` + `PttViewModel` + `PttScreen`: the hardware-key/shortcut/
+  deep-link entry point (`com.macjuu.nanoclawtalk.action.PTT`, `nanoclawtalk://ptt`, the
+  **Talk** launcher alias, static `ptt` shortcut). Listen → VAD auto-stop → auto-send → finish,
+  with `showWhenLocked` + `turnScreenOn=false`.
+- **Push (`push/`)** — `PushManager` (UnifiedPush registration + endpoint upload + wake
+  handler), `PushServiceImpl` (internal connector sink), `ReplyAnnouncer` (single
+  `last_spoken_seq` owner), `ReplyNotifier` (opaque notification + Stop speaking action),
+  `StopSpeechReceiver`, `PushStateStore` (endpoint + last_spoken_seq), `PushDiagnostics`,
+  `TapToPlaySignal`, `PushEndpointValidation`.
 
 ## Agreed transport contract *(Slice 1)*
 
@@ -153,6 +166,8 @@ URL.
 | **1 — Transport + text chat** | `mobile` adapter + tailnet serve; Room queue, cursor sync, chat UI, retry, idempotency; ntfy user/topic/ACL + opaque publish; deep link | Mock endpoint sleeping 12 min, dropping TCP mid-flight, emitting a completion ping → zero duplicates, zero lost chunks; real text round trip; airplane-mode mid-turn resumes; notification tap lands on the reply; follow-up while busy queues |
 | **2 — Voice** (built) | Tap-to-talk + VAD auto-stop, mic FGS, on-device STT, editable transcript, TTS, playback FGS, release engines after turn | Real NL and EN voice round trips on the S24; mic FGS ends on stop; nothing held while waiting; latency/memory captured in Diagnostics and accepted |
 | **3 — Hardening → daily driver** | Airplane-mode and Wi-Fi↔5G toggles, force-stop mid-turn, 20 consecutive voice turns, reinstall restores history, 401/unreachable states | Two weeks daily driver with zero lost/duplicated turns; then retire the Tasker channel token |
+| **4 — UI/design overhaul** (built) | "Technical" design system, component library, screen rebuilds, splash/icon, a11y/i18n, Roborazzi goldens | Gate green with screenshot verify; S24 looks designed; v0.4.0 |
+| **5 — PTT + wake-and-speak** (built) | PTT activity + alias/shortcut/deep link; UnifiedPush via ntfy; single `ReplyAnnouncer`; host push route + publisher fallback; threat model | S24: hardware trigger → PTT → auto-send; locked phone reply spoken with no touch; no double-speak; silent/DND silent; tap-to-play; v0.5.0 |
 
 ## Trust boundaries
 
@@ -163,3 +178,7 @@ URL.
    runner temp dir for the build, deleted afterwards; APK signature verified before upload.
 5. **Host filesystem / nanoclaw** — unchanged; the adapter uses the existing channel and
    session machinery rather than touching SQLite directly.
+6. **Push endpoint *(Slice 5)*** — the UnifiedPush endpoint is a capability stored host-side
+   in `data/mobile-push.json` (0600, host allow-listed to the ntfy server) and on the phone in
+   a backup-excluded DataStore; it never appears in logs, Diagnostics or the share report.
+   The push payload stays opaque (`reply`); content is always fetched over the tailnet API.

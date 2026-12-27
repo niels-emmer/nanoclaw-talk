@@ -106,4 +106,13 @@
     <string name="diagnostics_push_registration">Push registration</string>
     <string name="diagnostics_push_endpoint">Push endpoint</string>
     <string name="diagnostics_push_last_wake">Push last wake</string>
+    <string name="ptt_alias_label">Talk</string>
+    <string name="ptt_shortcut_short">Talk</string>
+    <string name="ptt_shortcut_long">Talk to NanoClaw</string>
+    <string name="ptt_permission_title">Microphone access needed</string>
+    <string name="ptt_permission_body">NanoClaw Talk listens on-device to send your message. Audio never leaves the phone except as text to your host.</string>
+    <string name="ptt_permission_allow">Allow microphone</string>
+    <string name="ptt_cancel">Cancel</string>
+    <string name="ptt_listening_hint">Say what you want to tell your agent…</string>
+    <string name="ptt_error_too_long">That message is too long.</string>
 </resources>

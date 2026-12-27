@@ -6,6 +6,44 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.5.0] — 2026-12-27
+
+Slice 5 — hardware-key PTT + UnifiedPush wake-and-speak.
+
+### Added
+
+- **PTT overlay** (`PttActivity`): exported `com.macjuu.nanoclawtalk.action.PTT` action,
+  `nanoclawtalk://ptt` deep link, **"Talk" launcher alias** (second launcher entry for app
+  pickers) and static `ptt` shortcut. Trigger → listen immediately (on-device recognizer,
+  VAD auto-stop) → auto-send through the normal queue → finish; minimal overlay with live
+  partial, Stop and ✕ cancel; no editing step, no draft written to the composer. First use
+  shows an "Allow microphone" button; denied/unavailable shows a short error then finishes.
+  `showWhenLocked` + `turnScreenOn=false` (works from the lock screen, screen stays dark).
+- **UnifiedPush wake-and-speak** (`org.unifiedpush.android:connector:3.3.6`, distributor =
+  the ntfy app): registration on app start and after settings changes, endpoint uploaded to
+  the host (`POST /webhook/mobile/push`), push → immediate `mediaPlayback` FGS start inside
+  the raise-to-foreground window → cursor sync over Tailscale (short wakelock) → reply
+  spoken → opaque notification with a **Stop speaking** action. Unregister clears the host
+  registration (DELETE).
+- **Single `ReplyAnnouncer`** keyed by the persisted `last_spoken_seq` shared by foreground
+  speech, the push path and notification tap; silent/vibrate/DND never speaks but still
+  notifies (the reply stays unclaimed for a later explicit tap). Notification tap /
+  `nanoclawtalk://open` sets a one-shot tap-to-play flag that speaks the latest unspoken
+  reply on resume. Former hard `SpeechSanitizer` behaviour unchanged.
+- **Diagnostics**: Push wake card (distributor, registration, endpoint sent, last wake /
+  sync / speech outcome) — content-free, never the endpoint URL.
+- PTT overlay screenshots in the Roborazzi matrix (20 goldens); `docs/threat-models/slice-5.md`;
+  DEPLOYMENT notes for ntfy as UnifiedPush distributor (battery exemption, force-stop
+  limitation) and the S24 trigger setup (Good Lock Routines+/RegiStar).
+
+### Host (nanoclaw fork, office-pc — not in this repo)
+
+- `src/channels/mobile.ts`: `POST /webhook/mobile/push` (bearer auth, https + allowed-host +
+  `/up` topic validation, atomic 0600 persistence in `data/mobile-push.json`),
+  `DELETE /webhook/mobile/push`, and a completion publisher that prefers the stored
+  UnifiedPush endpoint (opaque `reply` body) and falls back to the plain-topic ntfy ping.
+  Tests: 30 vitest cases (mobile + mobile-push).
+
 ## [0.4.0] — 2026-12-27
 
 Slice 4 — UI/design overhaul ("Technical" direction, D13).

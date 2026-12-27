@@ -18,7 +18,9 @@ internal fun isAcceptablePushEndpoint(endpoint: String): Boolean {
     return uri.scheme.equals("https", ignoreCase = true) &&
         !uri.host.isNullOrBlank() &&
         uri.userInfo == null &&
-        (uri.port == -1 || uri.port == 443)
+        (uri.port == -1 || uri.port == 443) &&
+        uri.path?.startsWith(PUSH_PATH_PREFIX) == true
 }
 
 private const val MAX_PUSH_ENDPOINT_LENGTH = 2048
+private const val PUSH_PATH_PREFIX = "/up"

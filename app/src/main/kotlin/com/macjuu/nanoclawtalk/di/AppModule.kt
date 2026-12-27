@@ -10,6 +10,8 @@ import com.macjuu.nanoclawtalk.data.MobileApi
 import com.macjuu.nanoclawtalk.data.SendScheduler
 import com.macjuu.nanoclawtalk.data.ThreadDao
 import com.macjuu.nanoclawtalk.data.ThreadDatabase
+import com.macjuu.nanoclawtalk.data.ThreadRepository
+import com.macjuu.nanoclawtalk.ptt.PttSendSink
 import com.macjuu.nanoclawtalk.settings.AndroidKeystoreCipher
 import com.macjuu.nanoclawtalk.settings.CredentialCipher
 import com.macjuu.nanoclawtalk.work.WorkManagerSendScheduler
@@ -52,6 +54,9 @@ object AppModule {
     @Provides
     @Singleton
     fun provideMobileApi(httpClient: HttpClient): MobileApi = MobileApi(httpClient)
+
+    @Provides
+    fun providePttSendSink(repository: ThreadRepository): PttSendSink = PttSendSink { text -> repository.send(text) }
 
     @Provides
     @Singleton

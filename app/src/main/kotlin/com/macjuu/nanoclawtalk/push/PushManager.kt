@@ -7,6 +7,7 @@ import com.macjuu.nanoclawtalk.data.ApiOutcome
 import com.macjuu.nanoclawtalk.data.MobileApi
 import com.macjuu.nanoclawtalk.data.ThreadRepository
 import com.macjuu.nanoclawtalk.settings.SettingsRepository
+import com.macjuu.nanoclawtalk.voice.VoiceDiagnostics
 import com.macjuu.nanoclawtalk.voice.VoiceService
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CoroutineScope
@@ -78,6 +79,11 @@ class PushManager
             }
         }
 
+        /** Re-send a stored endpoint (e.g. after the user saved new settings). */
+        fun retryUpload() {
+            scope.launch { uploadStoredEndpoint() }
+        }
+
         fun onNewEndpoint(endpoint: String) {
             if (!isAcceptablePushEndpoint(endpoint)) {
                 PushDiagnostics.update { it.copy(registered = false, registrationError = "bad endpoint") }
@@ -104,7 +110,15 @@ class PushManager
 
         fun onUnregistered() {
             PushDiagnostics.update { it.copy(registered = false) }
-            scope.launch { stateStore.setEndpoint(null) }
+            scope.launch {
+                stateStore.setEndpoint(null)
+                // Clear the host-side registration so it falls back to the plain ntfy topic ping.
+                val settings = settingsRepository.settings.first()
+                val token = settingsRepository.token()
+                if (settings.serverBaseUrl.isNotBlank() && !token.isNullOrBlank()) {
+                    api.clearPush(settings.serverBaseUrl, token)
+                }
+            }
         }
 
         /**
@@ -121,7 +135,12 @@ class PushManager
                     lastOutcome = null,
                 )
             }
-            VoiceService.startPlayback(context)
+            try {
+                VoiceService.startPlayback(context)
+            } catch (_: RuntimeException) {
+                // Some OEMs throw beyond IllegalStateException; record it and still sync/notify.
+                VoiceDiagnostics.noteForegroundRefused()
+            }
             val wakeLock = acquireWakeLock()
             scope.launch {
                 try {

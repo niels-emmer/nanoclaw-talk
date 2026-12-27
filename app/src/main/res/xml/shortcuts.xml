@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Static "Talk" shortcut: jumps straight into the push-to-talk overlay. -->
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:enabled="true"
+        android:icon="@drawable/ic_ptt_launcher"
+        android:shortcutId="ptt"
+        android:shortcutLongLabel="@string/ptt_shortcut_long"
+        android:shortcutShortLabel="@string/ptt_shortcut_short">
+        <intent
+            android:action="com.macjuu.nanoclawtalk.action.PTT"
+            android:targetClass="com.macjuu.nanoclawtalk.ptt.PttActivity"
+            android:targetPackage="com.macjuu.nanoclawtalk" />
+    </shortcut>
+</shortcuts>

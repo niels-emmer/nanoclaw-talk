@@ -5,6 +5,7 @@ import io.ktor.client.call.body
 import io.ktor.client.engine.okhttp.OkHttp
 import io.ktor.client.plugins.HttpTimeout
 import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
+import io.ktor.client.request.delete
 import io.ktor.client.request.get
 import io.ktor.client.request.header
 import io.ktor.client.request.parameter
@@ -135,6 +136,17 @@ class MobileApi(
                 header(HttpHeaders.Authorization, "Bearer $token")
                 contentType(ContentType.Application.Json)
                 setBody(PushRegistrationRequest(transport = "unifiedpush", endpoint = endpoint))
+            }
+        }
+
+    /** Clear the stored UnifiedPush endpoint on the host (distributor unregistered us). */
+    suspend fun clearPush(
+        baseUrl: String,
+        token: String,
+    ): ApiOutcome<PushRegistrationResponse> =
+        execute {
+            http.delete(baseUrl.trimEnd('/') + "/webhook/mobile/push") {
+                header(HttpHeaders.Authorization, "Bearer $token")
             }
         }
 
