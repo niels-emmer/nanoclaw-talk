@@ -7,6 +7,10 @@
 
 ## System shape
 
+Overview: [`diagrams/how-it-works.svg`](diagrams/how-it-works.svg) (generated — see
+[`diagrams/README.md`](diagrams/README.md)). The block below is the finer-grained
+component view.
+
 ```
 ┌───────────────────────── Phone: NanoClaw Talk ─────────────────────────┐
 │  Compose UI                                                             │
