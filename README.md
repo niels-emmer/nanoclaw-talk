@@ -5,10 +5,12 @@ bring-your-own-host client: point it at your own NanoClaw host, and chat or spea
 you already message on other surfaces. Voice runs through Android's on-device speech engines —
 audio never leaves the phone except as text sent to your own host.
 
-> **Status: Slices 0–2 (foundations; async transport + text chat; voice).** The app connects
-> to a NanoClaw host's `mobile` channel over Tailscale, replays events by cursor, keeps an
-> offline-friendly outbound queue, and speaks/listens on-device. Hardening is the remaining
-> slice — see [Roadmap](#roadmap) and [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md).
+> **Status: Slices 0–2 and 4 (foundations; async transport + text chat; voice; UI redesign).**
+> The app connects to a NanoClaw host's `mobile` channel over Tailscale, replays events by
+> cursor, keeps an offline-friendly outbound queue, speaks/listens on-device, and renders the
+> conversation with a designed "Technical" visual system. Hardening and hardware-key PTT are
+> tracked in [Roadmap](#roadmap) — see [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) and
+> [`docs/DESIGN.md`](docs/DESIGN.md).
 
 ## How it works
 
@@ -28,11 +30,24 @@ NanoClaw fork, not in this repo; this repo is the app. The diagram is generated 
   the internet.
 - **Opaque wakeup via ntfy.** Only a ping ("replied — tap to open") travels through ntfy;
   the reply content is fetched over the tailnet API.
-- **Voice on device.** Tap **Talk**, speak, and the transcript lands in the composer for
+- **Voice on device.** Tap the mic orb, speak, and the transcript lands in the composer for
   editing before Send. Android's on-device `SpeechRecognizer` (auto-stops on silence) and
   `TextToSpeech` speak new replies while the app is open — no bundled ONNX models, no cloud
   audio. The microphone foreground service runs only while listening; playback only while
   speaking.
+
+## Screenshots
+
+| Conversation (dark) | Conversation (light) |
+|---|---|
+| ![Conversation, dark](docs/screenshots/conversation-dark.png) | ![Conversation, light](docs/screenshots/conversation-light.png) |
+
+| Settings (dark) | Diagnostics (dark) |
+|---|---|
+| ![Settings, dark](docs/screenshots/settings-dark.png) | ![Diagnostics, dark](docs/screenshots/diagnostics-dark.png) |
+
+More in [`docs/screenshots/`](docs/screenshots/) — every state is captured by the Roborazzi
+screenshot tests under `app/src/test/screenshots/` (see [`docs/DESIGN.md`](docs/DESIGN.md)).
 
 ## Roadmap
 
@@ -41,16 +56,19 @@ NanoClaw fork, not in this repo; this repo is the app. The diagram is generated 
 | **0 — Foundations** | Repo scaffold, pinned Kotlin/Compose toolchain in Docker, CI, signed release workflow, settings (host URL + sealed token), diagnostics placeholder | **Built** |
 | **1 — Async transport + text chat** | nanoclaw `mobile` channel adapter (`POST /messages`, `GET /events` cursor replay, history), Room queue + retry, chat UI, ntfy ping + deep link | **Built** |
 | **2 — Voice** | Tap-to-talk with VAD auto-stop, mic foreground service while recording, on-device STT, editable transcript, TTS with Markdown stripped, playback service only while speaking | **Built** |
-| **3 — Hardening → daily driver** | Airplane-mode and Wi-Fi↔5G handoffs, force-stop mid-turn, reinstall restores history, two weeks daily driver | Next |
+| **3 — Hardening → daily driver** | Airplane-mode and Wi-Fi↔5G handoffs, force-stop mid-turn, reinstall restores history, two weeks daily driver | In progress (manual soak) |
+| **4 — UI/design overhaul** | "Technical" visual system — theme tokens, component library, conversation rebuild (Markdown, typing dots, voice orb, IME insets, scroll button), Settings + Diagnostics rebuild, splash + icon, a11y/i18n/fontScale, Roborazzi screenshots | **Built** |
+| **5 — Hardware-key PTT + wake-and-speak** | PTT activity + shortcut, UnifiedPush wake-and-speak via ntfy, single reply announcer, host push endpoint | Planned |
 
 Out of scope for v1: approvals, sub-agent tree, multi-agent picker, wake word, Bluetooth
 specifics, bundled STT/TTS models.
 
 ## Tech stack
 
-Kotlin 2.4 · Jetpack Compose (Material 3, dynamic colour) · Hilt (KSP) · DataStore ·
-Room · WorkManager · Ktor client (OkHttp) + kotlinx-serialization · Kotlin coroutines ·
-Keystore AES-GCM for the token · minSdk 31 · targetSdk 36 · compileSdk 37 · arm64-v8a only.
+Kotlin 2.4 · Jetpack Compose (Material 3, fixed brand palette, bundled Inter) · Hilt (KSP) ·
+DataStore · Room · WorkManager · Ktor client (OkHttp) + kotlinx-serialization ·
+multiplatform-markdown-renderer-m3 · Kotlin coroutines · Keystore AES-GCM for the token ·
+minSdk 31 · targetSdk 36 · compileSdk 37 · arm64-v8a only.
 
 Pinned versions live in [`gradle/libs.versions.toml`](gradle/libs.versions.toml) — the source
 of truth.
@@ -62,8 +80,12 @@ The container is the canonical build:
 
 ```bash
 scripts/android-build.sh :app:assembleDebug          # assemble
-scripts/android-build.sh test spotlessCheck lint    # full gate
+scripts/android-build.sh test spotlessCheck lint :app:assembleDebug   # full gate
 scripts/android-build.sh fix                        # format; copies fixes back
+
+# Screenshots: the gate verifies the committed goldens; record only in the container:
+scripts/android-build.sh :app:testDebugUnitTest --tests "com.macjuu.nanoclawtalk.ui.ScreenshotsTest" \
+  -Proborazzi.test.record=true                     # writes build/outputs/roborazzi/goldens/
 ```
 
 The first run builds `docker/android-build` (linux/amd64) and takes several minutes; later
@@ -90,12 +112,15 @@ Host-side setup (nanoclaw `mobile` channel, `tailscale serve` route, ntfy user/t
 
 ```
 app/                        single Gradle module (Compose + Hilt)
-  src/main/kotlin/…/        application, settings, data (api/Room/repo), work, voice, diagnostics, ui
-  src/test/kotlin/…/        JUnit + Robolectric tests
+  src/main/kotlin/…/        application, settings, data (api/Room/repo), work, voice,
+                            diagnostics, ui (theme, components, screens)
+  src/test/kotlin/…/        JUnit + Robolectric + Roborazzi screenshot tests
+  src/test/screenshots/     16 committed screenshot goldens (verified by the test run)
 docker/android-build/       pinned JDK 21 + Android SDK toolchain image
 scripts/                    android-build.sh, secret-scan.sh, create-release-keystore.sh
 .github/workflows/          ci (gate), secrets (scan), release (signed APK)
-docs/                       ARCHITECTURE, DEVELOPMENT, DEPLOYMENT, decision-log, threat-models
+docs/                       ARCHITECTURE, DESIGN, DEVELOPMENT, DEPLOYMENT, decision-log,
+                            threat-models, screenshots, licences
 docs/diagrams/              how-it-works diagram: spec → .excalidraw → rendered .svg
 gradle/libs.versions.toml   version catalog (source of truth for pins)
 ```
@@ -104,9 +129,11 @@ gradle/libs.versions.toml   version catalog (source of truth for pins)
 
 `scripts/android-build.sh test` runs JUnit + Robolectric on the JVM — there is no emulator
 and no adb on the device. Compose UI tests run under Robolectric with the SDK pinned to 33
-(Espresso's event injector needs `InputManager.getInstance()`, removed in API 34). CI runs
-`test spotlessCheck lint` on every push. Verification is adb-free by design: in-app
-diagnostics, server logs and a manual checklist per slice.
+(Espresso's event injector needs `InputManager.getInstance()`, removed in API 34). Roborazzi
+screenshot tests verify the committed goldens on every run (recording happens only in the
+Linux container; see [`docs/DESIGN.md`](docs/DESIGN.md)). CI runs `test spotlessCheck lint`
+on every push. Verification is adb-free by design: in-app diagnostics, server logs and a
+manual checklist per slice.
 
 ## Security
 

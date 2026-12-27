@@ -33,6 +33,16 @@ are warm. Artefacts land on the host where a normal Gradle build would put them
 - **JDK 21 everywhere.** Do not mix.
 - **Robolectric needs the `--add-opens` flags** declared once in the root `build.gradle.kts`;
   removing them kills the runner before any test body runs.
+- **Screenshots are verified by default and recorded only in the container.** The test JVM
+  gets `roborazzi.test.verify=true` when no `-Proborazzi.test.*` flag is passed, so the normal
+  gate fails on any unrecorded visual change. To record: run
+  `scripts/android-build.sh :app:testDebugUnitTest --tests "com.macjuu.nanoclawtalk.ui.ScreenshotsTest" -Proborazzi.test.record=true`,
+  then copy `app/build/outputs/roborazzi/goldens/*.png` into `app/src/test/screenshots/`.
+  Never record on macOS — the Linux container is the reference renderer.
+- **Markdown renderer is pinned to 0.46.0** — it builds against Compose 1.12.1 and Kotlin
+  2.4.21 (the project pins). 0.47+ pulls Compose 1.13 and requires compileSdk 37.1, which the
+  toolchain image does not ship; bumping it means bumping `SDK_PLATFORM` in
+  `docker/android-build/Dockerfile` deliberately.
 
 ## Layout
 
@@ -42,9 +52,14 @@ app/src/main/kotlin/com/macjuu/nanoclawtalk/
   MainActivity.kt              edge-to-edge, sets NanoClawTalkTheme { NanoClawTalkRoot() }
   di/AppModule.kt              DataStore + CredentialCipher providers
   settings/                    repository, cipher, URL validator, view model, screen
-  diagnostics/                 snapshot, formatter, screen
-  ui/                          theme, root state switch, conversation placeholder
-app/src/test/kotlin/…/         unit + Robolectric tests
+  diagnostics/                 snapshot, sectioned formatter, screen
+  ui/                          root state switch, conversation screen, rows/day helpers
+  ui/theme/                    Color, Type (Inter), Shape, Spacing, Theme tokens
+  ui/components/               BrandMark, StatusPill, AppTopBar, ScreenTopBar, MessageBubble,
+                               MarkdownText, TypingDots, MicOrb, Composer, EmptyState,
+                               StatusCard, SectionCard
+app/src/test/kotlin/…/         unit + Robolectric + Roborazzi tests
+app/src/test/screenshots/      committed screenshot goldens (verified by the gate)
 ```
 
 The app is one module on purpose. Split modules when a slice earns it (likely Room/data at
@@ -72,6 +87,10 @@ Slice 1), not before.
   `CredentialCipher` (see `TestSettingsFixtures.kt`); the real `AndroidKeystoreCipher` is a
   thin wrapper verified on the phone via a real save/reload.
 - Prefer tests that fail for the right reason before a fix (red → green).
+- **Roborazzi screenshot tests** (`ui/ScreenshotsTest.kt`, `@GraphicsMode(NATIVE)`) compare
+  against `app/src/test/screenshots/*.png`. They render through `NanoClawTalkTheme` with a
+  pinned locale, clock date and UTC zone, and avoid infinite animations so Compose tests stay
+  idle. See [`DESIGN.md`](DESIGN.md) for the matrix and the record workflow.
 
 ## Dependencies
 

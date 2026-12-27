@@ -1,8 +1,9 @@
 # Architecture
 
-> Status: **Slices 0–2 built** (foundations; async transport + text chat; voice). Sections
-> marked *(Slice 3)* describe work not in the code yet. Decisions and rejected alternatives
-> are in [`decision-log.md`](decision-log.md).
+> Status: **Slices 0–2 and 4 built** (foundations; async transport + text chat; voice;
+> UI/design overhaul). Sections marked *(Slice 3)* describe work not in the code yet.
+> Decisions and rejected alternatives are in [`decision-log.md`](decision-log.md); the visual
+> system is described in [`DESIGN.md`](DESIGN.md).
 
 ## System shape
 
@@ -34,8 +35,11 @@ component view.
 ### Components
 
 - **App (`:app`)** — single module. `settings/` owns the host URL and the sealed access
-  token. `diagnostics/` renders the app/device facts and the share-sheet report. `ui/`
-  holds the theme, root state switch and screens. `di/` is the Hilt composition root.
+  token. `diagnostics/` renders the app/device facts and the share-sheet report. `ui/` holds
+  the root state switch, conversation screen and row/day helpers; `ui/theme` is the fixed
+  "Technical" design system (slate/cyan palette, bundled Inter, monospace labels, 12 dp
+  radii) and `ui/components` the shared component library. `di/` is the Hilt composition
+  root.
 - **Host channel adapter *(Slice 1)*** — a new native channel in the nanoclaw fork, built
   on the same `registerChannelAdapter` / `registerWebhookHandler` path as the existing
   `tasker` channel. It is wired to the agent's existing agent group with
@@ -123,6 +127,16 @@ URL.
   replays the cursor on resume (`LifecycleResumeEffect` in the conversation screen).
 - **HTTPS enforced by the platform** — `network_security_config.xml` disables cleartext
   except loopback; `usesCleartextTraffic="false"`.
+- **UI (Slice 4, built)** — fixed brand palette in light and dark (no dynamic colour),
+  Inter (OFL) for Latin, monospace for labels/timestamps/code. Reply bubbles render GFM
+  Markdown (multiplatform-markdown-renderer-m3 0.46.0) with copy-able code blocks.
+  Conversation: top bar with host label + status pill (Set up/Offline/Working/Connected) +
+  overflow menu, day separators/timestamps, typing-dots bubble, scroll-to-latest button,
+  status cards, `imePadding()` composer with the voice orb. Settings: carded form with token
+  show/hide, inline validation, Test connection (events endpoint), Save → conversation +
+  snackbar. Diagnostics: App/Voice/Report cards built from one formatter, Copy + Share.
+  Splash screen and adaptive icon use the brand mark; Roborazzi goldens in
+  `app/src/test/screenshots/` are verified by the normal test gate.
 
 ## Utilities
 

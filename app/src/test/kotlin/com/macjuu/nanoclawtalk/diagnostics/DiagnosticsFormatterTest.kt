@@ -34,7 +34,7 @@ class DiagnosticsFormatterTest {
             """
             NanoClaw Talk 0.3.0 (3)
             Device: Google Pixel 9
-            Android 16 (API 36)
+            Android: 16 (API 36)
             ABIs: arm64-v8a, armeabi-v7a
             Memory: 42 MB used of 256 MB max (heap class 192 MB)
             Speech: on-device STT available
@@ -53,5 +53,20 @@ class DiagnosticsFormatterTest {
         assertEquals("Last STT: not measured", lines[6])
         assertEquals("Last TTS start: not measured", lines[7])
         assertEquals("Foreground service: none", lines[8])
+    }
+
+    @Test
+    fun `sections are the single source and their rows flatten to the report`() {
+        val voice = VoiceMetrics(onDeviceSttAvailable = true, lastTtsStartMs = 250)
+        val sections = DiagnosticsFormatter.sections(snapshot, voice)
+        assertEquals(
+            listOf(DiagnosticsSectionKind.APP, DiagnosticsSectionKind.VOICE),
+            sections.map { it.kind },
+        )
+        val flat = sections.flatMap { section -> section.rows.map { "${it.label}: ${it.value}" } }
+        val report = DiagnosticsFormatter.format(snapshot, voice).lines()
+        assertEquals(DiagnosticsFormatter.header(snapshot), report.first())
+        assertEquals(flat, report.drop(1))
+        assertEquals(8, flat.size)
     }
 }

@@ -1,0 +1,338 @@
+package com.macjuu.nanoclawtalk.ui
+
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.unit.Density
+import com.github.takahirom.roborazzi.captureRoboImage
+import com.macjuu.nanoclawtalk.data.ChatItem
+import com.macjuu.nanoclawtalk.data.PendingVisual
+import com.macjuu.nanoclawtalk.data.Sender
+import com.macjuu.nanoclawtalk.data.SyncStatus
+import com.macjuu.nanoclawtalk.diagnostics.DiagnosticsFormatter
+import com.macjuu.nanoclawtalk.diagnostics.DiagnosticsScreenContent
+import com.macjuu.nanoclawtalk.diagnostics.DiagnosticsSnapshot
+import com.macjuu.nanoclawtalk.settings.SettingsScreenContent
+import com.macjuu.nanoclawtalk.settings.SettingsUiState
+import com.macjuu.nanoclawtalk.ui.theme.NanoClawTalkTheme
+import com.macjuu.nanoclawtalk.voice.VoiceMetrics
+import com.macjuu.nanoclawtalk.voice.VoiceRecorder
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import java.time.LocalDate
+import java.time.ZoneOffset
+import java.util.Locale
+
+/**
+ * Reference screenshots for the three screens (light + dark, plus fontScale 1.5), recorded
+ * and verified in the Linux build container via Roborazzi native graphics.
+ *
+ * Goldens live in `app/src/test/screenshots/`; the default test run verifies them. Record with
+ * `-Proborazzi.test.record=true`, which writes to `build/outputs/roborazzi/goldens/` (copied
+ * back by scripts/android-build.sh) so the files can be copied into the source tree.
+ */
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [33], qualifiers = "w392dp-h850dp-xhdpi")
+class ScreenshotsTest {
+    @get:Rule
+    val compose = createComposeRule()
+
+    private val today = LocalDate.of(2026, 12, 27)
+    private val utc = ZoneOffset.UTC
+    private lateinit var previousLocale: Locale
+
+    @org.junit.Before
+    fun pinLocale() {
+        previousLocale = Locale.getDefault()
+        Locale.setDefault(Locale.US)
+    }
+
+    @org.junit.After
+    fun restoreLocale() {
+        Locale.setDefault(previousLocale)
+    }
+
+    private fun golden(name: String): String =
+        if (System.getProperty("roborazzi.test.record") == "true") {
+            "build/outputs/roborazzi/goldens/$name.png"
+        } else {
+            "src/test/screenshots/$name.png"
+        }
+
+    private fun shoot(
+        name: String,
+        dark: Boolean,
+        fontScale: Float = 1f,
+        content: @Composable () -> Unit,
+    ) {
+        compose.setContent {
+            val density = LocalDensity.current
+            CompositionLocalProvider(LocalDensity provides Density(density.density, fontScale)) {
+                NanoClawTalkTheme(darkTheme = dark) { content() }
+            }
+        }
+        compose.waitForIdle()
+        compose.onRoot().captureRoboImage(golden(name))
+    }
+
+    private fun conversation(state: ConversationUiState): @Composable () -> Unit =
+        {
+            ConversationScreenContent(
+                state = state,
+                onOpenSettings = {},
+                onOpenDiagnostics = {},
+                onDraftChange = {},
+                onSend = {},
+                onOrbClick = {},
+                onRetry = {},
+                today = today,
+                zone = utc,
+            )
+        }
+
+    private val populatedItems =
+        listOf(
+            ChatItem("m-1", Sender.USER, "What's on my plate today?", seq = 1, timestamp = "2026-12-27 09:40:00"),
+            ChatItem(
+                "m-2",
+                Sender.REPLY,
+                "**Two things:** the build is green and the release notes are drafted. Want me to tag `v0.4.0`?",
+                seq = 2,
+                timestamp = "2026-12-27 09:40:12",
+            ),
+            ChatItem(
+                "m-3",
+                Sender.USER,
+                "Yes — and remind me to call the dentist at 4.",
+                seq = 3,
+                timestamp = "2026-12-27 09:41:05",
+            ),
+            ChatItem(
+                "m-4",
+                Sender.REPLY,
+                "Tagged. Here is the release command I ran:\n\n```sh\ngit tag -a v0.4.0 -m \"Slice 4\"\n```\n\nI'll remind you at 16:00.",
+                seq = 4,
+                timestamp = "2026-12-27 09:41:20",
+            ),
+        )
+
+    private fun populatedState(draft: String = ""): ConversationUiState =
+        ConversationUiState(
+            hostLabel = "office-pc.tail8ccade.ts.net",
+            items = populatedItems,
+            draft = draft,
+        )
+
+    @Test
+    fun conversationEmptyLight() =
+        shoot(
+            "conversation-empty-light",
+            dark = false,
+            content = conversation(populatedState().copy(items = emptyList())),
+        )
+
+    @Test
+    fun conversationEmptyDark() =
+        shoot(
+            "conversation-empty-dark",
+            dark = true,
+            content = conversation(populatedState().copy(items = emptyList())),
+        )
+
+    @Test
+    fun conversationPopulatedLight() =
+        shoot("conversation-populated-light", dark = false, content = conversation(populatedState()))
+
+    @Test
+    fun conversationPopulatedDark() =
+        shoot("conversation-populated-dark", dark = true, content = conversation(populatedState()))
+
+    @Test
+    fun conversationListeningLight() =
+        shoot(
+            "conversation-listening-light",
+            dark = false,
+            content =
+                conversation(
+                    populatedState(draft = "remind me to call the").copy(
+                        voice = VoiceRecorder.VoiceUiState.Listening(partial = "dentist at four"),
+                    ),
+                ),
+        )
+
+    @Test
+    fun conversationFailedLight() =
+        shoot(
+            "conversation-failed-light",
+            dark = false,
+            content =
+                conversation(
+                    populatedState().copy(
+                        items =
+                            populatedItems +
+                                ChatItem(
+                                    "p-1",
+                                    Sender.USER,
+                                    "also book the train",
+                                    pending = PendingVisual.FAILED,
+                                ),
+                        hasFailed = true,
+                    ),
+                ),
+        )
+
+    @Test
+    fun conversationSetupLight() =
+        shoot(
+            "conversation-setup-light",
+            dark = false,
+            content =
+                conversation(
+                    ConversationUiState(syncStatus = SyncStatus.NeedsSetup),
+                ),
+        )
+
+    @Test
+    fun conversationWorkingDark() =
+        shoot(
+            "conversation-working-dark",
+            dark = true,
+            content = conversation(populatedState().copy(working = true)),
+        )
+
+    @Test
+    fun conversationFontScale15Light() =
+        shoot(
+            "conversation-fontscale15-light",
+            dark = false,
+            fontScale = 1.5f,
+            content = conversation(populatedState()),
+        )
+
+    @Test
+    fun conversationFontScale20Dark() =
+        shoot(
+            "conversation-fontscale20-dark",
+            dark = true,
+            fontScale = 2f,
+            content = conversation(populatedState()),
+        )
+
+    private val settingsState =
+        SettingsUiState(
+            serverUrl = "https://office-pc.tail8ccade.ts.net/nanoclaw",
+            tokenInput = "",
+            hasToken = true,
+            testResult = null,
+        )
+
+    private fun settings(state: SettingsUiState): @Composable () -> Unit =
+        {
+            SettingsScreenContent(
+                state = state,
+                onBack = {},
+                onServerUrlChange = {},
+                onTokenChange = {},
+                onToggleTokenVisibility = {},
+                onSave = {},
+                onTestConnection = {},
+                onOpenDiagnostics = {},
+                versionLabel = "0.4.0 (4)",
+            )
+        }
+
+    @Test
+    fun settingsLight() = shoot("settings-light", dark = false, content = settings(settingsState))
+
+    @Test
+    fun settingsDark() = shoot("settings-dark", dark = true, content = settings(settingsState))
+
+    @Test
+    fun settingsTokenShownWithResultDark() =
+        shoot(
+            "settings-token-test-dark",
+            dark = true,
+            content =
+                settings(
+                    settingsState.copy(
+                        tokenInput = "example-token-value",
+                        tokenVisible = true,
+                        testResult = com.macjuu.nanoclawtalk.settings.ConnectionTestResult.OK,
+                    ),
+                ),
+        )
+
+    private val diagnosticsSnapshot =
+        DiagnosticsSnapshot(
+            appVersionName = "0.4.0",
+            appVersionCode = 4,
+            manufacturer = "samsung",
+            model = "SM-S928B",
+            androidRelease = "16",
+            sdkInt = 36,
+            supportedAbis = listOf("arm64-v8a"),
+            memoryUsedMb = 42,
+            memoryMaxMb = 256,
+            heapClassMb = 192,
+        )
+
+    private val diagnosticsVoice =
+        VoiceMetrics(
+            onDeviceSttAvailable = true,
+            lastSttMs = 1234,
+            lastTtsStartMs = 250,
+            playbackActive = false,
+        )
+
+    private fun diagnostics(): @Composable () -> Unit =
+        {
+            val sections = DiagnosticsFormatter.sections(diagnosticsSnapshot, diagnosticsVoice)
+            DiagnosticsScreenContent(
+                snapshot = diagnosticsSnapshot,
+                sections = sections,
+                report = DiagnosticsFormatter.format(diagnosticsSnapshot, diagnosticsVoice),
+                onBack = {},
+                onCopy = {},
+                onShare = {},
+            )
+        }
+
+    @Test
+    fun diagnosticsLight() = shoot("diagnostics-light", dark = false, content = diagnostics())
+
+    @Test
+    fun diagnosticsDark() = shoot("diagnostics-dark", dark = true, content = diagnostics())
+
+    @Test
+    fun typographyScaleReferenceLight() =
+        shoot("type-scale-light", dark = false) {
+            androidx.compose.foundation.layout.Column {
+                Text("Heading Small 22", style = androidx.compose.material3.MaterialTheme.typography.headlineSmall)
+                Text("Title Large 20", style = androidx.compose.material3.MaterialTheme.typography.titleLarge)
+                Text("Title Medium 16", style = androidx.compose.material3.MaterialTheme.typography.titleMedium)
+                Text(
+                    "Body Large 15 — the quick brown fox",
+                    style = androidx.compose.material3.MaterialTheme.typography.bodyLarge,
+                )
+                Text(
+                    "Body Medium 14 — the quick brown fox",
+                    style = androidx.compose.material3.MaterialTheme.typography.bodyMedium,
+                )
+                Text(
+                    "Body Small 12 — the quick brown fox",
+                    style = androidx.compose.material3.MaterialTheme.typography.bodySmall,
+                )
+                Text("Label Large 14", style = androidx.compose.material3.MaterialTheme.typography.labelLarge)
+                Text("Label Medium 12", style = androidx.compose.material3.MaterialTheme.typography.labelMedium)
+                Text("Label Small 11", style = androidx.compose.material3.MaterialTheme.typography.labelSmall)
+            }
+        }
+}

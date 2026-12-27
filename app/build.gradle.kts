@@ -32,6 +32,12 @@ if (releaseKeystore != null && releaseStorePassword == null) {
     )
 }
 
+// Roborazzi reads its mode from test-JVM system properties, not from Gradle properties.
+// Forward `-Proborazzi.test.record|verify|compare=true` to the unit-test JVM.
+val roborazziProperties: List<Pair<String, String>> =
+    listOf("roborazzi.test.record", "roborazzi.test.verify", "roborazzi.test.compare")
+        .mapNotNull { key -> providers.gradleProperty(key).orNull?.let { key to it } }
+
 android {
     namespace = "com.macjuu.nanoclawtalk"
     compileSdk = 37
@@ -41,8 +47,8 @@ android {
         applicationId = "com.macjuu.nanoclawtalk"
         minSdk = 31
         targetSdk = 36
-        versionCode = 3
-        versionName = "0.3.0"
+        versionCode = 4
+        versionName = "0.4.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         // Agreed device floor: arm64-v8a only. Enforced here so no dependency can quietly
         // reintroduce 32-bit or x86 native libraries.
@@ -77,6 +83,17 @@ android {
         unitTests {
             // Robolectric needs Android resources on the unit-test classpath.
             isIncludeAndroidResources = true
+            all { test ->
+                // Roborazzi reads its record/verify/compare mode from test-JVM system
+                // properties. Forward the Gradle -Proborazzi.test.* properties so the
+                // screenshot tests work without the Roborazzi Gradle plugin.
+                roborazziProperties.forEach { (key, value) -> test.systemProperty(key, value) }
+                // No explicit roborazzi mode -> verify. The normal gate (and CI) checks the
+                // committed screenshot goldens instead of silently skipping or rewriting them.
+                if (roborazziProperties.isEmpty()) test.systemProperty("roborazzi.test.verify", "true")
+                // More accurate pixel copy for Roborazzi screenshots under Robolectric.
+                test.systemProperty("robolectric.pixelCopyRenderMode", "hardware")
+            }
         }
     }
 
@@ -97,6 +114,10 @@ dependencies {
     implementation(libs.compose.ui.graphics)
     implementation(libs.compose.ui.tooling.preview)
     implementation(libs.compose.material3)
+
+    // Slice 4: reply Markdown rendering (GFM tables, alerts, custom components).
+    implementation(libs.markdown.renderer)
+    implementation(libs.markdown.renderer.m3)
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.lifecycle.runtime.ktx)
@@ -129,4 +150,8 @@ dependencies {
     testImplementation(platform(libs.compose.bom))
     testImplementation(libs.compose.ui.test.junit4)
     testImplementation(libs.ktor.client.mock)
+
+    // Slice 4: Roborazzi screenshot tests (Robolectric native graphics).
+    testImplementation(libs.roborazzi)
+    testImplementation(libs.roborazzi.compose)
 }

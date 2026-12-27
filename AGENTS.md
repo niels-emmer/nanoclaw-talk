@@ -64,9 +64,19 @@ scripts/secret-scan.sh                            # scan tracked files for crede
   Gradle home reproduces cache corruption on macOS; use the named volume.
 - **`spotlessApply` inside the container cannot fix your working tree** — use `scripts/android-build.sh fix`.
 - **A backticked Kotlin test name cannot contain `:`** (nor `. ; [ ] / < >`) — JVM identifier rules.
-- **minSdk is 31**, so `dynamicDarkColorScheme`/`dynamicLightColorScheme` are always available;
-  no curated fallback palette.
 - **Strings are externalised** — English default + Dutch (`values-nl`).
+- **Theme is the fixed "Technical" brand palette** (D13): `ui/theme` tokens (`AppTheme.colors`
+  for bubbles/code/status/orb), bundled Inter (OFL) for Latin, monospace labels; no Material
+  You dynamic colour. Shared components live in `ui/components`; see `docs/DESIGN.md`.
+- **Screenshot goldens verify on every test run** — 16 PNGs in `app/src/test/screenshots/`;
+  the Gradle test config sets `roborazzi.test.verify=true` unless a `-Proborazzi.test.*` flag
+  is passed. Record only in the Linux container
+  (`... ScreenshotsTest -Proborazzi.test.record=true`) and copy
+  `app/build/outputs/roborazzi/goldens/*.png` back; never record on macOS.
+- **Markdown renderer stays on 0.46.0** — it matches Compose 1.12.1 / Kotlin 2.4.21 /
+  compileSdk 37.0; 0.47+ pulls Compose 1.13 and needs compileSdk 37.1 (not in the image).
+- **No infinite animations in Compose UI** — the typing dots and voice orb rings are static
+  states so compose tests and Roborazzi captures never hang on `waitForIdle`.
 - **The token is sealed with a Keystore AES-GCM key** (`AndroidKeystoreCipher`) and never
   stored or logged in plaintext. A blank token input means "leave the stored token alone".
 - **No adb anywhere**: no `adb install`, logcat, dumpsys or instrumented tests. Evidence is CI
@@ -77,6 +87,9 @@ scripts/secret-scan.sh                            # scan tracked files for crede
   container IP (429, surfacing as a `classMethod` error in `MavenArtifactFetcher`). The root
   `build.gradle.kts` pins the Google Maven Central mirror and `scripts/android-build.sh`
   keeps the `~/.m2` cache in the `nanoclawtalk-m2-home` volume (CI: `M2_DIR`).
+- **Compose tests use a phone-sized window** — `@Config(sdk = [33], qualifiers =
+  "w392dp-h850dp-xhdpi")`; the default Robolectric 320×470 dp screen clips empty-state hints
+  and makes assertions flaky.
 - **Retry classification**: 408/429/5xx/unreachable retry with the same key; other 4xx are
   permanent and the bubble shows "Not sent." A malformed 2xx is `ApiOutcome.Malformed`, not
   an outage. Never promise a retry that cannot happen.

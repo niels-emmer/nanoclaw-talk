@@ -1,10 +1,11 @@
 package com.macjuu.nanoclawtalk.ui
 
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
@@ -12,6 +13,7 @@ import com.macjuu.nanoclawtalk.data.ChatItem
 import com.macjuu.nanoclawtalk.data.PendingVisual
 import com.macjuu.nanoclawtalk.data.Sender
 import com.macjuu.nanoclawtalk.data.SyncStatus
+import com.macjuu.nanoclawtalk.ui.theme.NanoClawTalkTheme
 import com.macjuu.nanoclawtalk.voice.VoiceRecorder.VoiceError
 import com.macjuu.nanoclawtalk.voice.VoiceRecorder.VoiceUiState
 import org.junit.Assert.assertEquals
@@ -25,9 +27,13 @@ import org.robolectric.annotation.Config
 /**
  * Compose tests run under Robolectric with the SDK pinned to 33: Espresso's event
  * injector reflects into `InputManager.getInstance()`, removed in API 34.
+ *
+ * Behavioural assertions from Slice 1/2 are kept: draft editing, send enable/click, mic
+ * start/stop, retry, status cards, setup prompt. Labels moved from text buttons to
+ * content descriptions (overflow menu, send icon, voice orb).
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [33])
+@Config(sdk = [33], qualifiers = "w392dp-h850dp-xhdpi")
 class ConversationScreenTest {
     @get:Rule
     val compose = createComposeRule()
@@ -36,19 +42,20 @@ class ConversationScreenTest {
         state: ConversationUiState,
         onDraftChange: (String) -> Unit = {},
         onSend: () -> Unit = {},
-        onMicClick: () -> Unit = {},
+        onOrbClick: () -> Unit = {},
         onOpenSettings: () -> Unit = {},
+        onOpenDiagnostics: () -> Unit = {},
         onRetry: () -> Unit = {},
     ) {
         compose.setContent {
-            MaterialTheme {
+            NanoClawTalkTheme(darkTheme = false) {
                 ConversationScreenContent(
                     state = state,
                     onOpenSettings = onOpenSettings,
-                    onOpenDiagnostics = {},
+                    onOpenDiagnostics = onOpenDiagnostics,
                     onDraftChange = onDraftChange,
                     onSend = onSend,
-                    onMicClick = onMicClick,
+                    onOrbClick = onOrbClick,
                     onRetry = onRetry,
                 )
             }
@@ -56,9 +63,10 @@ class ConversationScreenTest {
     }
 
     @Test
-    fun `renders user and reply bubbles with the working indicator`() {
+    fun `renders user and reply bubbles with the typing indicator`() {
         show(
             ConversationUiState(
+                hostLabel = "office-pc.tailnet.ts.net",
                 items =
                     listOf(
                         ChatItem("m-2", Sender.USER, "hello", seq = 2),
@@ -71,17 +79,51 @@ class ConversationScreenTest {
 
         compose.onNodeWithText("hello").assertIsDisplayed()
         compose.onNodeWithText("hi there").assertIsDisplayed()
-        compose.onNodeWithText("Working…").assertIsDisplayed()
-        compose.onNodeWithText("Settings").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Working…").assertIsDisplayed()
+        compose.onNodeWithText("WORKING").assertIsDisplayed()
+        compose.onNodeWithText("office-pc.tailnet.ts.net").assertIsDisplayed()
     }
 
     @Test
-    fun `shows the setup prompt when the host is not configured`() {
-        show(ConversationUiState(syncStatus = SyncStatus.NeedsSetup))
+    fun `the overflow menu reaches settings and diagnostics`() {
+        var settings = false
+        var diagnostics = false
+        show(
+            ConversationUiState(hostLabel = "host.test"),
+            onOpenSettings = { settings = true },
+            onOpenDiagnostics = { diagnostics = true },
+        )
+
+        compose.onNodeWithContentDescription("More options").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("Settings").performClick()
+        compose.waitForIdle()
+        assertTrue(settings)
+
+        compose.onNodeWithContentDescription("More options").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("Diagnostics").performClick()
+        compose.waitForIdle()
+        assertTrue(diagnostics)
+    }
+
+    @Test
+    fun `shows the setup prompt and empty-state hints when the host is not configured`() {
+        var openedSettings = false
+        show(
+            ConversationUiState(syncStatus = SyncStatus.NeedsSetup),
+            onOpenSettings = { openedSettings = true },
+        )
 
         compose.onNodeWithText("No messages yet").assertIsDisplayed()
+        compose.onNodeWithText("Send a message to start the conversation with your NanoClaw agent.").assertIsDisplayed()
+        compose.onNodeWithText("Type a message below").assertIsDisplayed()
+        compose.onNodeWithText("Or tap the mic to talk").assertIsDisplayed()
         compose.onNodeWithText("Set the server URL and access token in Settings to connect.").assertIsDisplayed()
-        compose.onNodeWithText("Open settings").assertIsDisplayed()
+        compose.onNodeWithText("Open settings").performClick()
+        compose.waitForIdle()
+        assertTrue(openedSettings)
+        compose.onNodeWithText("SET UP").assertIsDisplayed()
     }
 
     @Test
@@ -89,7 +131,7 @@ class ConversationScreenTest {
         var edits: String? = null
         show(ConversationUiState(), onDraftChange = { edits = it })
 
-        compose.onNodeWithText("Send").assertIsNotEnabled()
+        compose.onNodeWithContentDescription("Send").assertIsNotEnabled()
         compose.onNode(hasSetTextAction()).performTextInput("hello host")
         compose.waitForIdle()
 
@@ -101,35 +143,54 @@ class ConversationScreenTest {
         var sent = false
         show(ConversationUiState(draft = "ready to go"), onSend = { sent = true })
 
-        compose.onNodeWithText("Send").performClick()
+        compose.onNodeWithContentDescription("Send").assertIsEnabled().performClick()
         compose.waitForIdle()
 
         assertTrue(sent)
     }
 
     @Test
-    fun `the talk button switches to stop while listening and invokes the mic callback`() {
-        var micClicked = false
-        show(ConversationUiState(), onMicClick = { micClicked = true })
+    fun `the voice orb invokes the mic callback`() {
+        var orbClicked = false
+        show(ConversationUiState(), onOrbClick = { orbClicked = true })
 
-        compose.onNodeWithText("Talk").performClick()
+        compose.onNodeWithContentDescription("Talk").performClick()
         compose.waitForIdle()
-        assertTrue(micClicked)
+        assertTrue(orbClicked)
     }
 
     @Test
-    fun `a listening session shows the listening strip and the stop label`() {
+    fun `the orb offers a stop speaking affordance while a reply is spoken`() {
+        var orbClicked = false
+        show(ConversationUiState(hostLabel = "host.test", speaking = true), onOrbClick = { orbClicked = true })
+
+        compose.onNodeWithContentDescription("Stop speaking").performClick()
+        compose.waitForIdle()
+        assertTrue(orbClicked)
+    }
+
+    @Test
+    fun `a listening session shows the listening card and the stop affordance`() {
         show(ConversationUiState(voice = VoiceUiState.Listening(partial = "hello wor")))
 
+        compose.onNodeWithContentDescription("Stop listening").assertIsDisplayed()
         compose.onNodeWithText("Listening…").assertIsDisplayed()
         compose.onNodeWithText("Stop").assertIsDisplayed()
     }
 
     @Test
-    fun `a voice error is shown in the status strip`() {
+    fun `a voice error is shown in a status card`() {
         show(ConversationUiState(voice = VoiceUiState.Error(VoiceError.UNAVAILABLE)))
 
         compose.onNodeWithText("On-device speech recognition is not available on this device.").assertIsDisplayed()
+    }
+
+    @Test
+    fun `auth and connectivity errors render a status card and an offline pill`() {
+        show(ConversationUiState(syncStatus = SyncStatus.AuthError, hostLabel = "host.test"))
+
+        compose.onNodeWithText("The host rejected the access token. Check it in Settings.").assertIsDisplayed()
+        compose.onNodeWithText("OFFLINE").assertIsDisplayed()
     }
 
     @Test
@@ -137,13 +198,14 @@ class ConversationScreenTest {
         var retried = false
         show(
             ConversationUiState(
+                hostLabel = "host.test",
                 items = listOf(ChatItem("p-key", Sender.USER, "not sent yet", pending = PendingVisual.FAILED)),
                 hasFailed = true,
             ),
             onRetry = { retried = true },
         )
 
-        compose.onNodeWithText("Retry").assertIsDisplayed()
+        compose.onNodeWithText("Not sent.").assertIsDisplayed()
         compose.onNodeWithText("Retry").performClick()
         compose.waitForIdle()
         assertTrue(retried)
