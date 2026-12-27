@@ -3,10 +3,19 @@
     <!-- A brand name: identical in every language, so it is explicitly not translatable. -->
     <string name="app_name" translatable="false">NanoClaw Talk</string>
 
-    <!-- Conversation placeholder (Slice 0; the real thread lands in Slice 1) -->
-    <string name="conversation_title">Not connected yet</string>
-    <string name="conversation_body">NanoClaw Talk will talk to your NanoClaw host here. Chat and voice arrive in the next slices.</string>
+    <!-- Conversation -->
+    <string name="conversation_empty_title">No messages yet</string>
+    <string name="conversation_empty_body">Send a message to start the conversation with your NanoClaw agent.</string>
+    <string name="conversation_input_hint">Message</string>
+    <string name="conversation_send">Send</string>
+    <string name="conversation_working">Working…</string>
+    <string name="conversation_pending">Sending…</string>
+    <string name="conversation_needs_setup">Set the server URL and access token in Settings to connect.</string>
     <string name="conversation_open_settings">Open settings</string>
+    <string name="conversation_auth_error">The host rejected the access token. Check it in Settings.</string>
+    <string name="conversation_unreachable">Can’t reach the host. It will retry automatically.</string>
+    <string name="conversation_retry">Retry</string>
+    <string name="conversation_send_failed">Not sent.</string>
 
     <!-- Top bar actions -->
     <string name="action_settings">Settings</string>
@@ -16,7 +25,7 @@
     <!-- Settings -->
     <string name="settings_title">Settings</string>
     <string name="settings_server_url_label">Server URL</string>
-    <string name="settings_server_url_hint">https://your-host.tailnet.ts.net</string>
+    <string name="settings_server_url_hint">https://your-host.tailnet.ts.net/nanoclaw</string>
     <string name="settings_token_label">Access token</string>
     <string name="settings_token_hint_unset">Not set</string>
     <string name="settings_token_hint_set">Already set — type a new value to replace it</string>

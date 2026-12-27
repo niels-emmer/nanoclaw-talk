@@ -15,6 +15,7 @@ buildscript {
 plugins {
     alias(libs.plugins.android.application) apply false
     alias(libs.plugins.kotlin.compose) apply false
+    alias(libs.plugins.kotlin.serialization) apply false
     alias(libs.plugins.ksp) apply false
     alias(libs.plugins.hilt) apply false
     alias(libs.plugins.spotless)
@@ -43,6 +44,14 @@ subprojects {
             // test body runs — with a message blaming raw FileDescriptor internals.
             "--add-opens=java.base/jdk.internal.access=ALL-UNNAMED",
             "--add-opens=java.base/jdk.internal.misc=ALL-UNNAMED",
+        )
+        // Robolectric downloads its android-all jar from Maven Central by default, and
+        // Maven Central rate-limits this egress IP (HTTP 429) — which fails the suite before
+        // any test runs. The Google-operated Maven Central mirror serves the same artifact.
+        systemProperty("robolectric.dependency.repo.id", "google-maven-central")
+        systemProperty(
+            "robolectric.dependency.repo.url",
+            "https://maven-central.storage-download.googleapis.com/maven2/",
         )
     }
 }

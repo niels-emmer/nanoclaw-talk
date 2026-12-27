@@ -81,12 +81,31 @@ NANOCLAWTALK_KEYSTORE="$HOME/.android-keys/nanoclawtalk-release.keystore" \
 Obtainium (or any release-watching installer) can track this repository's releases if
 manual downloads become tedious.
 
-## What the phone needs from the host *(Slice 1)*
+## What the phone needs from the host (Slice 1)
 
-Nothing in Slice 0 talks to the network. When the transport slice lands, this section will
-carry the host-side checklist: `MOBILE_AUTH_TOKEN` in nanoclaw's `.env`, the `mobile` channel
-wired to the agent, the `tailscale serve` route on office-pc, and the ntfy user/topic/ACL on
-the homeserver.
+The mobile channel lives in the nanoclaw fork on office-pc (`src/channels/mobile.ts`, branch
+`feat/mobile-channel`). Host-side checklist:
+
+1. **`MOBILE_AUTH_TOKEN`** in `/home/niels/nanoclaw/.env` (a long random secret, distinct from
+   `TASKER_WEBHOOK_TOKEN`). Also set `MOBILE_PLATFORM_ID=niels-app`,
+   `MOBILE_NTFY_URL=https://ntfy.macjuu.com`, `MOBILE_NTFY_TOPIC`, `MOBILE_NTFY_TOKEN`, and
+   `MOBILE_DEEP_LINK=nanoclawtalk://open` for the opaque ping.
+2. **Wiring rows** in `data/v2.db`: a `messaging_groups` row (`channel_type='mobile'`,
+   `platform_id='mobile:<MOBILE_PLATFORM_ID>'`, `instance='mobile'`) and a
+   `messaging_group_agents` row wired to the agent group (`session_mode='shared'`,
+   `engage_mode='pattern'`, `engage_pattern='.'`, `sender_scope='all'`,
+   `ignored_message_policy='drop'`). The session is created on the first inbound message.
+3. **Tailnet route**: `tailscale serve --bg --set-path=/nanoclaw http://127.0.0.1:3000` on
+   office-pc. The serve prefix is stripped before proxying, so the app's base URL is
+   `https://office-pc.tail8ccade.ts.net/nanoclaw` and the endpoints are
+   `{base}/webhook/mobile/messages` and `{base}/webhook/mobile/events`.
+4. **ntfy** on the homeserver: a dedicated user (`nanoclaw-mobile`), a random topic with
+   `rw` access for that user and anonymous access denied, plus an access token for the host
+   to publish. The phone's ntfy app subscribes to the topic with the user's credentials.
+5. **Restart** the nanoclaw user service (`systemctl --user restart nanoclaw-v2-f4bb9b8e.service`)
+   to load the channel; the log must show `Mobile channel ready`.
+
+No endorsement changes for Slice 0's install steps. Slice 1 is version `0.2.0` (versionCode 2).
 
 ## Google Play (later, optional)
 

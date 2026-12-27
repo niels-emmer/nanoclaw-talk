@@ -11,8 +11,9 @@ on the reference host). Bring-your-own-host: configurable server URL + bearer to
 uses Android's **on-device** system STT/TTS. Transport is async (202 + cursor replay).
 Distribution: signed APK on GitHub Releases; Play Store is a later option.
 
-**Slice 0 is built** (scaffold, settings, diagnostics). Slices 1–3 (transport + chat, voice,
-hardening) are planned — full scope is in [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) and
+**Slices 0–1 are built** (scaffold, settings, diagnostics; async transport + text chat).
+Slices 2–3 (voice, hardening) are planned — full scope is in
+[`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) and
 [`docs/decision-log.md`](docs/decision-log.md).
 
 ## Do not re-litigate
@@ -68,6 +69,17 @@ scripts/secret-scan.sh                            # scan tracked files for crede
   tests, the in-app Diagnostics screen, host logs, and a manual checklist on the phone.
 - **A tag `v*` triggers the signed release workflow** — it needs the GitHub secrets in
   `docs/DEPLOYMENT.md`, and the version in `app/build.gradle.kts` should match the tag.
+- **Robolectric's android-all jar** is fetched at test time; Maven Central rate-limits the
+  container IP (429, surfacing as a `classMethod` error in `MavenArtifactFetcher`). The root
+  `build.gradle.kts` pins the Google Maven Central mirror and `scripts/android-build.sh`
+  keeps the `~/.m2` cache in the `nanoclawtalk-m2-home` volume (CI: `M2_DIR`).
+- **Retry classification**: 408/429/5xx/unreachable retry with the same key; other 4xx are
+  permanent and the bubble shows "Not sent." A malformed 2xx is `ApiOutcome.Malformed`, not
+  an outage. Never promise a retry that cannot happen.
+- **Cursor advances by the last event actually applied** (`events.maxOf { seq }`), never by
+  `next_cursor` alone.
+- **The Room DB `thread.db` is excluded from backup** (cloud + device transfer) alongside the
+  datastore; the server is the source of truth, so reinstall re-syncs from cursor 0.
 
 ## Invariants (non-negotiable)
 
@@ -79,6 +91,8 @@ scripts/secret-scan.sh                            # scan tracked files for crede
 - **The base URL is HTTPS; plain HTTP only for loopback.**
 - **The ntfy ping stays opaque** — no reply text, no spoken summary in the payload.
 - **Idempotency key is stable across retries** (the same key re-sent must never duplicate a turn).
+- **Host limits**: request body ≤ 64 KiB (413 above), text ≤ 16 000 characters (mirrored by
+  the app's composer and `ThreadRepository.MAX_MESSAGE_LENGTH`).
 - **Server is the source of truth for history**; the app cache is disposable.
 
 ## Process

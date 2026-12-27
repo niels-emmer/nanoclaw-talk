@@ -83,9 +83,16 @@ jobs:
           restore-keys: |
             gradle-${{ runner.os }}-
 
+      - name: Restore the Robolectric artefact cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/m2-home
+          key: robolectric-${{ runner.os }}-v1
+
       - name: Gate
         env:
           GRADLE_HOME_DIR: ${{ runner.temp }}/gradle-home
+          M2_DIR: ${{ runner.temp }}/m2-home
         run: scripts/android-build.sh test spotlessCheck lint
 
       # The script copies reports back deliberately, including from a failed build, so a

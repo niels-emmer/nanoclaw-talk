@@ -1,8 +1,17 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="conversation_title">Nog niet verbonden</string>
-    <string name="conversation_body">NanoClaw Talk praat hier straks met je NanoClaw-host. Chat en spraak komen in de volgende slices.</string>
+    <string name="conversation_empty_title">Nog geen berichten</string>
+    <string name="conversation_empty_body">Stuur een bericht om het gesprek met je NanoClaw-agent te beginnen.</string>
+    <string name="conversation_input_hint">Bericht</string>
+    <string name="conversation_send">Versturen</string>
+    <string name="conversation_working">Bezig…</string>
+    <string name="conversation_pending">Versturen…</string>
+    <string name="conversation_needs_setup">Vul de server-URL en toegangstoken in bij Instellingen om te verbinden.</string>
     <string name="conversation_open_settings">Instellingen openen</string>
+    <string name="conversation_auth_error">De host heeft de toegangstoken geweigerd. Controleer hem bij Instellingen.</string>
+    <string name="conversation_unreachable">Kan de host niet bereiken. Het wordt automatisch opnieuw geprobeerd.</string>
+    <string name="conversation_retry">Opnieuw</string>
+    <string name="conversation_send_failed">Niet verstuurd.</string>
 
     <string name="action_settings">Instellingen</string>
     <string name="action_diagnostics">Diagnostiek</string>
@@ -10,7 +19,7 @@
 
     <string name="settings_title">Instellingen</string>
     <string name="settings_server_url_label">Server-URL</string>
-    <string name="settings_server_url_hint">https://jouw-host.tailnet.ts.net</string>
+    <string name="settings_server_url_hint">https://jouw-host.tailnet.ts.net/nanoclaw</string>
     <string name="settings_token_label">Toegangstoken</string>
     <string name="settings_token_hint_unset">Niet ingesteld</string>
     <string name="settings_token_hint_set">Al ingesteld — typ een nieuwe waarde om te vervangen</string>

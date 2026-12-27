@@ -1,8 +1,8 @@
 # Architecture
 
-> Status: **Slice 0 built.** Sections marked *(Slice 1)* or *(Slice 2)* describe the agreed
-> design that is not in the code yet. Decisions and rejected alternatives are in
-> [`decision-log.md`](decision-log.md).
+> Status: **Slices 0–1 built** (foundations; async transport + text chat). Sections marked
+> *(Slice 2)* describe the agreed design that is not in the code yet. Decisions and rejected
+> alternatives are in [`decision-log.md`](decision-log.md).
 
 ## System shape
 
@@ -67,22 +67,31 @@ The handler writes to the session's inbound queue and returns; it never waits fo
 
 ```json
 { "events": [
-    { "seq": 143, "job_id": "…", "state": "completed", "chunk_type": "final",
-      "text": "Full markdown reply…" }
+    { "seq": 2, "type": "user",  "text": "…", "timestamp": "…", "client_key": "<uuid>" },
+    { "seq": 3, "type": "reply", "text": "Full markdown reply…", "timestamp": "…", "reply_to": "mobile-…:ag-…" }
   ],
-  "next_cursor": 143 }
+  "next_cursor": 3 }
 ```
 
-Monotonic `seq` from the session's message sequence. Event kinds: status (silent progress),
-final reply, error. The contract is documented in the nanoclaw fork beside the adapter.
+Events are the mobile thread's own rows across the session's `messages_in` (user, even seq)
+and `messages_out` (reply, odd seq), merged by the monotonic session `seq`. A reply row
+with no text (cards, edits, reactions) is skipped in v1. Replaying from cursor 0 **is** the
+history sync — there is no separate history endpoint; the app pages until `next_cursor`
+stops advancing and stores the cursor locally. The host's own ntfy ping is published when
+the agent's heartbeat goes stale after a delivered reply: one opaque ping per completed
+turn (`<assistant> replied — tap to open`, click URL `nanoclawtalk://open`).
 
-**History** — paginated transcript of the mobile thread. Server is the source of truth: a
-reinstall or second device restores the thread; the app cache is disposable.
+The host-side routes are mounted on the existing webhook server (`WEBHOOK_PORT`, port 3000
+on office-pc) under `/webhook/mobile/*`, and exposed tailnet-only by the existing
+`tailscale serve` on office-pc as `https://office-pc.tail8ccade.ts.net/nanoclaw` (the
+serve path prefix is stripped before proxying). The app's base URL is that prefix-included
+URL.
 
 ## Client behaviour *(Slice 1–2)*
 
-- **Outbound queue** — unsent/submitted turns persist in Room; WorkManager retries with the
-  same `idempotency_key` when connectivity returns.
+- **Outbound queue** — unsent/submitted turns persist in Room (`thread.db`: `pending_turns`,
+  `messages`, `sync_state`); a `CoroutineWorker` retries with the same `idempotency_key`
+  when connectivity returns; a failed turn stays visible with a Retry action.
 - **Cursor sync** — the app stores `next_cursor`; on resume or notification tap it replays
   everything after it. Zero lost chunks, zero duplicate submissions.
 - **Follow-ups while busy** — messages queue on the host; the input never locks. Progress is
@@ -93,7 +102,10 @@ reinstall or second device restores the thread; the app cache is disposable.
   Markdown stripped, `AudioAttributes.USAGE_ASSISTANT`; a playback foreground service runs
   only while speaking. Nothing is held while waiting for the agent.
 - **No push SDK in the app** — the ntfy app shows the notification; our app only handles the
-  deep link and replays the cursor on resume.
+  deep link (`nanoclawtalk://open`, `MainActivity` `singleTop` + VIEW intent filter) and
+  replays the cursor on resume (`LifecycleResumeEffect` in the conversation screen).
+- **HTTPS enforced by the platform** — `network_security_config.xml` disables cleartext
+  except loopback; `usesCleartextTraffic="false"`.
 
 ## Utilities
 

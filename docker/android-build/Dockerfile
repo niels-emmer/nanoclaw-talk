@@ -76,8 +76,8 @@ RUN yes | sdkmanager --install \
 # Build as a non-root user. This is a build toolchain, not a deployed service:
 # nothing listens, so there is no EXPOSE and no HEALTHCHECK.
 RUN useradd --create-home --shell /bin/bash builder \
- && mkdir -p "${GRADLE_USER_HOME}" \
- && chown -R builder:builder "${ANDROID_HOME}" "${GRADLE_USER_HOME}"
+ && mkdir -p "${GRADLE_USER_HOME}" /home/builder/.m2 \
+ && chown -R builder:builder "${ANDROID_HOME}" "${GRADLE_USER_HOME}" /home/builder/.m2
 
 # HOME must be set explicitly: Docker does not derive it from USER, and Gradle and
 # the Kotlin toolchain write caches relative to it. Without this, HOME resolves to

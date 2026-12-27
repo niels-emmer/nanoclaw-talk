@@ -1,0 +1,133 @@
+package com.macjuu.nanoclawtalk.data
+
+import io.ktor.client.HttpClient
+import io.ktor.client.engine.mock.MockEngine
+import io.ktor.client.engine.mock.MockRequestHandleScope
+import io.ktor.client.engine.mock.respond
+import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
+import io.ktor.client.request.HttpRequestData
+import io.ktor.client.request.HttpResponseData
+import io.ktor.http.ContentType
+import io.ktor.http.HttpHeaders
+import io.ktor.http.HttpStatusCode
+import io.ktor.http.content.OutgoingContent
+import io.ktor.http.content.TextContent
+import io.ktor.http.headersOf
+import io.ktor.serialization.kotlinx.json.json
+import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.Json
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class MobileApiTest {
+    private fun mockApi(handler: suspend MockRequestHandleScope.(HttpRequestData) -> HttpResponseData): MobileApi {
+        val client =
+            HttpClient(MockEngine { request -> handler(request) }) {
+                expectSuccess = false
+                install(ContentNegotiation) { json(Json { ignoreUnknownKeys = true }) }
+            }
+        return MobileApi(client)
+    }
+
+    private fun bodyText(body: OutgoingContent): String =
+        when (body) {
+            is TextContent -> body.text
+            is OutgoingContent.ByteArrayContent -> body.bytes().toString(Charsets.UTF_8)
+            else -> ""
+        }
+
+    private fun jsonHeaders() = headersOf(HttpHeaders.ContentType, ContentType.Application.Json.toString())
+
+    @Test
+    fun `submit parses 202 and sends bearer auth to the configured base url`() =
+        runBlocking {
+            var path = ""
+            var auth = ""
+            var body = ""
+            val api =
+                mockApi { request ->
+                    path = request.url.encodedPath
+                    auth = request.headers[HttpHeaders.Authorization] ?: ""
+                    body = bodyText(request.body)
+                    respond(
+                        content = """{"job_id":"mobile-1","cursor":4}""",
+                        status = HttpStatusCode.Accepted,
+                        headers = jsonHeaders(),
+                    )
+                }
+
+            val outcome =
+                api.submit(
+                    "https://host.example.ts.net/nanoclaw/",
+                    "secret-token",
+                    SubmitRequest("key-1", "hello", "2026-12-27T09:00:00Z"),
+                )
+
+            assertEquals(ApiOutcome.Success(SubmitResponse("mobile-1", 4)), outcome)
+            assertEquals("/nanoclaw/webhook/mobile/messages", path)
+            assertEquals("Bearer secret-token", auth)
+            assertTrue(body.contains("\"idempotency_key\":\"key-1\""))
+            assertTrue(body.contains("\"text\":\"hello\""))
+        }
+
+    @Test
+    fun `events sends the cursor and ignores unknown response fields`() =
+        runBlocking {
+            var query = ""
+            val api =
+                mockApi { request ->
+                    query = request.url.encodedQuery
+                    respond(
+                        content =
+                            """{"events":[{"seq":3,"type":"reply","text":"hi","timestamp":"t","extra":1,
+                               "reply_to":"mobile-1:ag"}],"next_cursor":3,"future_field":true}""",
+                        status = HttpStatusCode.OK,
+                        headers = jsonHeaders(),
+                    )
+                }
+
+            val outcome = api.events("https://host.example.ts.net/nanoclaw", "secret-token", after = 2, limit = 5)
+
+            assertEquals(
+                ApiOutcome.Success(
+                    EventsResponse(
+                        events = listOf(EventDto(3, "reply", "hi", "t", replyTo = "mobile-1:ag")),
+                        nextCursor = 3,
+                    ),
+                ),
+                outcome,
+            )
+            assertTrue(query.contains("after=2"))
+            assertTrue(query.contains("limit=5"))
+        }
+
+    @Test
+    fun `401 maps to Unauthorized and 500 to HttpError`() =
+        runBlocking {
+            val unauthorized = mockApi { respond(content = "", status = HttpStatusCode.Unauthorized) }
+            assertEquals(ApiOutcome.Unauthorized, unauthorized.events("https://h", "t", 0))
+
+            val failing = mockApi { respond(content = "", status = HttpStatusCode.InternalServerError) }
+            assertEquals(ApiOutcome.HttpError(500), failing.events("https://h", "t", 0))
+        }
+
+    @Test
+    fun `a transport failure maps to Unreachable`() =
+        runBlocking {
+            val api = mockApi { throw java.io.IOException("no route to host") }
+            val outcome = api.submit("https://h", "t", SubmitRequest("k", "x", "t"))
+            assertTrue(outcome is ApiOutcome.Unreachable)
+        }
+
+    @Test
+    fun `a 2xx with an unparseable body maps to Malformed`() =
+        runBlocking {
+            val api =
+                mockApi {
+                    respond(content = "not json", status = HttpStatusCode.OK, headers = jsonHeaders())
+                }
+            val outcome = api.events("https://host.example.ts.net/nanoclaw", "secret-token", after = 0)
+            assertTrue(outcome is ApiOutcome.Malformed)
+        }
+}

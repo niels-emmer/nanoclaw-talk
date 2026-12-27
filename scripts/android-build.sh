@@ -43,6 +43,8 @@
 #                    Exists so CI can persist the dependency cache between runs, where a
 #                    bind mount is an ordinary filesystem. On macOS it is refused,
 #                    because there it reproduces problem 2.
+#   M2_VOLUME        named volume for Robolectric's ~/.m2 artefact cache (the default)
+#   M2_DIR           a HOST DIRECTORY for that cache instead — **Linux only** (CI cache)
 #
 # The image is rebuilt only when absent, so CI can pre-build it (for layer caching) and
 # this script will use it as-is.
@@ -51,6 +53,7 @@ set -euo pipefail
 
 IMAGE="${IMAGE:-nanoclawtalk-android-build}"
 GRADLE_VOLUME="${GRADLE_VOLUME:-nanoclawtalk-gradle-home}"
+M2_VOLUME="${M2_VOLUME:-nanoclawtalk-m2-home}"
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 
 # `fix` switches the container from checking to formatting, and turns on the copy-back of
@@ -80,6 +83,20 @@ if [ -n "${GRADLE_HOME_DIR:-}" ]; then
 else
   docker volume create "$GRADLE_VOLUME" >/dev/null
   GRADLE_MOUNT="$GRADLE_VOLUME:/gradle-home"
+fi
+
+# Robolectric caches its android-all jar in ~/.m2 inside the container. Without a persistent
+# location every run re-downloads it from the network (and fails when the mirror rate-limits).
+if [ -n "${M2_DIR:-}" ]; then
+  if [ "$(uname -s)" = "Darwin" ]; then
+    echo "M2_DIR is for Linux CI. On macOS use the named volume." >&2
+    exit 64
+  fi
+  mkdir -p "$M2_DIR"
+  M2_MOUNT="$M2_DIR:/home/builder/.m2"
+else
+  docker volume create "$M2_VOLUME" >/dev/null
+  M2_MOUNT="$M2_VOLUME:/home/builder/.m2"
 fi
 
 # Everything below runs inside the container. "$@" is the caller's Gradle arguments.
@@ -119,6 +136,7 @@ docker run --platform linux/amd64 --rm \
   ${SIGN_ARGS[@]+"${SIGN_ARGS[@]}"} \
   -v "$REPO":/src \
   -v "$GRADLE_MOUNT" \
+  -v "$M2_MOUNT" \
   "$IMAGE" sh -c '
     set -e
 

@@ -3,10 +3,10 @@
 ## Scope and status
 
 NanoClaw Talk is a personal, self-hosted Android client for a NanoClaw host. It is built
-and shipped agentically, with human review of every design decision. There is no tagged
-release yet (Slice 0 only), and **no independent security review or penetration test has
-been performed**. Treat the posture as designed with security in mind, not independently
-verified.
+and shipped agentically, with human review of every design decision. Slices 0 and 1 are
+implemented (foundations; async transport + text chat); there has been **no independent
+security review or penetration test**. Treat the posture as designed with security in
+mind, not independently verified.
 
 ## Reporting a vulnerability
 
@@ -25,14 +25,17 @@ SLA: this is a personal project.
 - **Access token at rest** — stored only encrypted with AES-256-GCM under a non-exportable
   Android Keystore key. Never logged, never shown again in the UI, excluded from backup and
   device transfer (`allowBackup="false"` plus explicit rules).
-- **Transport** — HTTPS required off loopback (enforced by the settings validator today; the
-  OS-level network security config that makes it a platform guarantee lands with the transport
-  slice); the API is reachable only on the host's Tailscale tailnet (nothing new exposed to the
-  internet). Bearer token on every request.
+- **Transport** — HTTPS enforced by the platform (`network_security_config.xml`, cleartext off
+  except loopback) and by the settings validator; the API is reachable only on the host's
+  Tailscale tailnet (nothing new exposed to the internet). Bearer token on every request, never
+  logged, never in a URL. The host caps request bodies at 64 KiB and text at 16 000 characters.
 - **Wakeup privacy** — the ntfy notification carries no reply content, only an opaque ping
   and a deep link; content is fetched over the tailnet API afterwards.
 - **Audio** — processed by the on-device system speech engines; audio never leaves the
-  phone except as text sent to your own host.
+  phone except as text sent to your own host (voice slice).
+- **Local cache** — the conversation cache (`thread.db`) is app-private and excluded from
+  cloud backup and device transfer; the server stays the source of truth, so excluding it
+  costs only a re-sync on reinstall.
 - **Foreground services** — microphone only while recording, playback only while speaking;
   nothing held while waiting for the agent.
 
@@ -41,8 +44,13 @@ Details: [`docs/threat-models/`](docs/threat-models/) and
 
 ## Known weaknesses, stated openly
 
-- **Slice 0 only.** The transport, auth on the host side and push plumbing do not exist
-  yet; the threat model is updated with each slice before the code lands.
+- **Message cache is not encrypted at rest.** `thread.db` holds conversation text in
+  app-private storage without an additional encryption layer (accepted for v1: the device
+  is the trust boundary; backup and device transfer are excluded).
+- **The deep link is unauthenticated.** Any app can fire `nanoclawtalk://open`; the result
+  is only a screen switch and a cursor replay over the tailnet — nothing is disclosed.
+- **Body/content limits are enforced host-side after auth** — the 64 KiB cap protects the
+  process from an authenticated caller; a tailnet peer without the token gets 401 first.
 - **Host-side auth is a single bearer token** (`MOBILE_AUTH_TOKEN`). Anyone who obtains it
   and is on the tailnet can send messages to the agent. Rotate it like a password.
 - **Signing key lives outside this repository** by design and is not covered by review here.

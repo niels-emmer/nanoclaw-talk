@@ -4,8 +4,13 @@
   the primary control; this exists so the intent survives somebody later enabling
   backup: the access token lives in files/datastore/, and it must not be copied off
   the device. The Keystore key that opens the ciphertext is device-bound and never
-  leaves, so a restored copy would be unusable as well as unwanted.
+  leaves, so a restored copy would be unusable as well as unwanted. The conversation
+  cache (databases/thread.db) is excluded too: the server is the source of truth and a
+  reinstall re-syncs the thread from cursor 0.
 -->
 <full-backup-content>
     <exclude domain="file" path="datastore/" />
+    <exclude domain="database" path="thread.db" />
+    <exclude domain="database" path="thread.db-wal" />
+    <exclude domain="database" path="thread.db-shm" />
 </full-backup-content>

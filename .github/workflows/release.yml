@@ -61,9 +61,16 @@ jobs:
           echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/nanoclawtalk-release.keystore"
           chmod 600 "$RUNNER_TEMP/nanoclawtalk-release.keystore"
 
+      - name: Restore the Robolectric artefact cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/m2-home
+          key: robolectric-${{ runner.os }}-v1
+
       - name: Build the signed release APK
         env:
           GRADLE_HOME_DIR: ${{ runner.temp }}/gradle-home
+          M2_DIR: ${{ runner.temp }}/m2-home
           NANOCLAWTALK_KEYSTORE: ${{ runner.temp }}/nanoclawtalk-release.keystore
           NANOCLAWTALK_KEYSTORE_PASSWORD: ${{ secrets.NANOCLAWTALK_KEYSTORE_PASSWORD }}
           NANOCLAWTALK_KEY_PASSWORD: ${{ secrets.NANOCLAWTALK_KEY_PASSWORD }}

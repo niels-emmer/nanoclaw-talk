@@ -5,16 +5,23 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.preferencesDataStoreFile
+import androidx.room.Room
+import com.macjuu.nanoclawtalk.data.MobileApi
+import com.macjuu.nanoclawtalk.data.SendScheduler
+import com.macjuu.nanoclawtalk.data.ThreadDao
+import com.macjuu.nanoclawtalk.data.ThreadDatabase
 import com.macjuu.nanoclawtalk.settings.AndroidKeystoreCipher
 import com.macjuu.nanoclawtalk.settings.CredentialCipher
+import com.macjuu.nanoclawtalk.work.WorkManagerSendScheduler
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.components.SingletonComponent
+import io.ktor.client.HttpClient
 import javax.inject.Singleton
 
-/** The composition root: one DataStore and one cipher for the whole app. */
+/** The composition root: one DataStore, one cipher, one database, one HTTP client. */
 @Module
 @InstallIn(SingletonComponent::class)
 object AppModule {
@@ -27,4 +34,28 @@ object AppModule {
     @Provides
     @Singleton
     fun provideCredentialCipher(): CredentialCipher = AndroidKeystoreCipher()
+
+    @Provides
+    @Singleton
+    fun provideThreadDatabase(
+        @ApplicationContext context: Context,
+    ): ThreadDatabase = Room.databaseBuilder(context, ThreadDatabase::class.java, "thread.db").build()
+
+    @Provides
+    @Singleton
+    fun provideThreadDao(database: ThreadDatabase): ThreadDao = database.threadDao()
+
+    @Provides
+    @Singleton
+    fun provideHttpClient(): HttpClient = MobileApi.defaultHttpClient()
+
+    @Provides
+    @Singleton
+    fun provideMobileApi(httpClient: HttpClient): MobileApi = MobileApi(httpClient)
+
+    @Provides
+    @Singleton
+    fun provideSendScheduler(
+        @ApplicationContext context: Context,
+    ): SendScheduler = WorkManagerSendScheduler(context)
 }

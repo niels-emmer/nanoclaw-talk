@@ -41,7 +41,9 @@ required work before that code lands.
 - **No independent security review** — the project is agent-built with human review; stated
   in `SECURITY.md`.
 
-## Required before Slice 1 lands
+## Required before Slice 1 lands — status
+
+Slice 1 has landed; see [`slice-1.md`](slice-1.md) for the review of each item below.
 
 - Android network security config: cleartext disabled except loopback, so HTTPS is an OS
   guarantee, not only a form validation.

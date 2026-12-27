@@ -76,8 +76,16 @@ Slice 1), not before.
 ## Dependencies
 
 Add to `gradle/libs.versions.toml` first (with a one-line reason if non-obvious), then to
-`app/build.gradle.kts`. Pinned versions only — no dynamic versions, no `latest`. Ktor, Room
-and WorkManager are the planned Slice 1 additions; do not add them early.
+`app/build.gradle.kts`. Pinned versions only — no dynamic versions, no `latest`. Ktor
+(client + OkHttp engine), Room (KSP) and WorkManager arrived with Slice 1.
+
+**Robolectric's android-all jar**: it is fetched at test time, and Maven Central
+rate-limits the container egress IP with HTTP 429 (the failure is a Robolectric
+`classMethod` error naming `MavenArtifactFetcher`). The root `build.gradle.kts` points
+Robolectric at the Google-operated Maven Central mirror, and `scripts/android-build.sh`
+keeps a named volume (`nanoclawtalk-m2-home`) for the `~/.m2` artefact cache; CI caches
+the same directory via `M2_DIR`. If you see a 429 from `repo1.maven.org`, that is the
+cause — do not disable the system property.
 
 ## Release signing (local)
 

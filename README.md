@@ -5,10 +5,10 @@ bring-your-own-host client: point it at your own NanoClaw host, and chat or spea
 you already message on other surfaces. Voice runs through Android's on-device speech engines —
 audio never leaves the phone except as text sent to your own host.
 
-> **Status: Slice 0 (foundations).** The repository holds the toolchain, CI and release
-> pipeline, plus an app skeleton with the host settings screen and a diagnostics screen. The
-> conversation, the async transport and voice arrive in the next slices — see
-> [Roadmap](#roadmap) and [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md).
+> **Status: Slices 0–1 (foundations; async transport + text chat).** The app connects to a
+> NanoClaw host's `mobile` channel over Tailscale, replays events by cursor and keeps an
+> offline-friendly outbound queue. Voice arrives in the next slice — see [Roadmap](#roadmap)
+> and [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md).
 
 ## How it works (target design)
 
@@ -41,8 +41,8 @@ Phone (NanoClaw Talk)                         Your host (NanoClaw + Tailscale)
 | Slice | Scope | State |
 |---|---|---|
 | **0 — Foundations** | Repo scaffold, pinned Kotlin/Compose toolchain in Docker, CI, signed release workflow, settings (host URL + sealed token), diagnostics placeholder | **Built** |
-| **1 — Async transport + text chat** | nanoclaw `mobile` channel adapter (`POST /messages`, `GET /events` cursor replay, history), Room queue + retry, chat UI, ntfy ping + deep link | Next |
-| **2 — Voice** | Tap-to-talk with VAD auto-stop, mic foreground service while recording, NL+EN on-device STT, editable transcript, TTS with Markdown stripped, playback service only while speaking | Planned |
+| **1 — Async transport + text chat** | nanoclaw `mobile` channel adapter (`POST /messages`, `GET /events` cursor replay, history), Room queue + retry, chat UI, ntfy ping + deep link | **Built** |
+| **2 — Voice** | Tap-to-talk with VAD auto-stop, mic foreground service while recording, NL+EN on-device STT, editable transcript, TTS with Markdown stripped, playback service only while speaking | Next |
 | **3 — Hardening → daily driver** | Airplane-mode and Wi-Fi↔5G handoffs, force-stop mid-turn, reinstall restores history, two weeks daily driver | Planned |
 
 Out of scope for v1: approvals, sub-agent tree, multi-agent picker, wake word, Bluetooth
@@ -51,11 +51,11 @@ specifics, bundled STT/TTS models.
 ## Tech stack
 
 Kotlin 2.4 · Jetpack Compose (Material 3, dynamic colour) · Hilt (KSP) · DataStore ·
-Kotlin coroutines · AndroidX Security-free Keystore AES-GCM for the token ·
-minSdk 31 · targetSdk 36 · compileSdk 37 · arm64-v8a only.
+Room · WorkManager · Ktor client (OkHttp) + kotlinx-serialization · Kotlin coroutines ·
+Keystore AES-GCM for the token · minSdk 31 · targetSdk 36 · compileSdk 37 · arm64-v8a only.
 
 Pinned versions live in [`gradle/libs.versions.toml`](gradle/libs.versions.toml) — the source
-of truth. Ktor, Room and WorkManager join in Slice 1.
+of truth.
 
 ## Building
 
@@ -79,16 +79,20 @@ No adb, no developer options. Details: [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md
 
 ## Configuration
 
-In the app: **Settings → Server URL** (`https://…`, plain HTTP only for loopback) and
-**Access token** (the host's `MOBILE_AUTH_TOKEN`, arriving with Slice 1). The token is
-encrypted with a non-exportable Android Keystore key before it touches disk and is excluded
-from Android backup.
+In the app: **Settings → Server URL** — e.g. `https://your-host.tailnet.ts.net/nanoclaw`
+(plain HTTP only for loopback) — and **Access token** (the host's `MOBILE_AUTH_TOKEN`).
+The token is encrypted with a non-exportable Android Keystore key before it touches disk and
+is excluded from Android backup. Tapping the ntfy notification ("… replied — tap to open")
+opens the app via `nanoclawtalk://open` and replays the event cursor.
+
+Host-side setup (nanoclaw `mobile` channel, `tailscale serve` route, ntfy user/topic):
+[`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md#what-the-phone-needs-from-the-host-slice-1).
 
 ## Repository structure
 
 ```
 app/                        single Gradle module (Compose + Hilt)
-  src/main/kotlin/…/        application, settings, diagnostics, ui
+  src/main/kotlin/…/        application, settings, data (api/Room/repository), work, diagnostics, ui
   src/test/kotlin/…/        JUnit + Robolectric tests
 docker/android-build/       pinned JDK 21 + Android SDK toolchain image
 scripts/                    android-build.sh, secret-scan.sh, create-release-keystore.sh
@@ -99,8 +103,8 @@ gradle/libs.versions.toml   version catalog (source of truth for pins)
 
 ## Testing
 
-`scripts/android-build.sh test` runs JUnit + Robolectric on the JVM — there is no emulator
-and no adb on the device. Compose UI tests run under Robolectric with the SDK pinned to 33
+`scripts/android-build.sh test` runs JUnit + Robolectric on the JVM (31 tests after
+Slice 1) — there is no emulator and no adb on the device. Compose UI tests run under Robolectric with the SDK pinned to 33
 (Espresso's event injector needs `InputManager.getInstance()`, removed in API 34). CI runs
 `test spotlessCheck lint` on every push. Verification is adb-free by design: in-app
 diagnostics, server logs and a manual checklist per slice.
