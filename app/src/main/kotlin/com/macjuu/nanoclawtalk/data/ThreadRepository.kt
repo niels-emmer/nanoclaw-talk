@@ -240,6 +240,9 @@ class ThreadRepository
             return false
         }
 
+        /** All cached replies (ascending seq), for the wake-and-speak path. */
+        suspend fun replies(): List<ReplyRow> = dao.replies()
+
         /** Re-queue failed pending turns; called after the user fixes settings or connectivity. */
         suspend fun retryFailed() {
             dao.pendingTurnsOnce().filter { it.status == PendingStatus.FAILED }.forEach { turn ->

@@ -4,9 +4,11 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.macjuu.nanoclawtalk.data.ChatItem
 import com.macjuu.nanoclawtalk.data.PendingVisual
+import com.macjuu.nanoclawtalk.data.ReplyRow
 import com.macjuu.nanoclawtalk.data.Sender
 import com.macjuu.nanoclawtalk.data.SyncStatus
 import com.macjuu.nanoclawtalk.data.ThreadRepository
+import com.macjuu.nanoclawtalk.push.ReplyAnnouncer
 import com.macjuu.nanoclawtalk.settings.SettingsRepository
 import com.macjuu.nanoclawtalk.voice.VoiceDiagnostics
 import com.macjuu.nanoclawtalk.voice.VoiceRecorder
@@ -92,6 +94,7 @@ class ConversationViewModel
         private val recorder: VoiceRecorder,
         private val speaker: VoiceSpeaker,
         private val settingsRepository: SettingsRepository,
+        private val announcer: ReplyAnnouncer,
     ) : ViewModel() {
         private val draft = MutableStateFlow("")
         private val resumed = MutableStateFlow(false)
@@ -151,11 +154,17 @@ class ConversationViewModel
                     if (baseline == null) {
                         // First emission: whatever replies exist are history, never spoken.
                         lastSeenReplySeq = maxReply
+                        announcer.markSpokenThrough(maxReply)
                         return@collect
                     }
                     if (shouldSpeakReplies(resumed.value, baseline, maxReply, sentSinceLaunch)) {
-                        val fresh = items.filter { it.sender == Sender.REPLY && (it.seq ?: 0L) > baseline }
-                        speaker.speak(fresh.joinToString("\n\n") { it.text })
+                        val fresh =
+                            items
+                                .filter { it.sender == Sender.REPLY && (it.seq ?: 0L) > baseline }
+                                .mapNotNull { item -> item.seq?.let { seq -> ReplyRow(seq, item.text) } }
+                        // The announcer double-checks the persisted last_spoken_seq, so a reply
+                        // already spoken by the push path is never spoken again here.
+                        announcer.speakNewReplies(fresh)
                     }
                     if (maxReply > baseline) lastSeenReplySeq = maxReply
                 }

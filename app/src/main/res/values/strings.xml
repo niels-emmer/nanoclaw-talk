@@ -28,6 +28,12 @@
     <string name="voice_notification_speaking">Speaking reply…</string>
     <string name="voice_notification_both">Listening and speaking…</string>
 
+    <!-- Reply notification (opaque: no reply content) -->
+    <string name="reply_notification_channel">Replies</string>
+    <string name="reply_notification_text">New reply — tap to open</string>
+    <string name="reply_notification_retry">New reply — tap to retry</string>
+    <string name="reply_notification_stop">Stop speaking</string>
+
     <!-- Top bar actions -->
     <string name="action_settings">Settings</string>
     <string name="action_diagnostics">Diagnostics</string>
@@ -95,4 +101,9 @@
     <string name="diagnostics_foreground">Foreground service</string>
     <string name="settings_voice_body">Replies are spoken aloud with the device text-to-speech engine while the app is open. In silent or Do Not Disturb mode the reply stays silent.</string>
     <string name="conversation_stop_speaking">Stop speaking</string>
+    <string name="diagnostics_section_push">Push wake</string>
+    <string name="diagnostics_push_distributor">Push distributor</string>
+    <string name="diagnostics_push_registration">Push registration</string>
+    <string name="diagnostics_push_endpoint">Push endpoint</string>
+    <string name="diagnostics_push_last_wake">Push last wake</string>
 </resources>

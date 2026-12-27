@@ -34,10 +34,13 @@ class VoiceSpeaker
         private var outstandingUtterances = 0
         private var lastUtteranceId = ""
 
-        /** Speak a reply. No-op when the message has no speakable prose (e.g. only code). */
-        fun speak(markdown: String) {
+        /**
+         * Speak a reply. Returns false (and is a no-op) when the message has no speakable
+         * prose (e.g. only code), true when the utterance is queued or initialising.
+         */
+        fun speak(markdown: String): Boolean {
             val chunks = SpeechSanitizer.splitForSpeech(SpeechSanitizer.toSpoken(markdown))
-            if (chunks.isEmpty()) return
+            if (chunks.isEmpty()) return false
             mainHandler.post {
                 if (ready) {
                     startSpeaking(chunks)
@@ -47,6 +50,7 @@ class VoiceSpeaker
                     ensureEngine()
                 }
             }
+            return true
         }
 
         fun stop() {
