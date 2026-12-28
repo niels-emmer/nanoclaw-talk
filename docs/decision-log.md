@@ -206,3 +206,17 @@ adding a separate in-app engine picker. The Voice card shows the TTS status unde
 
 *Rejected:* hardcoding the author's ntfy host/topic in the app; an in-app TTS engine picker
 (the system TTS settings screen already owns that choice).
+
+## D17 — In-app TTS engine picker; system default is the initial choice (2026-12-28)
+
+v0.6.1 phone check: the probe still reported Google's engine while One UI's system TTS settings
+showed Samsung's onboard engine as preferred — on this device the system default resolved to
+Google for the API. Following the system default alone is therefore not enough to respect the
+user's choice, so the Voice card now lists **System default** plus every installed TTS engine
+(`PackageManager` query for `android.intent.action.TTS_SERVICE`) as radio rows; the selected
+package is persisted (`tts_engine`) and used by the probe and by `VoiceSpeaker` (rebinds on the
+next utterance, falls back once to the default constructor if the chosen engine cannot be
+bound). System default stays the initial value (null preference).
+
+*Rejected:* only reading `TTS_DEFAULT_SYNTH` (unreliable on One UI); replacing the system
+settings shortcut (it stays for engine preferences/language/voice data).

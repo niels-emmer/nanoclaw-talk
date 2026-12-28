@@ -258,8 +258,22 @@ class ScreenshotsTest {
             ttsStatus =
                 com.macjuu.nanoclawtalk.voice.TtsStatus(
                     available = true,
-                    engine = "Google Speech Services",
+                    engine = "Samsung text-to-speech engine",
+                    enginePackage = "com.samsung.SMT",
                     englishVoice = true,
+                ),
+            ttsEngines =
+                listOf(
+                    com.macjuu.nanoclawtalk.voice.TtsEngineOption(
+                        "com.samsung.SMT",
+                        "Samsung text-to-speech engine",
+                        isSystemDefault = true,
+                    ),
+                    com.macjuu.nanoclawtalk.voice.TtsEngineOption(
+                        "com.google.android.tts",
+                        "Speech Recognition and Synthesis from Google",
+                        isSystemDefault = false,
+                    ),
                 ),
         )
 
@@ -286,8 +300,9 @@ class ScreenshotsTest {
                 onThemeModeChange = {},
                 onSpeechRateChange = {},
                 onSpeakPolicyChange = {},
+                onTtsEngineChange = {},
                 onOpenSystemTts = {},
-                versionLabel = "0.6.1 (7)",
+                versionLabel = "0.6.2 (8)",
             )
         }
 
@@ -319,8 +334,8 @@ class ScreenshotsTest {
 
     private val diagnosticsSnapshot =
         DiagnosticsSnapshot(
-            appVersionName = "0.6.1",
-            appVersionCode = 7,
+            appVersionName = "0.6.2",
+            appVersionCode = 8,
             manufacturer = "samsung",
             model = "SM-S928B",
             androidRelease = "16",

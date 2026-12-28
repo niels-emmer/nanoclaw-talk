@@ -2,6 +2,7 @@ package com.macjuu.nanoclawtalk.settings
 
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import com.macjuu.nanoclawtalk.data.MobileApi
+import com.macjuu.nanoclawtalk.voice.TtsEngineOption
 import com.macjuu.nanoclawtalk.voice.TtsProbe
 import com.macjuu.nanoclawtalk.voice.TtsStatus
 import io.ktor.client.HttpClient
@@ -59,9 +60,39 @@ internal fun mockNtfyApi(handler: suspend MockRequestHandleScope.(HttpRequestDat
     return NtfyApi(client)
 }
 
+internal class FakeTtsProbe(
+    private val engines: List<TtsEngineOption> =
+        listOf(
+            TtsEngineOption("com.samsung.SMT", "Samsung text-to-speech engine", isSystemDefault = true),
+            TtsEngineOption(
+                "com.google.android.tts",
+                "Speech Recognition and Synthesis from Google",
+                isSystemDefault = false,
+            ),
+        ),
+    private val defaultPackage: String? = "com.samsung.SMT",
+    private val statusFor: (String?) -> TtsStatus = { pkg ->
+        val bound = pkg ?: defaultPackage
+        TtsStatus(
+            available = true,
+            engine = engines.firstOrNull { it.packageName == bound }?.label ?: "Test TTS",
+            enginePackage = bound,
+            englishVoice = true,
+        )
+    },
+) : TtsProbe {
+    val probed = mutableListOf<String?>()
+
+    override fun installedEngines(): List<TtsEngineOption> = engines
+
+    override fun systemDefaultEngine(): String? = defaultPackage
+
+    override suspend fun probe(enginePackage: String?): TtsStatus {
+        probed += enginePackage
+        return statusFor(enginePackage)
+    }
+}
+
 internal fun fakeTtsProbe(
     status: TtsStatus = TtsStatus(available = true, engine = "Test TTS", englishVoice = true),
-): TtsProbe =
-    TtsProbe {
-        status
-    }
+): TtsProbe = FakeTtsProbe(statusFor = { status })

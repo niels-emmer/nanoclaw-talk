@@ -109,6 +109,7 @@ fun SettingsScreen(
         onThemeModeChange = viewModel::setThemeMode,
         onSpeechRateChange = viewModel::setSpeechRate,
         onSpeakPolicyChange = viewModel::setSpeakPolicy,
+        onTtsEngineChange = viewModel::setTtsEngine,
         onOpenSystemTts = openSystemTts,
     )
 }
@@ -135,6 +136,7 @@ internal fun SettingsScreenContent(
     onThemeModeChange: (ThemeMode) -> Unit,
     onSpeechRateChange: (Float) -> Unit,
     onSpeakPolicyChange: (SpeakPolicy) -> Unit,
+    onTtsEngineChange: (String?) -> Unit,
     onOpenSystemTts: () -> Unit,
     versionLabel: String = "${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})",
 ) {
@@ -198,6 +200,7 @@ internal fun SettingsScreenContent(
                 state = state,
                 onSpeechRateChange = onSpeechRateChange,
                 onSpeakPolicyChange = onSpeakPolicyChange,
+                onTtsEngineChange = onTtsEngineChange,
                 onOpenSystemTts = onOpenSystemTts,
             )
             AppearanceCard(themeMode = state.themeMode, onThemeModeChange = onThemeModeChange)
@@ -547,6 +550,7 @@ private fun VoiceCard(
     state: SettingsUiState,
     onSpeechRateChange: (Float) -> Unit,
     onSpeakPolicyChange: (SpeakPolicy) -> Unit,
+    onTtsEngineChange: (String?) -> Unit,
     onOpenSystemTts: () -> Unit,
 ) {
     val colors = AppTheme.colors
@@ -591,6 +595,32 @@ private fun VoiceCard(
                             MaterialTheme.colorScheme.error
                         },
                 )
+            }
+            if (state.ttsEngines.isNotEmpty() || state.ttsEngine != null) {
+                Text(
+                    text = stringResource(R.string.settings_tts_engine_label).uppercase(),
+                    style = MonoLabel,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = Spacing.xs),
+                )
+                val systemDefaultLabel = state.ttsEngines.firstOrNull { it.isSystemDefault }?.label
+                TtsEngineRow(
+                    selected = state.ttsEngine == null,
+                    label =
+                        if (systemDefaultLabel != null) {
+                            stringResource(R.string.settings_tts_engine_default_named, systemDefaultLabel)
+                        } else {
+                            stringResource(R.string.settings_tts_engine_default)
+                        },
+                    onClick = { onTtsEngineChange(null) },
+                )
+                state.ttsEngines.forEach { option ->
+                    TtsEngineRow(
+                        selected = state.ttsEngine == option.packageName,
+                        label = option.label,
+                        onClick = { onTtsEngineChange(option.packageName) },
+                    )
+                }
             }
             Column {
                 Row(
@@ -666,6 +696,30 @@ private fun VoiceCard(
                 Text(stringResource(R.string.settings_tts_system_settings))
             }
         }
+    }
+}
+
+@Composable
+private fun TtsEngineRow(
+    selected: Boolean,
+    label: String,
+    onClick: () -> Unit,
+) {
+    Row(
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .selectable(selected = selected, role = Role.RadioButton, onClick = onClick)
+                .padding(vertical = Spacing.xxs),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        RadioButton(selected = selected, onClick = null)
+        Text(
+            text = label,
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurface,
+            modifier = Modifier.padding(start = Spacing.sm),
+        )
     }
 }
 

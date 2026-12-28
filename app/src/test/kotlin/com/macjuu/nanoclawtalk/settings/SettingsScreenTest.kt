@@ -9,6 +9,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import com.macjuu.nanoclawtalk.ui.theme.NanoClawTalkTheme
+import com.macjuu.nanoclawtalk.voice.TtsEngineOption
 import com.macjuu.nanoclawtalk.voice.TtsStatus
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -24,6 +25,16 @@ class SettingsScreenTest {
     @get:Rule
     val compose = createComposeRule()
 
+    private val defaultEngines =
+        listOf(
+            TtsEngineOption("com.samsung.SMT", "Samsung text-to-speech engine", isSystemDefault = true),
+            TtsEngineOption(
+                "com.google.android.tts",
+                "Speech Recognition and Synthesis from Google",
+                isSystemDefault = false,
+            ),
+        )
+
     private fun show(
         state: SettingsUiState =
             SettingsUiState(
@@ -37,6 +48,7 @@ class SettingsScreenTest {
                         hasPassword = true,
                     ),
                 ttsStatus = TtsStatus(available = true, engine = "Test TTS", englishVoice = true),
+                ttsEngines = defaultEngines,
             ),
         onServerUrlChange: (String) -> Unit = {},
         onTokenChange: (String) -> Unit = {},
@@ -57,6 +69,7 @@ class SettingsScreenTest {
         onThemeModeChange: (ThemeMode) -> Unit = {},
         onSpeechRateChange: (Float) -> Unit = {},
         onSpeakPolicyChange: (SpeakPolicy) -> Unit = {},
+        onTtsEngineChange: (String?) -> Unit = {},
         onOpenSystemTts: () -> Unit = {},
     ) {
         compose.setContent {
@@ -82,8 +95,9 @@ class SettingsScreenTest {
                     onThemeModeChange = onThemeModeChange,
                     onSpeechRateChange = onSpeechRateChange,
                     onSpeakPolicyChange = onSpeakPolicyChange,
+                    onTtsEngineChange = onTtsEngineChange,
                     onOpenSystemTts = onOpenSystemTts,
-                    versionLabel = "0.6.1 (7)",
+                    versionLabel = "0.6.2 (8)",
                 )
             }
         }
@@ -99,7 +113,7 @@ class SettingsScreenTest {
         compose.onNodeWithText("VOICE").performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("APPEARANCE").performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("ABOUT").performScrollTo().assertIsDisplayed()
-        compose.onNodeWithText("0.6.1 (7)").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("0.6.2 (8)").performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("Open diagnostics").performScrollTo().performClick()
         compose.waitForIdle()
         assertTrue(diagnostics)
@@ -239,6 +253,18 @@ class SettingsScreenTest {
         compose.onNodeWithText("Never").performScrollTo().performClick()
         compose.waitForIdle()
         assertEquals(SpeakPolicy.NEVER, policy)
+    }
+
+    @Test
+    fun `the engine picker lists installed engines and invokes the callback`() {
+        var chosen: String? = "unset"
+        show(onTtsEngineChange = { chosen = it })
+
+        compose.onNodeWithText("ENGINE").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("System default — Samsung text-to-speech engine").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Speech Recognition and Synthesis from Google").performScrollTo().performClick()
+        compose.waitForIdle()
+        assertEquals("com.google.android.tts", chosen)
     }
 
     @Test

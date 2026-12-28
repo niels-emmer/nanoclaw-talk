@@ -382,6 +382,43 @@ class SettingsViewModelTest {
         }
 
     @Test
+    fun `tts engines are listed and choosing one persists and re-probes that engine`() =
+        runBlocking {
+            val probe = FakeTtsProbe()
+            val repo =
+                testSettingsRepository(File(tempFolder.root, "settings-${UUID.randomUUID()}.preferences_pb"), scope)
+            val model = viewModel(repository = repo, ttsProbe = probe)
+
+            val initial =
+                withTimeout(2_000) {
+                    model.state.first {
+                        it.ttsEngines.isNotEmpty() &&
+                            it.ttsStatus?.available == true
+                    }
+                }
+            assertEquals(listOf("com.samsung.SMT", "com.google.android.tts"), initial.ttsEngines.map { it.packageName })
+            assertEquals("Samsung text-to-speech engine", initial.ttsStatus?.engine)
+            assertNull(initial.ttsEngine)
+
+            model.setTtsEngine("com.google.android.tts")
+            val chosen =
+                withTimeout(2_000) {
+                    model.state.first {
+                        it.ttsEngine == "com.google.android.tts" &&
+                            it.ttsStatus?.enginePackage == "com.google.android.tts"
+                    }
+                }
+            assertEquals("Speech Recognition and Synthesis from Google", chosen.ttsStatus?.engine)
+            assertEquals("com.google.android.tts", repo.ttsEngineOnce())
+
+            model.setTtsEngine(null)
+            withTimeout(2_000) { model.state.first { it.ttsEngine == null } }
+            withTimeout(2_000) { repo.ttsEngine.first { it == null } }
+            assertTrue(probe.probed.contains(null))
+            assertTrue(probe.probed.contains("com.google.android.tts"))
+        }
+
+    @Test
     fun `theme mode speech rate and speak policy persist`() =
         runBlocking {
             val repo =

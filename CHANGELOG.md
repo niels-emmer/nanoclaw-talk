@@ -6,6 +6,19 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.6.2] — 2026-12-28
+
+Settings voice fix from the v0.6.1 phone check.
+
+### Added
+
+- **TTS engine picker** in the Voice card: **System default** (named with the system's
+  preferred engine when known) plus every installed text-to-speech engine. The choice is
+  persisted (`tts_engine`), used by the Voice card probe and by `VoiceSpeaker` for replies
+  (rebinds on the next utterance; falls back to the default engine once if the chosen engine
+  cannot be bound). One UI's system default can resolve to Google's engine even when Samsung's
+  is selected in system settings — the picker lets you choose the engine you actually want.
+
 ## [0.6.1] — 2026-12-28
 
 Settings fixes from the v0.6.0 phone check.

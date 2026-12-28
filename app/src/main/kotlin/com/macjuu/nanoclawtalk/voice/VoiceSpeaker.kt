@@ -39,6 +39,9 @@ class VoiceSpeaker
         private var pendingFailed: (() -> Unit)? = null
         private var startedFired = false
         private var pendingRate: Float = SettingsRepository.DEFAULT_SPEECH_RATE
+        private var pendingEnginePackage: String? = null
+        private var engineRequestedPackage: String? = null
+        private var engineFallbackAttempted = false
 
         /**
          * Speak a reply. Returns false (and is a no-op) when the message has no speakable
@@ -56,11 +59,25 @@ class VoiceSpeaker
             val chunks = SpeechSanitizer.splitForSpeech(SpeechSanitizer.toSpoken(markdown))
             if (chunks.isEmpty()) return false
             val rate = settingsRepository.speechRateOnce()
+            val enginePackage = settingsRepository.ttsEngineOnce()
             mainHandler.post {
                 pendingStarted = onStarted
                 pendingFailed = onFailed
                 startedFired = false
                 pendingRate = rate
+                pendingEnginePackage = enginePackage
+                // The user changed the engine in Settings: rebind on the next utterance.
+                val current = engine
+                if (current != null && engineRequestedPackage != enginePackage) {
+                    try {
+                        current.shutdown()
+                    } catch (_: RuntimeException) {
+                        // Already gone.
+                    }
+                    engine = null
+                    ready = false
+                    engineFallbackAttempted = false
+                }
                 if (ready) {
                     startSpeaking(chunks)
                 } else {
@@ -90,8 +107,8 @@ class VoiceSpeaker
 
         private fun ensureEngine() {
             if (engine != null) return
-            val created =
-                TextToSpeech(context) { status ->
+            val listener =
+                TextToSpeech.OnInitListener { status ->
                     val tts = engine
                     if (status == TextToSpeech.SUCCESS && tts != null) {
                         tts.setAudioAttributes(
@@ -107,6 +124,19 @@ class VoiceSpeaker
                         val queued = pendingChunks
                         pendingChunks = null
                         if (queued != null && pendingGeneration == generation) startSpeaking(queued)
+                    } else if (engineRequestedPackage != null && !engineFallbackAttempted) {
+                        // The chosen engine could not be bound (uninstalled / broken): retry once
+                        // with the default constructor so speech still works.
+                        engineFallbackAttempted = true
+                        try {
+                            tts?.shutdown()
+                        } catch (_: RuntimeException) {
+                            // Already gone.
+                        }
+                        engine = null
+                        ready = false
+                        pendingEnginePackage = null
+                        ensureEngine()
                     } else {
                         pendingChunks = null
                         pendingStarted = null
@@ -115,6 +145,32 @@ class VoiceSpeaker
                         VoiceService.stopPlayback(context)
                     }
                 }
+            val requested = pendingEnginePackage
+            val created =
+                try {
+                    if (requested != null) {
+                        TextToSpeech(context, listener, requested)
+                    } else {
+                        TextToSpeech(context, listener)
+                    }
+                } catch (_: RuntimeException) {
+                    null
+                }
+            if (created == null) {
+                if (requested != null && !engineFallbackAttempted) {
+                    engineFallbackAttempted = true
+                    pendingEnginePackage = null
+                    ensureEngine()
+                } else {
+                    pendingChunks = null
+                    pendingStarted = null
+                    pendingFailed?.invoke()
+                    pendingFailed = null
+                    VoiceService.stopPlayback(context)
+                }
+                return
+            }
+            engineRequestedPackage = requested
             engine = created
         }
 

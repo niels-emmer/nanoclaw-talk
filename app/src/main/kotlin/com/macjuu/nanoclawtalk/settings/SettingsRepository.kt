@@ -89,6 +89,12 @@ class SettingsRepository
                 SpeakPolicy.entries.firstOrNull { it.name == preferences[SPEAK_POLICY] } ?: SpeakPolicy.NOT_SILENT
             }
 
+        /** Stored TTS engine package, or null to follow the system default. */
+        val ttsEngine: Flow<String?> =
+            safeData.map { preferences ->
+                preferences[TTS_ENGINE]?.takeIf { it.isNotBlank() }
+            }
+
         val ntfySettings: Flow<NtfySettings> =
             safeData.map { preferences ->
                 NtfySettings(
@@ -141,6 +147,18 @@ class SettingsRepository
 
         suspend fun setSpeakPolicy(policy: SpeakPolicy) {
             dataStore.edit { preferences -> preferences[SPEAK_POLICY] = policy.name }
+        }
+
+        suspend fun ttsEngineOnce(): String? = safeData.first()[TTS_ENGINE]?.takeIf { it.isNotBlank() }
+
+        suspend fun setTtsEngine(packageName: String?) {
+            dataStore.edit { preferences ->
+                if (packageName.isNullOrBlank()) {
+                    preferences.remove(TTS_ENGINE)
+                } else {
+                    preferences[TTS_ENGINE] = packageName
+                }
+            }
         }
 
         /**
@@ -206,6 +224,7 @@ class SettingsRepository
             private val THEME_MODE = stringPreferencesKey("theme_mode")
             private val SPEECH_RATE = floatPreferencesKey("speech_rate")
             private val SPEAK_POLICY = stringPreferencesKey("speak_policy")
+            private val TTS_ENGINE = stringPreferencesKey("tts_engine")
             private val NTFY_SERVER_URL = stringPreferencesKey("ntfy_server_url")
             private val NTFY_TOPIC = stringPreferencesKey("ntfy_topic")
             private val NTFY_USERNAME = stringPreferencesKey("ntfy_username")
