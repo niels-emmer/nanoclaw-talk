@@ -164,3 +164,27 @@ DataStore (plaintext endpoint accepted as low-value, see slice-5 threat model).
 *Rejected:* FCM high-priority (needs Firebase + google-services + a service account; keep as
 documented fallback only); PTT unlocked-only (verified lockscreen-capable); a changing ptt
 entry point per trigger app; an always/never speech setting in this slice.
+
+## D15 — Settings polish: app-side ntfy settings, voice controls, theme switcher (2026-12-28)
+
+Feedback on v0.5.0. (1) The **Notifications card** holds the ntfy server URL, topic, username,
+password and access token inside the app (secrets sealed with the Keystore AES-GCM cipher,
+backup-excluded; stored-value hints + explicit clear actions). It is used for the **Test**
+button, which publishes one opaque test notification through `NtfyApi` (bearer token preferred,
+else Basic auth, else anonymous) and reports sent/unauthorized/unreachable. The ntfy **app**
+still owns the subscription and the **host** still owns completion pings — the app does not
+try to reconfigure the ntfy app or replace the host publisher; the card says so. (2) The
+**Voice card** reports the device TTS engine (available, engine label, English voice data) via
+`AndroidTtsProbe`, offers a speech-rate slider (0.7×–1.5×, applied by `VoiceSpeaker`), a
+**Speak replies** policy (Always / Not in silent mode or DND / Never — default keeps the v0.5
+silent/DND rule; `ReplyAnnouncer` reads it per utterance) and a button opening the system
+text-to-speech settings (the one reliably portable place for engine/language choices).
+(3) **Theme switcher** (System / Light / Dark) in an Appearance card, persisted in the
+settings DataStore and applied in `MainActivity`; the fixed brand palettes already existed in
+light and dark. The Connection card's **Test** label is shortened from "Test connection" so
+it no longer wraps.
+
+*Rejected:* trying to drive the ntfy app's subscription from NanoClaw Talk (not possible
+without relying on vendor-specific intents); per-app TTS engine selection (not portable);
+host-side notification settings pushed from the app (the host `.env` stays the host owner's
+configuration).

@@ -4,17 +4,40 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.macjuu.nanoclawtalk.data.ApiOutcome
 import com.macjuu.nanoclawtalk.data.MobileApi
+import com.macjuu.nanoclawtalk.voice.TtsProbe
+import com.macjuu.nanoclawtalk.voice.TtsStatus
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import java.io.IOException
 import javax.inject.Inject
 
 enum class SettingsError { EMPTY_URL, MALFORMED_URL, CLEARTEXT_URL, ENCRYPTION_FAILED }
 
 enum class ConnectionTestResult { OK, UNAUTHORIZED, UNREACHABLE, SETUP }
+
+enum class NtfyTestResult { SENT, UNAUTHORIZED, UNREACHABLE, SETUP }
+
+enum class NtfyError { INVALID_SERVER, INVALID_TOPIC, ENCRYPTION_FAILED }
+
+data class NtfyUiState(
+    val serverUrl: String = "",
+    val topic: String = "",
+    val username: String = "",
+    val passwordInput: String = "",
+    val tokenInput: String = "",
+    val hasPassword: Boolean = false,
+    val hasToken: Boolean = false,
+    val testing: Boolean = false,
+    val testResult: NtfyTestResult? = null,
+    val saving: Boolean = false,
+    val saved: Boolean = false,
+    val error: NtfyError? = null,
+)
 
 data class SettingsUiState(
     val serverUrl: String = "",
@@ -26,6 +49,11 @@ data class SettingsUiState(
     val tokenVisible: Boolean = false,
     val testing: Boolean = false,
     val testResult: ConnectionTestResult? = null,
+    val ntfy: NtfyUiState = NtfyUiState(),
+    val themeMode: ThemeMode = ThemeMode.SYSTEM,
+    val speechRate: Float = SettingsRepository.DEFAULT_SPEECH_RATE,
+    val speakPolicy: SpeakPolicy = SpeakPolicy.NOT_SILENT,
+    val ttsStatus: TtsStatus? = null,
 )
 
 @HiltViewModel
@@ -34,44 +62,82 @@ class SettingsViewModel
     constructor(
         private val repository: SettingsRepository,
         private val api: MobileApi,
+        private val ntfyApi: NtfyApi,
+        private val ttsProbe: TtsProbe,
     ) : ViewModel() {
         private val _state = MutableStateFlow(SettingsUiState())
         val state: StateFlow<SettingsUiState> = _state.asStateFlow()
 
+        // Fields the user has edited are never re-seeded from storage (so clearing a field to
+        // empty is not undone by the next DataStore emission).
+        private var serverUrlTouched = false
+        private var ntfyServerTouched = false
+        private var ntfyTopicTouched = false
+        private var ntfyUsernameTouched = false
+
         init {
             viewModelScope.launch {
-                val stored = repository.settings.first()
-                val current = _state.value
-                // Only seed the field if the user has not already started typing into it.
-                _state.value =
-                    current.copy(
-                        serverUrl = if (current.serverUrl.isEmpty()) stored.serverBaseUrl else current.serverUrl,
-                        hasToken = stored.hasToken,
-                    )
+                repository.settings.collect { stored ->
+                    _state.update { current ->
+                        current.copy(
+                            serverUrl = if (serverUrlTouched) current.serverUrl else stored.serverBaseUrl,
+                            hasToken = stored.hasToken,
+                        )
+                    }
+                }
+            }
+            viewModelScope.launch {
+                repository.ntfySettings.collect { stored ->
+                    _state.update { current ->
+                        val ntfy = current.ntfy
+                        current.copy(
+                            ntfy =
+                                ntfy.copy(
+                                    serverUrl = if (ntfyServerTouched) ntfy.serverUrl else stored.serverUrl,
+                                    topic = if (ntfyTopicTouched) ntfy.topic else stored.topic,
+                                    username = if (ntfyUsernameTouched) ntfy.username else stored.username,
+                                    hasPassword = stored.hasPassword,
+                                    hasToken = stored.hasToken,
+                                ),
+                        )
+                    }
+                }
+            }
+            viewModelScope.launch {
+                repository.themeMode.collect { mode -> _state.update { it.copy(themeMode = mode) } }
+            }
+            viewModelScope.launch {
+                repository.speechRate.collect { rate -> _state.update { it.copy(speechRate = rate) } }
+            }
+            viewModelScope.launch {
+                repository.speakPolicy.collect { policy -> _state.update { it.copy(speakPolicy = policy) } }
+            }
+            viewModelScope.launch {
+                val status = ttsProbe.probe()
+                _state.update { it.copy(ttsStatus = status) }
             }
         }
 
         fun onServerUrlChange(value: String) {
-            _state.value = _state.value.copy(serverUrl = value, saved = false, error = null, testResult = null)
+            serverUrlTouched = true
+            _state.update { it.copy(serverUrl = value, saved = false, error = null, testResult = null) }
         }
 
         fun onTokenChange(value: String) {
-            _state.value = _state.value.copy(tokenInput = value, saved = false, error = null, testResult = null)
+            _state.update { it.copy(tokenInput = value, saved = false, error = null, testResult = null) }
         }
 
         fun toggleTokenVisibility() {
-            _state.value = _state.value.copy(tokenVisible = !_state.value.tokenVisible)
+            _state.update { it.copy(tokenVisible = !it.tokenVisible) }
         }
 
         fun consumeSaved() {
-            _state.value = _state.value.copy(saved = false, tokenVisible = false)
+            _state.update { it.copy(saved = false, tokenVisible = false) }
         }
 
         /** Leaving the screen hides a token the user had revealed. */
         fun hideToken() {
-            if (_state.value.tokenVisible) {
-                _state.value = _state.value.copy(tokenVisible = false)
-            }
+            _state.update { if (it.tokenVisible) it.copy(tokenVisible = false) else it }
         }
 
         fun save() {
@@ -80,7 +146,7 @@ class SettingsViewModel
             val url =
                 when (val result = ServerUrlValidator.validate(current.serverUrl)) {
                     is ServerUrlValidator.Result.Invalid -> {
-                        _state.value = current.copy(error = result.reason.toSettingsError(), saved = false)
+                        _state.update { it.copy(error = result.reason.toSettingsError(), saved = false) }
                         return
                     }
 
@@ -88,21 +154,25 @@ class SettingsViewModel
                         result.url
                     }
                 }
+            _state.update { it.copy(saving = true, error = null, saved = false) }
+            val typedToken = current.tokenInput.isNotBlank()
             viewModelScope.launch {
-                _state.value = _state.value.copy(saving = true, error = null, saved = false)
                 try {
                     repository.save(url, token = current.tokenInput)
-                    _state.value =
-                        _state.value.copy(
+                    _state.update {
+                        it.copy(
                             serverUrl = url,
                             tokenInput = "",
-                            hasToken = current.hasToken || current.tokenInput.isNotBlank(),
+                            hasToken = current.hasToken || typedToken,
                             saving = false,
                             saved = true,
                             tokenVisible = false,
                         )
+                    }
                 } catch (_: IllegalStateException) {
-                    _state.value = _state.value.copy(saving = false, error = SettingsError.ENCRYPTION_FAILED)
+                    _state.update { it.copy(saving = false, error = SettingsError.ENCRYPTION_FAILED) }
+                } catch (_: IOException) {
+                    _state.update { it.copy(saving = false, error = SettingsError.ENCRYPTION_FAILED) }
                 }
             }
         }
@@ -117,7 +187,7 @@ class SettingsViewModel
             val url =
                 when (val result = ServerUrlValidator.validate(current.serverUrl)) {
                     is ServerUrlValidator.Result.Invalid -> {
-                        _state.value = current.copy(testResult = ConnectionTestResult.SETUP, error = null)
+                        _state.update { it.copy(testResult = ConnectionTestResult.SETUP, error = null) }
                         return
                     }
 
@@ -125,8 +195,8 @@ class SettingsViewModel
                         result.url
                     }
                 }
+            _state.update { it.copy(testing = true, testResult = null) }
             viewModelScope.launch {
-                _state.value = _state.value.copy(testing = true, testResult = null)
                 val stored = repository.settings.first()
                 // The stored token may only be sent to the host it was saved for; a different
                 // URL on screen must bring its own token.
@@ -134,7 +204,7 @@ class SettingsViewModel
                     current.tokenInput.takeIf { it.isNotBlank() }
                         ?: if (url == stored.serverBaseUrl) repository.token() else null
                 if (token.isNullOrBlank()) {
-                    _state.value = _state.value.copy(testing = false, testResult = ConnectionTestResult.SETUP)
+                    _state.update { it.copy(testing = false, testResult = ConnectionTestResult.SETUP) }
                     return@launch
                 }
                 val outcome = api.events(url, token, after = 0, limit = 1)
@@ -152,8 +222,180 @@ class SettingsViewModel
                             ConnectionTestResult.UNREACHABLE
                         }
                     }
-                _state.value = _state.value.copy(testing = false, testResult = result)
+                _state.update { it.copy(testing = false, testResult = result) }
             }
+        }
+
+        // --- Appearance -------------------------------------------------------------------
+
+        fun setThemeMode(mode: ThemeMode) {
+            _state.update { it.copy(themeMode = mode) }
+            viewModelScope.launch { repository.setThemeMode(mode) }
+        }
+
+        // --- Voice ------------------------------------------------------------------------
+
+        fun setSpeechRate(rate: Float) {
+            val clamped = rate.coerceIn(SettingsRepository.SPEECH_RATE_MIN, SettingsRepository.SPEECH_RATE_MAX)
+            _state.update { it.copy(speechRate = clamped) }
+            viewModelScope.launch { repository.setSpeechRate(clamped) }
+        }
+
+        fun setSpeakPolicy(policy: SpeakPolicy) {
+            _state.update { it.copy(speakPolicy = policy) }
+            viewModelScope.launch { repository.setSpeakPolicy(policy) }
+        }
+
+        // --- Notifications (ntfy) ---------------------------------------------------------
+
+        fun onNtfyServerUrlChange(value: String) {
+            ntfyServerTouched = true
+            updateNtfy { it.copy(serverUrl = value, saved = false, testResult = null, error = null) }
+        }
+
+        fun onNtfyTopicChange(value: String) {
+            ntfyTopicTouched = true
+            updateNtfy { it.copy(topic = value, saved = false, testResult = null, error = null) }
+        }
+
+        fun onNtfyUsernameChange(value: String) {
+            ntfyUsernameTouched = true
+            updateNtfy { it.copy(username = value, saved = false, testResult = null, error = null) }
+        }
+
+        fun onNtfyPasswordChange(value: String) {
+            updateNtfy { it.copy(passwordInput = value, saved = false, testResult = null, error = null) }
+        }
+
+        fun onNtfyTokenChange(value: String) {
+            updateNtfy { it.copy(tokenInput = value, saved = false, testResult = null, error = null) }
+        }
+
+        fun clearNtfyPassword() {
+            viewModelScope.launch {
+                repository.clearNtfyPassword()
+                updateNtfy { it.copy(hasPassword = false, saved = false, testResult = null) }
+            }
+        }
+
+        fun clearNtfyToken() {
+            viewModelScope.launch {
+                repository.clearNtfyToken()
+                updateNtfy { it.copy(hasToken = false, saved = false, testResult = null) }
+            }
+        }
+
+        fun testNotification() {
+            val current = _state.value.ntfy
+            if (current.testing) return
+            val valid =
+                when (val validation = validateNtfy(current.serverUrl, current.topic)) {
+                    is NtfyValidation.Invalid -> {
+                        updateNtfy { it.copy(testResult = NtfyTestResult.SETUP, error = validation.error) }
+                        return
+                    }
+
+                    is NtfyValidation.Valid -> {
+                        validation
+                    }
+                }
+            updateNtfy { it.copy(testing = true, testResult = null, error = null) }
+            viewModelScope.launch {
+                // Stored secrets belong to the stored server: only reuse them when the URL on
+                // screen is that same server, so a different typed host never receives them.
+                val stored = repository.ntfyCredentials()?.takeIf { it.serverUrl == valid.serverUrl }
+                val credentials =
+                    NtfyCredentials(
+                        serverUrl = valid.serverUrl,
+                        topic = valid.topic,
+                        username = current.username.trim().takeIf { it.isNotBlank() } ?: stored?.username,
+                        password = current.passwordInput.takeIf { it.isNotBlank() } ?: stored?.password,
+                        token = current.tokenInput.takeIf { it.isNotBlank() } ?: stored?.token,
+                    )
+                val result =
+                    when (val outcome = ntfyApi.publish(credentials, TEST_MESSAGE)) {
+                        NtfyOutcome.Sent -> NtfyTestResult.SENT
+                        NtfyOutcome.Unauthorized -> NtfyTestResult.UNAUTHORIZED
+                        is NtfyOutcome.HttpError, is NtfyOutcome.Unreachable -> NtfyTestResult.UNREACHABLE
+                    }
+                updateNtfy { it.copy(testing = false, testResult = result) }
+            }
+        }
+
+        fun saveNotifications() {
+            val current = _state.value.ntfy
+            if (current.saving) return
+            val valid =
+                when (val validation = validateNtfy(current.serverUrl, current.topic)) {
+                    is NtfyValidation.Invalid -> {
+                        updateNtfy { it.copy(error = validation.error, saved = false) }
+                        return
+                    }
+
+                    is NtfyValidation.Valid -> {
+                        validation
+                    }
+                }
+            updateNtfy { it.copy(saving = true, error = null, saved = false) }
+            val typedPassword = current.passwordInput.isNotBlank()
+            val typedToken = current.tokenInput.isNotBlank()
+            viewModelScope.launch {
+                try {
+                    repository.saveNtfy(
+                        serverUrl = valid.serverUrl,
+                        topic = valid.topic,
+                        username = current.username.trim(),
+                        password = current.passwordInput,
+                        token = current.tokenInput,
+                    )
+                    updateNtfy {
+                        it.copy(
+                            serverUrl = valid.serverUrl,
+                            topic = valid.topic,
+                            username = it.username.trim(),
+                            passwordInput = "",
+                            tokenInput = "",
+                            saving = false,
+                            saved = true,
+                            hasPassword = it.hasPassword || typedPassword,
+                            hasToken = it.hasToken || typedToken,
+                        )
+                    }
+                } catch (_: IllegalStateException) {
+                    updateNtfy { it.copy(saving = false, error = NtfyError.ENCRYPTION_FAILED) }
+                } catch (_: IOException) {
+                    updateNtfy { it.copy(saving = false, error = NtfyError.ENCRYPTION_FAILED) }
+                }
+            }
+        }
+
+        private fun updateNtfy(transform: (NtfyUiState) -> NtfyUiState) {
+            _state.update { it.copy(ntfy = transform(it.ntfy)) }
+        }
+
+        private sealed interface NtfyValidation {
+            data class Valid(
+                val serverUrl: String,
+                val topic: String,
+            ) : NtfyValidation
+
+            data class Invalid(
+                val error: NtfyError,
+            ) : NtfyValidation
+        }
+
+        private fun validateNtfy(
+            serverUrl: String,
+            topic: String,
+        ): NtfyValidation {
+            val server =
+                when (val result = ServerUrlValidator.validate(serverUrl)) {
+                    is ServerUrlValidator.Result.Invalid -> return NtfyValidation.Invalid(NtfyError.INVALID_SERVER)
+                    is ServerUrlValidator.Result.Valid -> result.url
+                }
+            val trimmed = topic.trim()
+            if (!TOPIC_REGEX.matches(trimmed)) return NtfyValidation.Invalid(NtfyError.INVALID_TOPIC)
+            return NtfyValidation.Valid(server, trimmed)
         }
 
         private fun ServerUrlValidator.Reason.toSettingsError(): SettingsError =
@@ -162,4 +404,9 @@ class SettingsViewModel
                 ServerUrlValidator.Reason.MALFORMED -> SettingsError.MALFORMED_URL
                 ServerUrlValidator.Reason.CLEARTEXT -> SettingsError.CLEARTEXT_URL
             }
+
+        private companion object {
+            val TOPIC_REGEX = Regex("^[A-Za-z0-9_-]{1,64}$")
+            const val TEST_MESSAGE = "NanoClaw Talk — test notification"
+        }
     }

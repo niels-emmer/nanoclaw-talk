@@ -7,6 +7,7 @@ import android.os.Looper
 import android.os.SystemClock
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
+import com.macjuu.nanoclawtalk.settings.SettingsRepository
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.util.Locale
 import javax.inject.Inject
@@ -23,6 +24,7 @@ class VoiceSpeaker
     @Inject
     constructor(
         @ApplicationContext private val context: Context,
+        private val settingsRepository: SettingsRepository,
     ) {
         private val mainHandler = Handler(Looper.getMainLooper())
         private var engine: TextToSpeech? = null
@@ -36,6 +38,7 @@ class VoiceSpeaker
         private var pendingStarted: (() -> Unit)? = null
         private var pendingFailed: (() -> Unit)? = null
         private var startedFired = false
+        private var pendingRate: Float = SettingsRepository.DEFAULT_SPEECH_RATE
 
         /**
          * Speak a reply. Returns false (and is a no-op) when the message has no speakable
@@ -45,17 +48,19 @@ class VoiceSpeaker
          * speaking; [onFailed] fires instead when TTS cannot start or speech is stopped before
          * it started. Callers use these to commit or release their claim on a reply.
          */
-        fun speak(
+        suspend fun speak(
             markdown: String,
             onStarted: (() -> Unit)? = null,
             onFailed: (() -> Unit)? = null,
         ): Boolean {
             val chunks = SpeechSanitizer.splitForSpeech(SpeechSanitizer.toSpoken(markdown))
             if (chunks.isEmpty()) return false
+            val rate = settingsRepository.speechRateOnce()
             mainHandler.post {
                 pendingStarted = onStarted
                 pendingFailed = onFailed
                 startedFired = false
+                pendingRate = rate
                 if (ready) {
                     startSpeaking(chunks)
                 } else {
@@ -115,6 +120,7 @@ class VoiceSpeaker
 
         private fun startSpeaking(chunks: List<String>) {
             val tts = engine ?: return
+            tts.setSpeechRate(pendingRate)
             val token = generation
             requestedAt = SystemClock.elapsedRealtime()
             lastUtteranceId = utteranceId(token, chunks.lastIndex)

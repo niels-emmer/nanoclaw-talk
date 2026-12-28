@@ -1,11 +1,15 @@
 package com.macjuu.nanoclawtalk.settings
 
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import com.macjuu.nanoclawtalk.ui.theme.NanoClawTalkTheme
+import com.macjuu.nanoclawtalk.voice.TtsStatus
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -15,13 +19,25 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [33], qualifiers = "w392dp-h850dp-xhdpi")
+@Config(sdk = [33], qualifiers = "w392dp-h1200dp-xhdpi")
 class SettingsScreenTest {
     @get:Rule
     val compose = createComposeRule()
 
     private fun show(
-        state: SettingsUiState = SettingsUiState(serverUrl = "https://host.test", hasToken = true),
+        state: SettingsUiState =
+            SettingsUiState(
+                serverUrl = "https://host.test",
+                hasToken = true,
+                ntfy =
+                    NtfyUiState(
+                        serverUrl = "https://ntfy.example.com",
+                        topic = "nanoclaw-topic",
+                        username = "user",
+                        hasPassword = true,
+                    ),
+                ttsStatus = TtsStatus(available = true, engine = "Test TTS", englishVoice = true),
+            ),
         onServerUrlChange: (String) -> Unit = {},
         onTokenChange: (String) -> Unit = {},
         onToggleTokenVisibility: () -> Unit = {},
@@ -29,6 +45,19 @@ class SettingsScreenTest {
         onTestConnection: () -> Unit = {},
         onBack: () -> Unit = {},
         onOpenDiagnostics: () -> Unit = {},
+        onNtfyServerUrlChange: (String) -> Unit = {},
+        onNtfyTopicChange: (String) -> Unit = {},
+        onNtfyUsernameChange: (String) -> Unit = {},
+        onNtfyPasswordChange: (String) -> Unit = {},
+        onNtfyTokenChange: (String) -> Unit = {},
+        onNtfyTest: () -> Unit = {},
+        onNtfySave: () -> Unit = {},
+        onNtfyClearPassword: () -> Unit = {},
+        onNtfyClearToken: () -> Unit = {},
+        onThemeModeChange: (ThemeMode) -> Unit = {},
+        onSpeechRateChange: (Float) -> Unit = {},
+        onSpeakPolicyChange: (SpeakPolicy) -> Unit = {},
+        onOpenSystemTts: () -> Unit = {},
     ) {
         compose.setContent {
             NanoClawTalkTheme(darkTheme = false) {
@@ -41,24 +70,53 @@ class SettingsScreenTest {
                     onSave = onSave,
                     onTestConnection = onTestConnection,
                     onOpenDiagnostics = onOpenDiagnostics,
-                    versionLabel = "0.4.0 (4)",
+                    onNtfyServerUrlChange = onNtfyServerUrlChange,
+                    onNtfyTopicChange = onNtfyTopicChange,
+                    onNtfyUsernameChange = onNtfyUsernameChange,
+                    onNtfyPasswordChange = onNtfyPasswordChange,
+                    onNtfyTokenChange = onNtfyTokenChange,
+                    onNtfyTest = onNtfyTest,
+                    onNtfySave = onNtfySave,
+                    onNtfyClearPassword = onNtfyClearPassword,
+                    onNtfyClearToken = onNtfyClearToken,
+                    onThemeModeChange = onThemeModeChange,
+                    onSpeechRateChange = onSpeechRateChange,
+                    onSpeakPolicyChange = onSpeakPolicyChange,
+                    onOpenSystemTts = onOpenSystemTts,
+                    versionLabel = "0.6.0 (6)",
                 )
             }
         }
     }
 
     @Test
-    fun `shows connection voice and about cards with version and diagnostics link`() {
+    fun `shows connection notifications voice appearance and about cards`() {
         var diagnostics = false
         show(onOpenDiagnostics = { diagnostics = true })
 
         compose.onNodeWithText("CONNECTION").assertIsDisplayed()
-        compose.onNodeWithText("VOICE").assertIsDisplayed()
-        compose.onNodeWithText("ABOUT").assertIsDisplayed()
-        compose.onNodeWithText("0.4.0 (4)").assertIsDisplayed()
-        compose.onNodeWithText("Open diagnostics").performClick()
+        compose.onNodeWithText("NOTIFICATIONS").assertIsDisplayed()
+        compose.onNodeWithText("VOICE").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("APPEARANCE").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("ABOUT").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("0.6.0 (6)").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Open diagnostics").performScrollTo().performClick()
         compose.waitForIdle()
         assertTrue(diagnostics)
+    }
+
+    @Test
+    fun `the connection buttons are labelled Test and Save and invoke their callbacks`() {
+        var saved = 0
+        var tested = 0
+        show(onSave = { saved++ }, onTestConnection = { tested++ })
+
+        compose.onNodeWithTag("connection_test").assertTextContains("Test").performClick()
+        compose.onNodeWithTag("connection_save").assertTextContains("Save").performClick()
+        compose.waitForIdle()
+
+        assertEquals(1, tested)
+        assertEquals(1, saved)
     }
 
     @Test
@@ -73,27 +131,26 @@ class SettingsScreenTest {
 
     @Test
     fun `a visible token offers the hide control`() {
-        show(state = SettingsUiState(serverUrl = "https://host.test", hasToken = true, tokenVisible = true))
+        show(
+            state =
+                SettingsUiState(
+                    serverUrl = "https://host.test",
+                    hasToken = true,
+                    tokenVisible = true,
+                ),
+        )
         compose.onNodeWithContentDescription("Hide token").assertIsDisplayed()
     }
 
     @Test
-    fun `save and test connection buttons invoke their callbacks`() {
-        var saved = 0
-        var tested = 0
-        show(onSave = { saved++ }, onTestConnection = { tested++ })
-
-        compose.onNodeWithText("Test connection").performClick()
-        compose.onNodeWithText("Save").performClick()
-        compose.waitForIdle()
-
-        assertEquals(1, tested)
-        assertEquals(1, saved)
-    }
-
-    @Test
     fun `a successful connection test result is rendered inline`() {
-        show(state = SettingsUiState(serverUrl = "https://host.test", testResult = ConnectionTestResult.OK))
+        show(
+            state =
+                SettingsUiState(
+                    serverUrl = "https://host.test",
+                    testResult = ConnectionTestResult.OK,
+                ),
+        )
         compose.onNodeWithText("Connection OK").assertIsDisplayed()
     }
 
@@ -107,6 +164,85 @@ class SettingsScreenTest {
                 ),
         )
         compose.onNodeWithText("Use HTTPS. Plain HTTP is only allowed for localhost.").assertIsDisplayed()
+    }
+
+    @Test
+    fun `notification test and save buttons invoke their callbacks and show results`() {
+        var tested = 0
+        var saved = 0
+        show(
+            state =
+                SettingsUiState(
+                    ntfy =
+                        NtfyUiState(
+                            serverUrl = "https://ntfy.example.com",
+                            topic = "nanoclaw-topic",
+                            testResult = NtfyTestResult.SENT,
+                            saved = true,
+                        ),
+                ),
+            onNtfyTest = { tested++ },
+            onNtfySave = { saved++ },
+        )
+
+        compose.onNodeWithTag("ntfy_test").performScrollTo().performClick()
+        compose.onNodeWithTag("ntfy_save").performScrollTo().performClick()
+        compose.waitForIdle()
+        assertEquals(1, tested)
+        assertEquals(1, saved)
+        compose.onNodeWithText("Test notification sent — check the ntfy app on this topic.").assertIsDisplayed()
+        compose.onNodeWithText("Notification settings saved").assertIsDisplayed()
+    }
+
+    @Test
+    fun `stored notification secrets offer a clear action`() {
+        var cleared = 0
+        show(
+            state =
+                SettingsUiState(
+                    ntfy = NtfyUiState(serverUrl = "https://ntfy.example.com", topic = "t", hasToken = true),
+                ),
+            onNtfyClearToken = { cleared++ },
+        )
+        compose.onNodeWithText("Clear stored access token").performScrollTo().performClick()
+        compose.waitForIdle()
+        assertEquals(1, cleared)
+    }
+
+    @Test
+    fun `voice card shows the tts engine status and policy selection`() {
+        var policy: SpeakPolicy? = null
+        show(onSpeakPolicyChange = { policy = it })
+
+        compose.onNodeWithText("Available — Test TTS").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("English voice available").assertIsDisplayed()
+        compose.onNodeWithText("Never").performScrollTo().performClick()
+        compose.waitForIdle()
+        assertEquals(SpeakPolicy.NEVER, policy)
+    }
+
+    @Test
+    fun `an unavailable tts engine is reported`() {
+        show(
+            state =
+                SettingsUiState(
+                    ttsStatus = TtsStatus(available = false),
+                ),
+        )
+        compose
+            .onNodeWithText("Not available — enable or install a TTS engine")
+            .performScrollTo()
+            .assertIsDisplayed()
+    }
+
+    @Test
+    fun `theme chips invoke the mode callback`() {
+        var mode: ThemeMode? = null
+        show(onThemeModeChange = { mode = it })
+
+        compose.onNodeWithText("Dark").performScrollTo().performClick()
+        compose.waitForIdle()
+        assertEquals(ThemeMode.DARK, mode)
     }
 
     @Test

@@ -38,9 +38,12 @@ colour). Every screen is built from the tokens and components in `ui/theme` and 
   localized date) and bubbles with animated item placement; typing-dots bubble while working;
   floating scroll-to-latest button when not at the end; `StatusCard`s above the composer;
   composer with `imePadding()`. Status pill: Set up / Offline / Working / Connected.
-- **Settings** — Connection card (URL + token with show/hide, inline validation, Test
-  connection calling the events endpoint, Save), Voice info card, About card (version,
-  diagnostics link). Save returns to the conversation with a snackbar.
+- **Settings** — Connection card (URL + token with show/hide, inline validation, **Test**
+  button calling the events endpoint, Save); Notifications card (ntfy server URL, topic,
+  username, password + access token with stored hints and clear actions, Test + Save, inline
+  result); Voice card (TTS engine status, speech-rate `Slider`, Speak-replies radio rows,
+  system TTS settings button); Appearance card (`FilterChip` System/Light/Dark); About card
+  (version, diagnostics link). Save (Connection) returns to the conversation with a snackbar.
 - **Diagnostics** — App / Voice / Report cards built from `DiagnosticsFormatter.sections`;
   monospace report block; Copy (snackbar confirmation) and Share. Numbers unchanged from
   Slice 2.

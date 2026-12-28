@@ -6,6 +6,32 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.6.0] — 2026-12-28
+
+Settings polish (feedback on v0.5.0).
+
+### Added
+
+- **Notifications card (ntfy)**: server URL, topic, username, password and access token fields
+  (password and token sealed with the Keystore AES-GCM cipher, backup-excluded like the host
+  token; "stored — type to replace" hints and clear actions), **Test** (publishes one opaque
+  test notification via `NtfyApi` with bearer token or Basic auth and reports sent /
+  unauthorized / unreachable) and **Save**. The card explains that the ntfy app owns the
+  subscription and the host owns completion pings.
+- **Voice card**: device TTS engine probe (available / engine label / English voice data
+  present or missing, via `AndroidTtsProbe`), **speech rate** slider 0.7×–1.5× applied by
+  `VoiceSpeaker`, **Speak replies** policy (Always / Not in silent mode or Do Not Disturb /
+  Never — `ReplyAnnouncer` respects it; default keeps the silent/DND rule), and a shortcut to
+  the system text-to-speech settings.
+- **Appearance card**: theme switcher **System / Light / Dark**, persisted and applied on
+  launch (the app already shipped light + dark brand palettes; now you can pick one).
+
+### Changed
+
+- Connection card **Test** button label shortened from "Test connection" to "Test" so it no
+  longer wraps at phone width.
+- Settings screen reordered: Connection → Notifications → Voice → Appearance → About.
+
 ## [0.5.0] — 2026-12-27
 
 Slice 5 — hardware-key PTT + UnifiedPush wake-and-speak.

@@ -92,4 +92,66 @@ class SettingsRepositoryTest {
 
         override fun decrypt(encoded: String): String? = null
     }
+
+    @Test
+    fun `appearance and voice preferences round-trip with sensible defaults`() =
+        runTest {
+            val repository = testSettingsRepository(newFile(), scope)
+            assertEquals(ThemeMode.SYSTEM, repository.themeMode.first())
+            assertEquals(SettingsRepository.DEFAULT_SPEECH_RATE, repository.speechRate.first())
+            assertEquals(SpeakPolicy.NOT_SILENT, repository.speakPolicy.first())
+
+            repository.setThemeMode(ThemeMode.LIGHT)
+            repository.setSpeechRate(1.3f)
+            repository.setSpeakPolicy(SpeakPolicy.NEVER)
+
+            assertEquals(ThemeMode.LIGHT, repository.themeMode.first())
+            assertEquals(1.3f, repository.speechRate.first())
+            assertEquals(SpeakPolicy.NEVER, repository.speakPolicy.first())
+            assertEquals(SpeakPolicy.NEVER, repository.speakPolicyOnce())
+
+            repository.setSpeechRate(5f)
+            assertEquals(SettingsRepository.SPEECH_RATE_MAX, repository.speechRateOnce())
+        }
+
+    @Test
+    fun `ntfy settings encrypt the password and token and can be cleared`() =
+        runTest {
+            val file = newFile()
+            val repository = testSettingsRepository(file, scope)
+            repository.saveNtfy(
+                serverUrl = "https://ntfy.example.com",
+                topic = "nanoclaw-topic",
+                username = "user",
+                password = "ntfy-password",
+                token = "tk_secret_token",
+            )
+
+            val settings = repository.ntfySettings.first()
+            assertEquals("https://ntfy.example.com", settings.serverUrl)
+            assertEquals("nanoclaw-topic", settings.topic)
+            assertEquals("user", settings.username)
+            assertTrue(settings.hasPassword)
+            assertTrue(settings.hasToken)
+            val stored = String(file.readBytes(), Charsets.ISO_8859_1)
+            assertFalse(stored.contains("ntfy-password"))
+            assertFalse(stored.contains("tk_secret_token"))
+
+            val credentials = repository.ntfyCredentials()
+            assertEquals("ntfy-password", credentials?.password)
+            assertEquals("tk_secret_token", credentials?.token)
+            assertEquals("user", credentials?.username)
+
+            repository.clearNtfyPassword()
+            assertFalse(repository.ntfySettings.first().hasPassword)
+            assertNull(repository.ntfyCredentials()?.password)
+            repository.clearNtfyToken()
+            assertFalse(repository.ntfySettings.first().hasToken)
+
+            // Blank secrets leave stored ones alone; a missing server/topic has no credentials.
+            repository.saveNtfy("https://ntfy.example.com", "t2", "", "p2", null)
+            assertEquals("p2", repository.ntfyCredentials()?.password)
+            val empty = testSettingsRepository(newFile(), scope)
+            assertNull(empty.ntfyCredentials())
+        }
 }

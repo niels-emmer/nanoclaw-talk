@@ -4,6 +4,8 @@ import android.app.NotificationManager
 import android.content.Context
 import android.media.AudioManager
 import com.macjuu.nanoclawtalk.data.ReplyRow
+import com.macjuu.nanoclawtalk.settings.SettingsRepository
+import com.macjuu.nanoclawtalk.settings.SpeakPolicy
 import com.macjuu.nanoclawtalk.voice.VoiceSpeaker
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CoroutineScope
@@ -32,6 +34,7 @@ class ReplyAnnouncer
         @ApplicationContext private val context: Context,
         private val state: PushStateStore,
         private val speaker: VoiceSpeaker,
+        private val settingsRepository: SettingsRepository,
     ) {
         private val mutex = Mutex()
         private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -94,12 +97,23 @@ class ReplyAnnouncer
         }
 
         /**
-         * Normal ringer mode AND no active Do Not Disturb / interruption filter other than
-         * "all". On One UI DND does not change the ringer mode, so both checks are needed.
+         * The Speak policy decides whether replies are spoken at all; the default "not in silent
+         * mode" requires a normal ringer AND no active Do Not Disturb / interruption filter
+         * other than "all" (on One UI DND does not change the ringer mode).
          */
-        fun shouldSpeakNow(): Boolean {
-            val audio = context.getSystemService(AudioManager::class.java)
-            if (audio != null && audio.ringerMode != AudioManager.RINGER_MODE_NORMAL) return false
+        suspend fun shouldSpeakNow(): Boolean =
+            when (settingsRepository.speakPolicyOnce()) {
+                SpeakPolicy.ALWAYS -> true
+                SpeakPolicy.NEVER -> false
+                SpeakPolicy.NOT_SILENT -> ringerIsNormal() && noInterruptionFilter()
+            }
+
+        private fun ringerIsNormal(): Boolean {
+            val audio = context.getSystemService(AudioManager::class.java) ?: return true
+            return audio.ringerMode == AudioManager.RINGER_MODE_NORMAL
+        }
+
+        private fun noInterruptionFilter(): Boolean {
             val notifications = context.getSystemService(NotificationManager::class.java) ?: return true
             val filter =
                 try {
