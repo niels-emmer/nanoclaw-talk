@@ -17,6 +17,13 @@
     <!-- Short partial wakelock while the push wake path syncs over the tailnet. -->
     <uses-permission android:name="android.permission.WAKE_LOCK" />
 
+    <!-- Android 11+ package visibility: needed to list installed text-to-speech engines. -->
+    <queries>
+        <intent>
+            <action android:name="android.intent.action.TTS_SERVICE" />
+        </intent>
+    </queries>
+
     <application
         android:name=".NanoClawTalkApplication"
         android:label="@string/app_name"

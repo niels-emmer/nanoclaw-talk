@@ -62,8 +62,10 @@ class AndroidTtsProbe
             val default = systemDefaultEngine()
             val packages =
                 queryTtsServices()
-                    .map { it.activityInfo.applicationInfo.packageName }
-                    .distinct()
+                    .mapNotNull { info ->
+                        info.serviceInfo?.applicationInfo?.packageName
+                            ?: info.resolvePackageName?.takeIf { it.isNotBlank() }
+                    }.distinct()
             return packages
                 .map { pkg ->
                     TtsEngineOption(

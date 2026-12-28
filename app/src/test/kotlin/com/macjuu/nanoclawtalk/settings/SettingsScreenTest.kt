@@ -97,7 +97,7 @@ class SettingsScreenTest {
                     onSpeakPolicyChange = onSpeakPolicyChange,
                     onTtsEngineChange = onTtsEngineChange,
                     onOpenSystemTts = onOpenSystemTts,
-                    versionLabel = "0.6.2 (8)",
+                    versionLabel = "0.6.3 (9)",
                 )
             }
         }
@@ -113,7 +113,7 @@ class SettingsScreenTest {
         compose.onNodeWithText("VOICE").performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("APPEARANCE").performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("ABOUT").performScrollTo().assertIsDisplayed()
-        compose.onNodeWithText("0.6.2 (8)").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("0.6.3 (9)").performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("Open diagnostics").performScrollTo().performClick()
         compose.waitForIdle()
         assertTrue(diagnostics)
