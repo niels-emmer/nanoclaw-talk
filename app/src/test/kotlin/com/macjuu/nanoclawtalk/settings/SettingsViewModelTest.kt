@@ -214,8 +214,8 @@ class SettingsViewModelTest {
         runBlocking {
             var calls = 0
             val api =
-                mockMobileApi {
-                    calls++
+                mockMobileApi { request ->
+                    if (request.url.encodedPath.endsWith("/events")) calls++
                     respond(
                         content = """{"events":[],"next_cursor":0}""",
                         status = HttpStatusCode.OK,
@@ -317,6 +317,57 @@ class SettingsViewModelTest {
             repo.setThemeMode(ThemeMode.DARK)
             withTimeout(2_000) { model.state.first { it.themeMode == ThemeMode.DARK } }
             assertEquals("", model.state.value.serverUrl)
+        }
+
+    @Test
+    fun `notification fields are prefilled from the host config without touching stored local values`() =
+        runBlocking {
+            fun hostApi() =
+                mockMobileApi { request ->
+                    if (request.url.encodedPath.endsWith("/notifications")) {
+                        respond(
+                            content =
+                                """{"ntfy":{"server":"https://ntfy.host.test","topic":"host-topic",
+                                   "token":"tk_host_write","username":"host-user"}}""",
+                            status = HttpStatusCode.OK,
+                            headers = headersOf(HttpHeaders.ContentType, "application/json"),
+                        )
+                    } else {
+                        respond(
+                            content = """{"events":[],"next_cursor":0}""",
+                            status = HttpStatusCode.OK,
+                            headers = headersOf(HttpHeaders.ContentType, "application/json"),
+                        )
+                    }
+                }
+
+            val file = File(tempFolder.root, "settings-${UUID.randomUUID()}.preferences_pb")
+            val repo = testSettingsRepository(file, scope)
+            repo.save("https://host.test", "host-token")
+            val model = viewModel(api = hostApi(), repository = repo)
+
+            val state = withTimeout(2_000) { model.state.first { it.ntfy.topic == "host-topic" } }
+            assertEquals("https://ntfy.host.test", state.ntfy.serverUrl)
+            assertEquals("host-user", state.ntfy.username)
+            assertEquals("tk_host_write", state.ntfy.tokenInput)
+            assertTrue(state.ntfy.tokenFromHost)
+            assertFalse(state.ntfy.hasToken)
+
+            // Typing a token clears the from-host hint; saving stores it.
+            model.onNtfyTokenChange("tk_mine")
+            assertFalse(model.state.value.ntfy.tokenFromHost)
+
+            // Local stored ntfy values are never overwritten by the host config.
+            val other = File(tempFolder.root, "settings-${UUID.randomUUID()}.preferences_pb")
+            val otherRepo = testSettingsRepository(other, scope)
+            otherRepo.save("https://host.test", "host-token")
+            otherRepo.saveNtfy("https://ntfy.local.test", "local-topic", "local-user", null, "tk_local")
+            val second = viewModel(api = hostApi(), repository = otherRepo)
+            withTimeout(2_000) { second.state.first { it.ntfy.topic == "local-topic" } }
+            // Give the host fetch a chance to (not) overwrite.
+            assertEquals("https://ntfy.local.test", second.state.value.ntfy.serverUrl)
+            assertEquals("local-user", second.state.value.ntfy.username)
+            assertFalse(second.state.value.ntfy.tokenFromHost)
         }
 
     @Test

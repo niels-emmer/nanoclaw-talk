@@ -136,6 +136,43 @@ class MobileApiTest {
         }
 
     @Test
+    fun `notificationsConfig parses the host ntfy settings with bearer auth`() =
+        runBlocking {
+            var path = ""
+            var auth = ""
+            val api =
+                mockApi { request ->
+                    path = request.url.encodedPath
+                    auth = request.headers[HttpHeaders.Authorization] ?: ""
+                    respond(
+                        content =
+                            """{"ntfy":{"server":"https://ntfy.example.test","topic":"nanoclaw-topic",
+                               "token":"tk_write","username":"ntfy-user"}}""",
+                        status = HttpStatusCode.OK,
+                        headers = jsonHeaders(),
+                    )
+                }
+
+            val outcome = api.notificationsConfig("https://host.example.ts.net/nanoclaw/", "secret-token")
+
+            assertEquals(
+                ApiOutcome.Success(
+                    NotificationsConfigResponse(
+                        HostNtfyConfig(
+                            server = "https://ntfy.example.test",
+                            topic = "nanoclaw-topic",
+                            token = "tk_write",
+                            username = "ntfy-user",
+                        ),
+                    ),
+                ),
+                outcome,
+            )
+            assertEquals("/nanoclaw/webhook/mobile/notifications", path)
+            assertEquals("Bearer secret-token", auth)
+        }
+
+    @Test
     fun `401 maps to Unauthorized and 500 to HttpError`() =
         runBlocking {
             val unauthorized = mockApi { respond(content = "", status = HttpStatusCode.Unauthorized) }

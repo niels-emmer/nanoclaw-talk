@@ -124,6 +124,9 @@ No endorsement changes for Slice 0's install steps. Slice 1 is version `0.2.0` (
 
 - Optional `MOBILE_PUSH_ALLOWED_HOST` in `.env`; default = host of `MOBILE_NTFY_URL`
   (`ntfy.macjuu.com`).
+- `GET /webhook/mobile/notifications` (bearer) returns the configured ntfy
+  `{ ntfy: { server, topic, token, username? } }` so the app's Notifications card opens
+  prefilled (token masked until Save). `MOBILE_NTFY_USER` is an optional env var for username.
 - `POST /webhook/mobile/push` (bearer) `{ "transport": "unifiedpush", "endpoint": "https://ntfy.macjuu.com/up…?up=1" }`
   → stored atomically in `data/mobile-push.json` (0600); `DELETE` clears it. Validation:
   https only, allow-listed host, `/up…` path, default port, no credentials, ≤ 2048 chars.

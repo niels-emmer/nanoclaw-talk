@@ -32,6 +32,7 @@ data class NtfyUiState(
     val tokenInput: String = "",
     val hasPassword: Boolean = false,
     val hasToken: Boolean = false,
+    val tokenFromHost: Boolean = false,
     val testing: Boolean = false,
     val testResult: NtfyTestResult? = null,
     val saving: Boolean = false,
@@ -74,6 +75,7 @@ class SettingsViewModel
         private var ntfyServerTouched = false
         private var ntfyTopicTouched = false
         private var ntfyUsernameTouched = false
+        private var hostNtfyRequested = false
 
         init {
             viewModelScope.launch {
@@ -84,6 +86,7 @@ class SettingsViewModel
                             hasToken = stored.hasToken,
                         )
                     }
+                    maybeLoadHostNtfyConfig()
                 }
             }
             viewModelScope.launch {
@@ -169,6 +172,8 @@ class SettingsViewModel
                             tokenVisible = false,
                         )
                     }
+                    hostNtfyRequested = false
+                    maybeLoadHostNtfyConfig()
                 } catch (_: IllegalStateException) {
                     _state.update { it.copy(saving = false, error = SettingsError.ENCRYPTION_FAILED) }
                 } catch (_: IOException) {
@@ -268,7 +273,15 @@ class SettingsViewModel
         }
 
         fun onNtfyTokenChange(value: String) {
-            updateNtfy { it.copy(tokenInput = value, saved = false, testResult = null, error = null) }
+            updateNtfy {
+                it.copy(
+                    tokenInput = value,
+                    tokenFromHost = false,
+                    saved = false,
+                    testResult = null,
+                    error = null,
+                )
+            }
         }
 
         fun clearNtfyPassword() {
@@ -281,7 +294,7 @@ class SettingsViewModel
         fun clearNtfyToken() {
             viewModelScope.launch {
                 repository.clearNtfyToken()
-                updateNtfy { it.copy(hasToken = false, saved = false, testResult = null) }
+                updateNtfy { it.copy(hasToken = false, tokenFromHost = false, saved = false, testResult = null) }
             }
         }
 
@@ -355,6 +368,7 @@ class SettingsViewModel
                             username = it.username.trim(),
                             passwordInput = "",
                             tokenInput = "",
+                            tokenFromHost = false,
                             saving = false,
                             saved = true,
                             hasPassword = it.hasPassword || typedPassword,
@@ -365,6 +379,48 @@ class SettingsViewModel
                     updateNtfy { it.copy(saving = false, error = NtfyError.ENCRYPTION_FAILED) }
                 } catch (_: IOException) {
                     updateNtfy { it.copy(saving = false, error = NtfyError.ENCRYPTION_FAILED) }
+                }
+            }
+        }
+
+        /**
+         * The host knows its own ntfy configuration (server, topic, publish token), so the
+         * Notifications card starts populated instead of asking the user to retype what is
+         * already working. Only fills fields the user has not touched or stored; the token is
+         * kept masked in the input and only persisted when the user presses Save.
+         */
+        private fun maybeLoadHostNtfyConfig() {
+            if (hostNtfyRequested) return
+            hostNtfyRequested = true
+            viewModelScope.launch {
+                val stored = repository.settings.first()
+                val token = repository.token()
+                if (stored.serverBaseUrl.isBlank() || token.isNullOrBlank()) {
+                    hostNtfyRequested = false
+                    return@launch
+                }
+                when (val outcome = api.notificationsConfig(stored.serverBaseUrl, token)) {
+                    is ApiOutcome.Success -> {
+                        val config = outcome.value.ntfy ?: return@launch
+                        updateNtfy { current ->
+                            val fillServer = !ntfyServerTouched && current.serverUrl.isBlank()
+                            val fillTopic = !ntfyTopicTouched && current.topic.isBlank()
+                            val fillUser = !ntfyUsernameTouched && current.username.isBlank()
+                            val fillToken =
+                                current.tokenInput.isBlank() && !current.hasToken && !config.token.isNullOrBlank()
+                            current.copy(
+                                serverUrl = if (fillServer) config.server.orEmpty() else current.serverUrl,
+                                topic = if (fillTopic) config.topic.orEmpty() else current.topic,
+                                username = if (fillUser) config.username.orEmpty() else current.username,
+                                tokenInput = if (fillToken) config.token.orEmpty() else current.tokenInput,
+                                tokenFromHost = fillToken || current.tokenFromHost,
+                            )
+                        }
+                    }
+
+                    else -> {
+                        hostNtfyRequested = false
+                    }
                 }
             }
         }

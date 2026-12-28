@@ -6,6 +6,25 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.6.1] — 2026-12-28
+
+Settings fixes from the v0.6.0 phone check.
+
+### Fixed
+
+- **Notifications card starts populated.** The host now exposes
+  `GET /webhook/mobile/notifications` (bearer-authed) with its configured ntfy server, topic,
+  publish token and optional username; the app fetches it when Settings opens (and after a
+  connection change) to prefill the Notifications fields instead of asking you to retype what
+  is already working. The token is kept masked with a "Loaded from your host — Save to store it
+  on this device" hint; locally stored or typed values are never overwritten.
+- **Text-to-speech now follows the system default engine.** The Voice card probe reads
+  `Settings.Secure.TTS_DEFAULT_SYNTH` and binds that engine explicitly (falling back to the
+  default constructor only if it cannot be bound), so the engine it reports matches the one the
+  system TTS settings screen shows as preferred.
+- **Voice card layout** — the TTS status line sits underneath the `TEXT-TO-SPEECH` header
+  instead of beside it.
+
 ## [0.6.0] — 2026-12-28
 
 Settings polish (feedback on v0.5.0).

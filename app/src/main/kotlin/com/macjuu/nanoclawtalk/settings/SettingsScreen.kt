@@ -458,10 +458,10 @@ private fun NotificationsCard(
                 supportingText = {
                     Text(
                         stringResource(
-                            if (state.hasToken) {
-                                R.string.settings_ntfy_secret_stored
-                            } else {
-                                R.string.settings_ntfy_secret_optional
+                            when {
+                                state.hasToken -> R.string.settings_ntfy_secret_stored
+                                state.tokenFromHost -> R.string.settings_ntfy_token_from_host
+                                else -> R.string.settings_ntfy_secret_optional
                             },
                         ),
                     )
@@ -556,31 +556,23 @@ private fun VoiceCard(
             modifier = Modifier.padding(horizontal = Spacing.lg, vertical = Spacing.sm),
             verticalArrangement = Arrangement.spacedBy(Spacing.sm),
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    text = stringResource(R.string.settings_tts_label).uppercase(),
-                    style = MonoLabel,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                val (value, ok) =
-                    when {
-                        tts == null -> stringResource(R.string.settings_tts_checking) to true
-                        !tts.available -> stringResource(R.string.settings_tts_unavailable) to false
-                        tts.engine.isNullOrBlank() -> stringResource(R.string.settings_tts_available_no_name) to true
-                        else -> stringResource(R.string.settings_tts_available, tts.engine) to true
-                    }
-                Text(
-                    text = value,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = if (ok) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.error,
-                    modifier = Modifier.padding(start = Spacing.md).weight(1f),
-                    textAlign = androidx.compose.ui.text.style.TextAlign.End,
-                )
-            }
+            Text(
+                text = stringResource(R.string.settings_tts_label).uppercase(),
+                style = MonoLabel,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            val (value, ok) =
+                when {
+                    tts == null -> stringResource(R.string.settings_tts_checking) to true
+                    !tts.available -> stringResource(R.string.settings_tts_unavailable) to false
+                    tts.engine.isNullOrBlank() -> stringResource(R.string.settings_tts_available_no_name) to true
+                    else -> stringResource(R.string.settings_tts_available, tts.engine) to true
+                }
+            Text(
+                text = value,
+                style = MaterialTheme.typography.bodyMedium,
+                color = if (ok) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.error,
+            )
             if (tts != null && tts.available) {
                 Text(
                     text =

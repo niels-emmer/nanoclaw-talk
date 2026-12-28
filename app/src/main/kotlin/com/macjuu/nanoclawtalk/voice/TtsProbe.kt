@@ -1,6 +1,7 @@
 package com.macjuu.nanoclawtalk.voice
 
 import android.content.Context
+import android.provider.Settings
 import android.speech.tts.TextToSpeech
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.suspendCancellableCoroutine
@@ -28,7 +29,22 @@ class AndroidTtsProbe
     constructor(
         @ApplicationContext private val context: Context,
     ) : TtsProbe {
-        override suspend fun probe(): TtsStatus =
+        override suspend fun probe(): TtsStatus {
+            // Follow the system's preferred engine (the same one the system TTS settings screen
+            // shows): bind it explicitly, and only fall back to the default constructor when the
+            // preferred package is unset or cannot be bound.
+            val preferred =
+                try {
+                    Settings.Secure.getString(context.contentResolver, Settings.Secure.TTS_DEFAULT_SYNTH)?.trim()
+                } catch (_: RuntimeException) {
+                    null
+                }
+            val status = probeEngine(preferred?.takeIf { it.isNotBlank() })
+            if (status.available || preferred.isNullOrBlank()) return status
+            return probeEngine(null)
+        }
+
+        private suspend fun probeEngine(enginePackage: String?): TtsStatus =
             withTimeoutOrNull(PROBE_TIMEOUT_MS) {
                 suspendCancellableCoroutine { continuation ->
                     var tts: TextToSpeech? = null
@@ -53,8 +69,8 @@ class AndroidTtsProbe
                         }
                     }
                     try {
-                        tts =
-                            TextToSpeech(context) { status ->
+                        val listener =
+                            TextToSpeech.OnInitListener { status ->
                                 val engine = tts
                                 if (status == TextToSpeech.SUCCESS && engine != null) {
                                     val lang =
@@ -69,13 +85,19 @@ class AndroidTtsProbe
                                     finish(
                                         TtsStatus(
                                             available = true,
-                                            engine = engineLabel(engine.defaultEngine),
+                                            engine = engineLabel(engine.defaultEngine ?: enginePackage),
                                             englishVoice = english,
                                         ),
                                     )
                                 } else {
                                     finish(TtsStatus(available = false))
                                 }
+                            }
+                        tts =
+                            if (enginePackage != null) {
+                                TextToSpeech(context, listener, enginePackage)
+                            } else {
+                                TextToSpeech(context, listener)
                             }
                     } catch (_: RuntimeException) {
                         finish(TtsStatus(available = false))

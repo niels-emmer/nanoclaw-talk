@@ -71,7 +71,11 @@ bash scripts/check-readme.sh README.md            # README structure/link/placeh
   `VoiceSpeaker`), `speak_policy` (ALWAYS/NOT_SILENT/NEVER, read by `ReplyAnnouncer`) and the
   ntfy settings (server/topic/username; password and token sealed with the Keystore cipher).
   `NtfyApi` only performs the Test publish — the ntfy app subscribes, the host publishes
-  completion pings. `AndroidTtsProbe` reports TTS engine availability for the Voice card.
+  completion pings. The Notifications fields are prefilled from the host's bearer-authed
+  `GET /webhook/mobile/notifications` (server/topic/publish token/username; masked token with a
+  from-host hint; local or typed values are never overwritten). `AndroidTtsProbe` probes the
+  engine named by `Settings.Secure.TTS_DEFAULT_SYNTH` (the system default, matching the system
+  TTS settings screen) with a default-constructor fallback, for the Voice card.
 - **Theme is the fixed "Technical" brand palette** (D13): `ui/theme` tokens (`AppTheme.colors`
   for bubbles/code/status/orb), bundled Inter (OFL) for Latin, monospace labels; no Material
   You dynamic colour. Shared components live in `ui/components`; see `docs/DESIGN.md`.

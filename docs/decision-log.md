@@ -188,3 +188,21 @@ it no longer wraps.
 without relying on vendor-specific intents); per-app TTS engine selection (not portable);
 host-side notification settings pushed from the app (the host `.env` stays the host owner's
 configuration).
+
+## D16 — Prefill ntfy settings from the host; TTS probe follows the system default (2026-12-28)
+
+v0.6.0 phone check: the Notifications card opened empty because the working ntfy config lived
+in the host `.env` / ntfy app, and the TTS probe reported Google's engine while the system TTS
+settings screen showed Samsung's onboard engine as default. Fix: the host exposes
+`GET /webhook/mobile/notifications` (same bearer auth as the other mobile routes) returning its
+configured ntfy server/topic/publish token and optional username (`MOBILE_NTFY_USER`); the app
+prefills empty, untouched fields, keeps the token masked with a from-host hint until Save, and
+never overwrites stored local values. The host publish token is returned because it is the
+credential that makes the in-app Test publish work out of the box; it travels only over the
+tailnet API and is sealed locally when saved. `AndroidTtsProbe` now reads
+`Settings.Secure.TTS_DEFAULT_SYNTH`, binds that engine explicitly (falling back to the default
+constructor if binding fails) and reports its label — following the system default rather than
+adding a separate in-app engine picker. The Voice card shows the TTS status under its header.
+
+*Rejected:* hardcoding the author's ntfy host/topic in the app; an in-app TTS engine picker
+(the system TTS settings screen already owns that choice).

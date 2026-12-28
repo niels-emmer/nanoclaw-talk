@@ -83,7 +83,7 @@ class SettingsScreenTest {
                     onSpeechRateChange = onSpeechRateChange,
                     onSpeakPolicyChange = onSpeakPolicyChange,
                     onOpenSystemTts = onOpenSystemTts,
-                    versionLabel = "0.6.0 (6)",
+                    versionLabel = "0.6.1 (7)",
                 )
             }
         }
@@ -99,7 +99,7 @@ class SettingsScreenTest {
         compose.onNodeWithText("VOICE").performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("APPEARANCE").performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("ABOUT").performScrollTo().assertIsDisplayed()
-        compose.onNodeWithText("0.6.0 (6)").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("0.6.1 (7)").performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("Open diagnostics").performScrollTo().performClick()
         compose.waitForIdle()
         assertTrue(diagnostics)
@@ -192,6 +192,26 @@ class SettingsScreenTest {
         assertEquals(1, saved)
         compose.onNodeWithText("Test notification sent — check the ntfy app on this topic.").assertIsDisplayed()
         compose.onNodeWithText("Notification settings saved").assertIsDisplayed()
+    }
+
+    @Test
+    fun `a token loaded from the host shows the from-host hint`() {
+        show(
+            state =
+                SettingsUiState(
+                    ntfy =
+                        NtfyUiState(
+                            serverUrl = "https://ntfy.example.com",
+                            topic = "nanoclaw-topic",
+                            tokenInput = "tk_host",
+                            tokenFromHost = true,
+                        ),
+                ),
+        )
+        compose
+            .onNodeWithText("Loaded from your host — Save to store it on this device")
+            .performScrollTo()
+            .assertIsDisplayed()
     }
 
     @Test
