@@ -1,9 +1,9 @@
-# Hardening checklist — Slice 3
+# Device verification checklist
 
-The Slice 3 gate is verification-first: the features are built (Slices 0–2); this is the
-script for proving they hold up, and the daily-driver soak that ends the slice.
-
-Run on the S24 with the current release APK. Record the result beside each line.
+The automated gate (`scripts/android-build.sh test spotlessCheck lint`) covers the JVM,
+Robolectric and Roborazzi level. This short checklist is the manual pass on a physical
+phone (the reference device is a Galaxy S24) before a release is tagged. Record the result
+beside each line. Longer-running reliability work is on the [roadmap](ROADMAP.md).
 
 ## 1. Transport resilience
 
@@ -26,25 +26,21 @@ Run on the S24 with the current release APK. Record the result beside each line.
 | 2.4 | Reply with a long Markdown answer (code block / table / links) | Code and tables are not read aloud; links are spoken as their text |
 | 2.5 | After a voice turn, open **Diagnostics** | `Speech: on-device STT available`, Last STT and Last TTS start numbers, `Foreground service: none`, memory line |
 
-## 3. State and recovery
+## 3. Reactions and photos
 
 | # | Do | Expect |
 |---|---|---|
-| 3.1 | **Uninstall + reinstall** the APK, enter URL + token | History replays from cursor 0; a new message works |
-| 3.2 | Change `MOBILE_AUTH_TOKEN` in `~/nanoclaw/.env` on office-pc and restart the service | App shows the auth-error strip on send; updating the token in Settings makes it work again |
-| 3.3 | (Host) check `journalctl`/`logs/nanoclaw.log` for repeated `Mobile webhook: rejected` with no token leak | Only `hadAuthHeader`/method logged |
+| 3.1 | Long-press an agent reply, pick 👍 | The pill appears under that bubble; the agent answers the reaction text |
+| 3.2 | Long-press the same reply, pick ✅ | The badge replaces 👍; picking the same emoji again does nothing |
+| 3.3 | React while offline (airplane mode), then reconnect | The badge shows `Sending…` dimmed, then settles after the echo; no duplicate turn |
+| 3.4 | Send a photo with a caption, then a captionless photo | The photo bubble shows the image (above the caption when present); the agent describes the image |
+| 3.5 | Send a photo while offline, then reconnect | One retry with the same key; delivered once |
+| 3.6 | Uninstall + reinstall, enter URL + token | History, reaction badges and photos replay from cursor 0 (photos fetched from the host) |
 
-## 4. Daily-driver soak
+## 4. State and recovery
 
-- Use the app as the primary way to talk to Marvin for **two weeks** (text + voice).
-- Log any lost turn, duplicate turn, spoken-history mistake, or foreground-service leak.
-- Gate: **zero lost or duplicated turns** for two weeks.
-
-## 5. After the soak
-
-- **Retire Tasker:** remove `TASKER_WEBHOOK_TOKEN` from `~/nanoclaw/.env` (or delete the
-  Tasker channel wiring) and restart; confirm the Tasker endpoint is gone.
-- **Optional — Play Store:** a personal Play developer account needs a closed test with 12
-  testers for 14 consecutive days before production access. Prepare a privacy policy URL,
-  the Data safety form, and the `RECORD_AUDIO` / foreground-service declarations
-  (see `docs/DEPLOYMENT.md`).
+| # | Do | Expect |
+|---|---|---|
+| 4.1 | Change the host `MOBILE_AUTH_TOKEN` and restart the service | App shows the auth-error strip on send; updating the token in Settings makes it work again |
+| 4.2 | (Host) check the service log for repeated `Mobile webhook: rejected` | Only `hadAuthHeader`/method logged — no token |
+| 4.3 | Rotate the phone while the camera is open, then capture | The photo still sends |

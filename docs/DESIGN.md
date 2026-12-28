@@ -1,6 +1,6 @@
 # Design system
 
-The Slice 4 visual system — "Technical" (decision [D13](decision-log.md)): tight 12 dp radii,
+The visual system — "Technical" (decision [D13](decision-log.md)): tight 12 dp radii,
 monospace labels/timestamps/code, a dark-first slate palette with a cyan accent and a
 paper/ink light variant. A **fixed brand palette** in both modes (no wallpaper-driven dynamic
 colour). Every screen is built from the tokens and components in `ui/theme` and `ui/components`.
@@ -46,12 +46,11 @@ colour). Every screen is built from the tokens and components in `ui/theme` and 
   Speak-replies radio rows, system TTS settings button); Appearance card (`FilterChip` System/Light/Dark); About card
   (version, diagnostics link). Save (Connection) returns to the conversation with a snackbar.
 - **Diagnostics** — App / Voice / Report cards built from `DiagnosticsFormatter.sections`;
-  monospace report block; Copy (snackbar confirmation) and Share. Numbers unchanged from
-  Slice 2.
+  monospace report block; Copy (snackbar confirmation) and Share.
 - **Shell** — `AnimatedContent` cross-fade between the three destinations, BackHandler on the
   secondary screens, deep link `nanoclawtalk://open`, splash screen (brand mark on slate) and
   adaptive icon (cyan `//` foreground, slate background, monochrome layer).
-- **PTT overlay *(Slice 5)*** — `ptt/PttScreen.kt`: translucent dimmed scrim with a centred
+- **PTT overlay** — `ptt/PttScreen.kt`: translucent dimmed scrim with a centred
   card (wordmark, 48 dp ✕, `MicOrb`, live partial in a bordered field, Stop button, or the
   permission ask / error phase). Tap outside or Back cancels; the screen stays dark when
   triggered from the lock screen.
@@ -72,10 +71,10 @@ colour). Every screen is built from the tokens and components in `ui/theme` and 
 
 - Tooling: `io.github.takahirom.roborazzi:roborazzi` + `-compose` 1.84.0 (Apache-2.0) under
   Robolectric 4.17 native graphics, Linux container only.
-- Goldens: `app/src/test/screenshots/*.png` (20 images: conversation empty / populated /
-  listening / failed / setup / working, light + dark; fontScale 1.5 + 2.0; Settings light +
-  dark + token-shown; Diagnostics light + dark; PTT listening light + dark, permission,
-  error; type scale).
+- Goldens: `app/src/test/screenshots/*.png` (24 images: conversation empty / populated /
+  listening / failed / setup / working, light + dark; reactions and photo bubbles; fontScale
+  1.5 + 2.0; Settings light + dark + token-shown + voice; Diagnostics light + dark; PTT
+  listening light + dark, permission, error; type scale).
 - **The normal test run verifies** (`roborazzi.test.verify=true` is applied by the Gradle test
   configuration when no roborazzi flag is passed), so the standard gate and CI fail on any
   unrecorded visual change.
@@ -84,10 +83,9 @@ colour). Every screen is built from the tokens and components in `ui/theme` and 
   `build/outputs/roborazzi/goldens/` (copied back by the build script); copy them into
   `app/src/test/screenshots/` and review. Never record on macOS — the container is the
   reference renderer.
-- Concept renders from the direction round are in the git history of the Phase 0 commit;
-  `docs/screenshots/` holds the selected references linked from the README.
+- `docs/screenshots/` holds the selected references linked from the README.
 
-## Dependencies added in Slice 4
+## Dependencies
 
 | Dependency | Licence | Why |
 |---|---|---|

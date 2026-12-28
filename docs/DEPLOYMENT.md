@@ -1,182 +1,135 @@
-# Deployment and releases
+# Deployment
 
 NanoClaw Talk is distributed as a **signed release APK attached to a GitHub Release**. The
-phone installs it from the browser. There is no adb, no developer options and no Play
-Console in the current flow — Google Play is a later, optional step.
+phone installs it from the browser — no adb, no developer options, no Play Services. This
+page covers installing the app and wiring it to your host. Cutting a release from source is
+a maintainer task, covered in [`RELEASING.md`](RELEASING.md).
 
-## One-time: create the release signing key
+## Install on the phone
 
-The keystore is the app's permanent identity: package `com.macjuu.nanoclawtalk` is bound to
-it. Losing it (or its password) means installed apps can never be updated again.
-
-```bash
-# builds the toolchain image if needed, then prompts for a password (min 12 chars)
-scripts/create-release-keystore.sh
-# → $HOME/.android-keys/nanoclawtalk-release.keystore  (alias: nanoclawtalk)
-```
-
-- The script **refuses** an in-repo path and refuses to overwrite an existing key.
-- Back the keystore and its password up in a password manager (plus an encrypted copy).
-- Record the SHA-256 certificate fingerprint it prints.
-
-## One-time: GitHub Actions secrets
-
-The release workflow signs in CI from repository secrets. Set these once (values never go in
-the repo or in chat):
-
-| Secret | Value |
-|---|---|
-| `NANOCLAWTALK_KEYSTORE_BASE64` | `base64 -i ~/.android-keys/nanoclawtalk-release.keystore` |
-| `NANOCLAWTALK_KEYSTORE_PASSWORD` | the keystore password |
-| `NANOCLAWTALK_KEY_ALIAS` | `nanoclawtalk` |
-| `NANOCLAWTALK_KEY_PASSWORD` | optional — only if different from the store password |
-| `NANOCLAWTALK_CERT_SHA256` (a repository **variable**, not a secret) | the key's SHA-256 certificate fingerprint, lowercase hex — the workflow refuses a release signed by any other key |
-
-```bash
-base64 < ~/.android-keys/nanoclawtalk-release.keystore | gh secret set NANOCLAWTALK_KEYSTORE_BASE64
-gh secret set NANOCLAWTALK_KEYSTORE_PASSWORD   # prompts for the value, not echoed
-gh secret set NANOCLAWTALK_KEY_ALIAS --body nanoclawtalk
-# from the fingerprint printed by create-release-keystore.sh (colons stripped, lowercase):
-gh variable set NANOCLAWTALK_CERT_SHA256 --body <sha256>
-```
-
-The workflow decodes the keystore into `$RUNNER_TEMP`, builds, runs `apksigner verify
---print-certs`, asserts the v2 signature, the DN (`CN=NanoClaw Talk`) and the pinned
-fingerprint, uploads the APK + `.sha256` to the Release, and removes the decoded file in an
-`always()` step.
-
-## Cut a release
-
-1. Bump `versionCode` (monotonic integer — required for upgrades) and `versionName` in
-   `app/build.gradle.kts`; move the changelog entry from `[Unreleased]`.
-2. Run the gate: `scripts/android-build.sh test spotlessCheck lint`.
-3. Commit, then tag and push (pushing is an explicit, user-approved action):
-
-   ```bash
-   git tag v0.1.0
-   git push origin main --follow-tags
-   ```
-
-4. The **release** workflow builds `app/build/outputs/apk/release/app-release.apk`, verifies
-   the signature and creates the GitHub Release with the APK and its SHA-256.
-5. Check the workflow output: `apksigner verify` must list `Verified using v2/v3 scheme:
-   true` and the certificate DN `CN=NanoClaw Talk, O=NanoClaw Talk`.
-
-Local signed build (optional, same key, without CI):
-
-```bash
-NANOCLAWTALK_KEYSTORE="$HOME/.android-keys/nanoclawtalk-release.keystore" \
-  scripts/android-build.sh :app:assembleRelease      # prompts for the keystore password
-```
-
-## Install / update on the phone
-
-1. Open the GitHub Release page on the phone and download `app-release.apk`.
-2. Android asks once to allow installing from the browser ("Install unknown apps").
-   This is not developer options and does not affect banking apps.
+1. Open the [latest release](https://github.com/niels-emmer/nanoclaw-talk/releases/latest)
+   in the phone's browser and download `app-release.apk`.
+2. Android asks once to allow installing from the browser ("Install unknown apps"). This is
+   not developer options and does not affect banking apps.
 3. Install. Updates need the same signing key and a higher `versionCode`; installing an
-   update keeps app data (settings, and the thread once Slice 1 lands).
-4. Optional: verify the download with the published `.sha256`.
+   update keeps app data (settings and the cached thread).
+4. Optional: verify the download with the published `app-release.apk.sha256`.
 
-Obtainium (or any release-watching installer) can track this repository's releases if
-manual downloads become tedious.
+Any release-watching installer (Obtainium and the like) can track this repository's releases
+if manual downloads become tedious.
 
 ## What the phone needs from the host
 
-The mobile channel lives in the nanoclaw fork on office-pc (`src/channels/mobile.ts`, branch
-`feat/mobile-channel`; local commits `dc6c435c` for the UnifiedPush host side and `c86e66db` for
-the notifications config route — **not pushed** to the fork remote). Host-side checklist:
+The app is the phone half. The other half is the `mobile` channel in your
+[NanoClaw](https://nanoclaw.dev) fork (`src/channels/mobile.ts`): an async HTTP channel on
+the host's existing webhook server. It is reachable only over your Tailscale tailnet and
+authenticated with a bearer token.
 
-1. **`MOBILE_AUTH_TOKEN`** in `/home/niels/nanoclaw/.env` (a long random secret, distinct from
-   `TASKER_WEBHOOK_TOKEN`). Also set `MOBILE_PLATFORM_ID=niels-app`,
-   `MOBILE_NTFY_URL=https://ntfy.macjuu.com`, `MOBILE_NTFY_TOPIC`, `MOBILE_NTFY_TOKEN`, and
-   `MOBILE_DEEP_LINK=nanoclawtalk://open` for the opaque ping.
-2. **Wiring rows** in `data/v2.db`:
-   - a `messaging_groups` row (`channel_type='mobile'`, `platform_id='mobile:<MOBILE_PLATFORM_ID>'`,
-     `instance='mobile'`, `is_group=1`, `unknown_sender_policy='strict'`) and a
-     `messaging_group_agents` row wired to the agent group (`session_mode='shared'`,
-     `engage_mode='pattern'`, `engage_pattern='.'`, `sender_scope='all'`,
-     `ignored_message_policy='drop'`);
-   - an **`agent_group_members`** row for the sender identity `mobile:<MOBILE_PLATFORM_ID>`
-     (otherwise the strict policy drops the message as an unknown sender);
-   - an **`agent_destinations`** row for the new messaging group (`local_name` e.g.
-     `nanoclaw-talk`, `target_type='channel'`, `target_id=<messaging group id>`) — without
-     it the agent addresses replies as `unknown:mobile:…` and wraps the text in a
-     `<message …>` envelope. `writeDestinations` projects this table into the session's
-     `inbound.db` on the next container wake; for an already-running container, run
-     `writeDestinations(agentGroupId, sessionId)` (with the host's Node v22) or send the
-     next message after the container stops.
-   The session is created on the first inbound message.
-3. **Tailnet route**: `tailscale serve --bg --set-path=/nanoclaw http://127.0.0.1:3000` on
-   office-pc. The serve prefix is stripped before proxying, so the app's base URL is
-   `https://office-pc.tail8ccade.ts.net/nanoclaw` and the endpoints are
-   `{base}/webhook/mobile/messages` and `{base}/webhook/mobile/events`.
-4. **ntfy** on the homeserver: a dedicated user (`nanoclaw-mobile`), a random topic with
-   `rw` access for that user and anonymous access denied, plus an access token for the host
-   to publish. The phone's ntfy app subscribes to the topic with the user's credentials.
-5. **Restart** the nanoclaw user service (`systemctl --user restart nanoclaw-v2-f4bb9b8e.service`)
-   to load the channel; the log must show `Mobile channel ready`.
+### 1. Environment
 
-No endorsement changes for Slice 0's install steps. Slice 1 is version `0.2.0` (versionCode 2).
+Put these in the host's `.env` (or service environment):
 
-## UnifiedPush wake-and-speak + PTT trigger
+| Variable | Required | Purpose |
+|---|---|---|
+| `MOBILE_AUTH_TOKEN` | yes | Long random bearer token the app sends (separate from any other channel's token) |
+| `MOBILE_PLATFORM_ID` | no | Platform id for the single mobile thread (default `niels-app`) |
+| `MOBILE_NTFY_URL` | for push | Base URL of your ntfy server |
+| `MOBILE_NTFY_TOPIC` | for push | Protected topic for the opaque completion ping |
+| `MOBILE_NTFY_TOKEN` | for push | ntfy access token with write access to the topic |
+| `MOBILE_NTFY_USER` | no | ntfy username returned by the notifications-config route |
+| `MOBILE_DEEP_LINK` | no | Click URL in the ping (default `nanoclawtalk://open`) |
+| `MOBILE_PUSH_ALLOWED_HOST` | no | Allow-list for UnifiedPush endpoint registration (default: host of `MOBILE_NTFY_URL`) |
+| `ASSISTANT_NAME` | no | Name used in the opaque notification text |
+| `OPENCODE_MODEL_INPUT_MODALITIES` | for photos | Set to `image` so the agent's OpenCode model receives the image part of a photo turn (*your* model's modality flag; the reference model is natively multimodal) |
 
-### Host (nanoclaw fork, office-pc, `feat/mobile-channel` — not in this repo)
+### 2. Wiring rows
 
-- Optional `MOBILE_PUSH_ALLOWED_HOST` in `.env`; default = host of `MOBILE_NTFY_URL`
-  (`ntfy.macjuu.com`).
-- `GET /webhook/mobile/notifications` (bearer) returns the configured ntfy
-  `{ ntfy: { server, topic, token, username? } }` so the app's Notifications card opens
-  prefilled (token masked until Save). `MOBILE_NTFY_USER` is an optional env var for username.
-- `POST /webhook/mobile/push` (bearer) `{ "transport": "unifiedpush", "endpoint": "https://ntfy.macjuu.com/up…?up=1" }`
-  → stored atomically in `data/mobile-push.json` (0600); `DELETE` clears it. Validation:
-  https only, allow-listed host, `/up…` path, default port, no credentials, ≤ 2048 chars.
-- On turn completion the notifier publishes the opaque body `reply` to the stored endpoint
-  with `MOBILE_NTFY_TOKEN`; when no endpoint is stored (or the publish fails) it falls back
-  to the plain-topic ntfy ping. The `nanoclaw-mobile` token may write `up*` topics (server
-  default is read-write; anonymous is currently allowed too).
-- Rebuild + restart: `npm run build && systemctl --user restart nanoclaw-v2-f4bb9b8e.service`;
-  the log shows `Mobile channel: UnifiedPush endpoint registered` once the phone checks in.
-- Tests: `npx vitest run src/channels/mobile.test.ts src/channels/mobile-push.test.ts`.
+In the host database (`data/v2.db`):
 
-### Phone setup on the S24
+- a `messaging_groups` row (`channel_type='mobile'`, `platform_id='mobile:<MOBILE_PLATFORM_ID>'`,
+  `instance='mobile'`, `is_group=1`, `unknown_sender_policy='strict'`) and a
+  `messaging_group_agents` row wired to your agent group (`session_mode='shared'`,
+  `engage_mode='pattern'`, `engage_pattern='.'`, `sender_scope='all'`,
+  `ignored_message_policy='drop'`);
+- an **`agent_group_members`** row for the sender identity `mobile:<MOBILE_PLATFORM_ID>`
+  (otherwise the strict policy drops the message as an unknown sender);
+- an **`agent_destinations`** row for the new messaging group (`local_name` e.g.
+  `nanoclaw-talk`, `target_type='channel'`, `target_id=<messaging group id>`) — without it
+  the agent addresses replies as `unknown:mobile:…` and wraps the text in a `<message …>`
+  envelope.
 
-1. **Distributor**: the app selects `io.heckel.ntfy` as the UnifiedPush distributor on first
-   start (or the OS picker appears). Check Diagnostics → PUSH WAKE: distributor
-   `io.heckel.ntfy`, registration `registered`, endpoint `sent`.
-2. **Battery**: set the ntfy app to *Unrestricted* (Settings → Apps → ntfy → Battery →
-   Unrestricted) so its connection survives Doze; setting NanoClaw Talk to Unrestricted also
-   helps sibling wake reliability.
-3. **Do not force-stop NanoClaw Talk** — Android delivers no pushes to a force-stopped app
+The destination table is projected into the session's `inbound.db` on the next container
+wake; for an already-running container, re-run the destination projection (with the host's
+Node) or send the next message after the container stops. The session itself is created on
+the first inbound message.
+
+### 3. Tailnet route
+
+Expose the webhook server on the tailnet only, under a path prefix:
+
+```bash
+tailscale serve --bg --set-path=/nanoclaw http://127.0.0.1:3000
+```
+
+The serve prefix is stripped before proxying, so the app's base URL is
+`https://your-host.tailnet.ts.net/nanoclaw` and the endpoints are
+`{base}/webhook/mobile/messages`, `{base}/webhook/mobile/events`,
+`{base}/webhook/mobile/attachments`, `{base}/webhook/mobile/push` and
+`{base}/webhook/mobile/notifications`.
+
+### 4. ntfy (for notifications and wake-and-speak)
+
+On your ntfy server: a dedicated user (e.g. `nanoclaw-mobile`), a random topic with `rw`
+access for that user and anonymous access denied, and an access token the host publishes
+with. The phone's ntfy app subscribes to the topic with the user's credentials.
+
+### 5. Restart and check
+
+Restart the host service and look for `Mobile channel ready` in its log. The optional
+UnifiedPush endpoint is registered on first app start (`Mobile channel: UnifiedPush endpoint
+registered`).
+
+## Phone setup
+
+1. **Notifications.** Install the ntfy app, make it the UnifiedPush distributor (the app
+   selects it on first start, or the OS picker appears), and set its battery to *Unrestricted*
+   so its connection survives Doze. In Settings → Notifications the server, topic and token
+   are prefilled from your host (`GET /webhook/mobile/notifications`); press **Test** to
+   publish one opaque notification, then **Save**. Diagnostics → PUSH WAKE shows the
+   distributor, registration state and whether the endpoint was sent.
+2. **Do not force-stop NanoClaw Talk** — Android delivers no pushes to a force-stopped app
    until it is opened again. After a reboot, open the app once.
-4. **Hardware trigger (Good Lock Routines+ / RegiStar)**:
+3. **Hardware trigger** (optional; Good Lock Routines+ / RegiStar):
    - Routines+: Modes & Routines → new routine → trigger **Button action (Side)** → action
      **Open an app or do an app action** → pick **Talk** (the mic-icon launcher entry) or the
      app's **Talk** shortcut.
    - RegiStar: Back-Tap / Side-Key press-and-hold → Open App → **Talk**.
-   - Tasker / any launch-intent picker: action `com.macjuu.nanoclawtalk.action.PTT` or deep
-     link `nanoclawtalk://ptt` (works while the device is unlocked; while locked those explicit
-     intents are refused — use the **Talk** launcher entry for lock-screen PTT).
-   - The normal NanoClaw Talk icon opens the full app; **Talk** opens only the PTT overlay. It
-     also shows in the launcher (deliberate: app pickers list both).
-5. **Lock screen**: PTT works with the screen locked and keeps it dark
-   (`showWhenLocked` + `turnScreenOn=false`). If One UI blocks microphone capture over the
-   keyguard, remove `android:showWhenLocked="true"` from `PttActivity` (unlocked-only
-   fallback).
-6. **Silent / Do Not Disturb**: replies are not spoken in silent/vibrate/DND; the notification
-   still appears and tapping it plays the latest unspoken reply once. Our notification has a
-   **Stop speaking** action; the orb in the chat stops speech too.
-7. **Fallback path**: with UnifiedPush unregistered, the plain-topic ntfy ping still works
+   - Tasker / any launch-intent picker: action `com.macjuu.nanoclawtalk.action.PTT`, deep
+     link `nanoclawtalk://ptt`, or the **Talk** launcher entry for lock-screen PTT (explicit
+     third-party intents are refused while the keyguard is locked).
+   - The normal NanoClaw Talk icon opens the full app; **Talk** opens only the PTT overlay.
+4. **Lock screen**: PTT works with the screen locked and keeps it dark (`showWhenLocked` +
+   `turnScreenOn=false`). If a vendor ROM blocks microphone capture over the keyguard,
+   `PttActivity` still works unlocked.
+5. **Silent / Do Not Disturb**: replies are not spoken in silent/vibrate/DND; the notification
+   still appears and tapping it plays the latest unspoken reply once. The notification has a
+   **Stop speaking** action; the orb in the chat stops speech too. Settings → Voice has the
+   *Speak replies* policy (Always / Not in silent mode or DND / Never).
+6. **Fallback path**: with UnifiedPush unregistered, the plain-topic ntfy ping still works
    (tap → app opens → speaks the latest unspoken reply).
 
-## Google Play (later, optional)
+## Troubleshooting
 
-Not started. When it becomes a goal:
+| Symptom | Check |
+|---|---|
+| `The host rejected the access token` | `MOBILE_AUTH_TOKEN` matches the host's value; update it in Settings → Connection. |
+| `Can't reach the host` | Tailscale is connected on the phone; the host service is running; `tailscale serve` exposes `/nanoclaw`. |
+| No notifications | ntfy app is the UnifiedPush distributor and unrestricted; the app was not force-stopped; Test publish on Settings → Notifications. |
+| The agent does not see a photo | The host build includes attachment support; `OPENCODE_MODEL_INPUT_MODALITIES=image` is set for the agent's model. |
+| A reaction shows as a plain text bubble | The host build predates the `reaction` field; update the host channel. |
 
-- A new **personal** Play developer account must run a closed test with 12 testers for 14
-  days before production access. Internal testing needs no such wait.
-- Upload an `.aab` (`:app:bundleRelease`) signed with the same key, enrolled in Play App
-  Signing.
-- Play needs a privacy policy URL, the Data safety form, a `RECORD_AUDIO` prominent
-  disclosure (voice slice) and declarations for the `microphone` / `mediaPlayback`
-  foreground-service types.
+## Updates
+
+Install the newer APK over the existing app (same signing key, higher `versionCode`). Data
+is kept. A reinstall starts from cursor 0 and replays the thread, reactions and photos from
+the host.

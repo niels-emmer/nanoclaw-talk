@@ -11,12 +11,11 @@ on the reference host). Bring-your-own-host: configurable server URL + bearer to
 uses Android's **on-device** system STT/TTS. Transport is async (202 + cursor replay).
 Distribution: signed APK on GitHub Releases; Play Store is a later option.
 
-**All feature work through v0.7.0 is built** (scaffold, settings, diagnostics; async transport +
-text chat; voice; UI/design overhaul; hardware-key PTT + UnifiedPush wake-and-speak; settings
-polish — ntfy prefill/test, voice controls, TTS engine picker, theme switcher; message
-reactions; photos/vision). The only open
-item is the Slice 3 manual daily-driver soak in
-[`docs/hardening-checklist.md`](docs/hardening-checklist.md). Architecture:
+**NanoClaw Talk 1.0 is feature-complete** (scaffold, settings, diagnostics; async transport +
+chat; voice; UI design system; hardware-key PTT + UnifiedPush wake-and-speak; ntfy prefill/test,
+voice controls, TTS engine picker, theme switcher; message reactions; photos).
+Forward-looking items are in [`docs/ROADMAP.md`](docs/ROADMAP.md); the device check is
+[`docs/VERIFICATION.md`](docs/VERIFICATION.md). Architecture:
 [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md); visual system:
 [`docs/DESIGN.md`](docs/DESIGN.md); threat models:
 [`docs/threat-models/`](docs/threat-models/); decisions:
@@ -174,8 +173,8 @@ bash scripts/check-readme.sh README.md            # README structure/link/placeh
 
 - **README.md** follows the public-repo README contract (title/tagline, badges, screenshots,
   features, quick start, configuration, usage, structure, scripts, testing, deployment,
-  contributing, license). Keep it slice-free: no "slices built", no roadmap — the status of the
-  work lives in commits and CHANGELOG. `bash scripts/check-readme.sh` must pass; CI runs it.
+  contributing, license). No build diary or slice status — forward-looking items live in
+  `docs/ROADMAP.md` and are linked from there. `bash scripts/check-readme.sh` must pass; CI runs it.
 - **Architecture diagram** — `docs/diagrams/src/how-it-works.diagram.json` → `docs/diagrams/
   how-it-works.{excalidraw,svg}` and `site/how-it-works.svg` (copy). Boxes are pinned to an
   aligned grid so every connector is a straight horizontal/vertical line; rebuild with the
@@ -191,7 +190,8 @@ bash scripts/check-readme.sh README.md            # README structure/link/placeh
 - Commits prefixed `[ai]` when AI-authored; lifecycle report in the commit body for non-trivial
   changes. **Do not push without explicit user approval.**
 - Record design changes in [`docs/decision-log.md`](docs/decision-log.md).
-- Read the doc for the area before editing: `docs/ARCHITECTURE.md` (shape, slice plan),
-  `docs/DEVELOPMENT.md` (toolchain, tests), `docs/DEPLOYMENT.md` (signing, release, phone install),
+- Read the doc for the area before editing: `docs/ARCHITECTURE.md` (shape, contract),
+  `docs/DEVELOPMENT.md` (toolchain, tests), `docs/DEPLOYMENT.md` (host + phone setup),
+  `docs/RELEASING.md` (signing, release), `docs/VERIFICATION.md` (device check),
   `docs/threat-models/` (before touching auth or storage).
 - Never print or commit secrets; `scripts/secret-scan.sh` is the backstop.
