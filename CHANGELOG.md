@@ -6,6 +6,10 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.0.0] — 2026-12-28
+
+First stable release: the feature set of 0.7.0 (photos for your agent) plus
+
 ### Changed
 
 - **Push-to-talk entry points are safer.** Only the launcher entry (the **Talk** alias, the
