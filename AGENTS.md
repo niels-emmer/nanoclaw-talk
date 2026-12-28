@@ -78,7 +78,9 @@ bash scripts/check-readme.sh README.md            # README structure/link/placeh
   default `TTS_DEFAULT_SYNTH`; `VoiceSpeaker` binds the same choice (fallback once to the
   default constructor if binding fails). One UI may resolve the "system default" to Google's
   engine even when Samsung's is selected in system settings — the in-app engine picker is the
-  override.
+  override. Listing engines needs the manifest `<queries>` entry for
+  `android.intent.action.TTS_SERVICE` (Android 11+ package visibility) and `serviceInfo`
+  (not `activityInfo`) on the resolve list.
 - **Theme is the fixed "Technical" brand palette** (D13): `ui/theme` tokens (`AppTheme.colors`
   for bubbles/code/status/orb), bundled Inter (OFL) for Latin, monospace labels; no Material
   You dynamic colour. Shared components live in `ui/components`; see `docs/DESIGN.md`.

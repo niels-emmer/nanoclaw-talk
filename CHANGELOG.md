@@ -6,6 +6,18 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.6.3] — 2026-12-28
+
+Settings voice fix from the v0.6.2 phone check.
+
+### Fixed
+
+- **TTS engine picker is visible on-device.** The installed-engine list was empty on Android
+  11+ for two reasons: package visibility hides `android.intent.action.TTS_SERVICE` services
+  unless the manifest declares a `<queries>` entry, and the resolve list read
+  `activityInfo` on service `ResolveInfo`s (now `serviceInfo`, with `resolvePackageName`
+  fallback). The Engine radio rows now appear whenever any TTS engine is installed.
+
 ## [0.6.2] — 2026-12-28
 
 Settings voice fix from the v0.6.1 phone check.
