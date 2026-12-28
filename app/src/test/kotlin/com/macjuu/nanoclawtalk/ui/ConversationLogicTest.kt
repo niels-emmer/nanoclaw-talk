@@ -1,5 +1,6 @@
 package com.macjuu.nanoclawtalk.ui
 
+import com.macjuu.nanoclawtalk.data.ChatImage
 import com.macjuu.nanoclawtalk.data.ChatItem
 import com.macjuu.nanoclawtalk.data.PendingVisual
 import com.macjuu.nanoclawtalk.data.Sender
@@ -72,6 +73,24 @@ class ConversationLogicTest {
                 ChatItem("m-3", Sender.REPLY, "answer", reaction = "👍", reactionPending = PendingVisual.FAILED),
             )
         assertFalse(isWorking(failed))
+    }
+
+    @Test
+    fun `a caption-less photo awaiting a reply keeps working true`() {
+        val items =
+            listOf(
+                ChatItem("m-2", Sender.REPLY, "previous"),
+                ChatItem("p-photo", Sender.USER, "", image = ChatImage.Local("/photos/x.jpg")),
+            )
+        assertTrue(isWorking(items))
+        assertFalse(
+            isWorking(
+                listOf(
+                    ChatItem("m-2", Sender.USER, "", seq = 2, image = ChatImage.Local("/x.jpg")),
+                    ChatItem("m-3", Sender.REPLY, "ok", seq = 3),
+                ),
+            ),
+        )
     }
 
     @Test

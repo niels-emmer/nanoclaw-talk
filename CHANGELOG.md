@@ -6,6 +6,16 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- **Photos for Marvin (vision).** Tap the camera button in the composer to take a photo; it is
+  compressed on the device to a ≤ 1280 px JPEG (no EXIF/GPS) and sent to your agent with the
+  current draft as an optional caption. The photo appears in the conversation as a bubble and
+  is fetched back from your host on replay/reinstall; a captionless photo is allowed.
+  Requires the host half: `attachments` on `POST /webhook/mobile/messages` and the `user`
+  event, `GET /webhook/mobile/attachments`, and `OPENCODE_MODEL_INPUT_MODALITIES=image` so the
+  agent's model receives the image.
+
 ## [0.6.5] — 2026-12-28
 
 ### Added

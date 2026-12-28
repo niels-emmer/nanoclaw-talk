@@ -6,7 +6,10 @@ import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.preferencesDataStoreFile
 import androidx.room.Room
+import com.macjuu.nanoclawtalk.data.AndroidPhotoCompressor
+import com.macjuu.nanoclawtalk.data.AttachmentFiles
 import com.macjuu.nanoclawtalk.data.MobileApi
+import com.macjuu.nanoclawtalk.data.PhotoCompressor
 import com.macjuu.nanoclawtalk.data.SendScheduler
 import com.macjuu.nanoclawtalk.data.ThreadDao
 import com.macjuu.nanoclawtalk.data.ThreadDatabase
@@ -24,6 +27,7 @@ import dagger.hilt.InstallIn
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.components.SingletonComponent
 import io.ktor.client.HttpClient
+import java.io.File
 import javax.inject.Singleton
 
 /** The composition root: one DataStore, one cipher, one database, one HTTP client. */
@@ -47,7 +51,7 @@ object AppModule {
     ): ThreadDatabase =
         Room
             .databaseBuilder(context, ThreadDatabase::class.java, "thread.db")
-            .addMigrations(ThreadDatabase.MIGRATION_1_2)
+            .addMigrations(ThreadDatabase.MIGRATION_1_2, ThreadDatabase.MIGRATION_2_3)
             .build()
 
     @Provides
@@ -57,6 +61,16 @@ object AppModule {
     @Provides
     @Singleton
     fun provideHttpClient(): HttpClient = MobileApi.defaultHttpClient()
+
+    @Provides
+    @Singleton
+    fun provideAttachmentFiles(
+        @ApplicationContext context: Context,
+    ): AttachmentFiles = AttachmentFiles(File(context.filesDir, "images"), File(context.cacheDir, "attachments"))
+
+    @Provides
+    @Singleton
+    fun providePhotoCompressor(): PhotoCompressor = AndroidPhotoCompressor()
 
     @Provides
     @Singleton

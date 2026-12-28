@@ -14,7 +14,7 @@ Distribution: signed APK on GitHub Releases; Play Store is a later option.
 **All feature work through v0.6.5 is built** (scaffold, settings, diagnostics; async transport +
 text chat; voice; UI/design overhaul; hardware-key PTT + UnifiedPush wake-and-speak; settings
 polish — ntfy prefill/test, voice controls, TTS engine picker, theme switcher; message
-reactions). The only open
+reactions; photos/vision). The only open
 item is the Slice 3 manual daily-driver soak in
 [`docs/hardening-checklist.md`](docs/hardening-checklist.md). Architecture:
 [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md); visual system:
@@ -122,6 +122,16 @@ bash scripts/check-readme.sh README.md            # README structure/link/placeh
   `MIGRATION_1_2`) and renders as a badge, never a bubble. Same emoji again is a no-op; a
   changed pick gets a fresh key (or reuses a failed turn's key); a failed reaction retries via
   `retryFailed`.
+- **Photos are user turns with an attachment (D19)**: the composer camera button launches the
+  system camera (`ActivityResultContracts.TakePicture`) into `cacheDir/camera/` through the
+  unexported `FileProvider` — do **not** declare `CAMERA` in the manifest (declaring it would
+  force a runtime request; `ACTION_IMAGE_CAPTURE` needs none). `AndroidPhotoCompressor`
+  re-encodes via `ImageDecoder` to ≤ 1280 px JPEG q82 (EXIF/GPS stripped); `sendImage` keeps the
+  JPEG in `AttachmentFiles.sentDir` and queues a pending turn (`imagePath`/`imageName`/
+  `imageMime`), `processPendingTurn` uploads it as `attachments: [{name, mimeType, size, data}]`
+  (base64). Echoed `user` events carry `attachments: [{name, mimeType}]` and allow empty text;
+  photo bubbles resolve through `ChatImage.Local` (own file) or `ChatImage.Remote` (sent copy →
+  cached download → `GET …/attachments?seq=&name=`). Room v3, `MIGRATION_2_3`.
 - **The Room DB `thread.db` is excluded from backup** (cloud + device transfer) alongside the
   datastore; the server is the source of truth, so reinstall re-syncs from cursor 0.
 - **SpeechRecognizer is main-thread only** — `createOnDeviceSpeechRecognizer`, `startListening`,
@@ -154,8 +164,10 @@ bash scripts/check-readme.sh README.md            # README structure/link/placeh
 - **The base URL is HTTPS; plain HTTP only for loopback.**
 - **The ntfy ping stays opaque** — no reply text, no spoken summary in the payload.
 - **Idempotency key is stable across retries** (the same key re-sent must never duplicate a turn).
-- **Host limits**: request body ≤ 64 KiB (413 above), text ≤ 16 000 characters (mirrored by
-  the app's composer and `ThreadRepository.MAX_MESSAGE_LENGTH`).
+- **Host limits**: text-only request body ≤ 64 KiB (413 above); with one image attachment the
+  body may be ≤ 4 MiB (image ≤ 2 MiB decoded, jpeg/png, ≤ 4096 px a side, magic + header
+  dimensions validated host-side); text ≤ 16 000 characters (mirrored by the app's composer and
+  `ThreadRepository.MAX_MESSAGE_LENGTH`).
 - **Server is the source of truth for history**; the app cache is disposable.
 
 ## Docs, diagram and public site

@@ -102,6 +102,19 @@ positive integer target seq; anything else is a `400`):
 `reaction` is optional and omitted for ordinary messages. The host stores it on the inbound
 row and echoes it on the `user` event, so history replay reconstructs the reaction.
 
+A **photo** (D19) is a turn with an optional single image attachment. `text` may be empty
+only when an attachment is present; the body cap is 4 MiB with an attachment (64 KiB for
+text-only bodies, 413 above). The host validates MIME (jpeg/png), base64, magic bytes and
+header dimensions (≤ 4096 px a side; ≤ 2 MiB decoded), stages the bytes in the session inbox
+and passes the agent `[image: name — saved to /workspace/inbox/…]`:
+
+```json
+{ "idempotency_key": "uuid-v4",
+  "text": "what is this?",
+  "client_timestamp": "2026-12-27T07:53:00Z",
+  "attachments": [ { "name": "photo-<uuid>.jpg", "mimeType": "image/jpeg", "data": "<base64 JPEG>" } ] }
+```
+
 **Replay events** — `GET …/events?after=<cursor>&limit=50`
 
 ```json
@@ -109,15 +122,19 @@ row and echoes it on the `user` event, so history replay reconstructs the reacti
     { "seq": 2, "type": "user",  "text": "…", "timestamp": "…", "client_key": "<uuid>" },
     { "seq": 3, "type": "reply", "text": "Full markdown reply…", "timestamp": "…", "reply_to": "mobile-…:ag-…" },
     { "seq": 4, "type": "user",  "text": "Reacted ✅ (agree / confirm) to your message #3: \"…\"",
-      "timestamp": "…", "reaction": { "emoji": "✅", "target_seq": 3 } }
+      "timestamp": "…", "reaction": { "emoji": "✅", "target_seq": 3 } },
+    { "seq": 5, "type": "user",  "text": "", "timestamp": "…", "client_key": "<uuid>",
+      "attachments": [ { "name": "photo-<uuid>.jpg", "mimeType": "image/jpeg" } ] }
   ],
-  "next_cursor": 4 }
+  "next_cursor": 5 }
 ```
 
 Events are the mobile thread's own rows across the session's `messages_in` (user, even seq)
 and `messages_out` (reply, odd seq), merged by the monotonic session `seq`. A reply row
 with no text (cards, edits, reactions) is skipped in v1. A `user` event carrying `reaction` is
-cached as a reaction row, not rendered as a bubble. Replaying from cursor 0 **is** the
+cached as a reaction row, not rendered as a bubble; one carrying `attachments` is an image
+bubble (an empty `text` is allowed) whose bytes the app fetches by event seq. Replaying from
+cursor 0 **is** the
 history sync — there is no separate history endpoint; the app pages until `next_cursor`
 stops advancing and stores the cursor locally. The host's own ntfy ping is published when
 the agent's heartbeat goes stale after a delivered reply: one opaque ping per completed
@@ -128,6 +145,13 @@ on office-pc) under `/webhook/mobile/*`, and exposed tailnet-only by the existin
 `tailscale serve` on office-pc as `https://office-pc.tail8ccade.ts.net/nanoclaw` (the
 serve path prefix is stripped before proxying). The app's base URL is that prefix-included
 URL.
+
+**Fetch an attachment** — `GET …/attachments?seq=<user event seq>&name=<file>`
+
+Returns the stored image bytes with the stored `Content-Type` (`200`), `400` for an invalid
+`seq`/`name`, `404` when the message or attachment is unknown (all after bearer auth). The
+host refuses anything that is not a regular non-symlink file whose real path stays inside the
+session inbox and whose MIME is an allowed image type.
 
 ## Client behaviour *(Slice 1–2)*
 
@@ -144,6 +168,17 @@ URL.
   is a no-op; a failed reaction gets an error-outlined badge that taps to retry; an echoed
   reaction keeps "working…" up until Marvin's reply arrives. Everything lives in
   `Reactions.kt` (allowlist, meanings, text).
+- **Photos (D19)** — the composer has a camera button that launches the system camera into a
+  cache file through the unexported `FileProvider` (no `CAMERA` permission is declared).
+  `AndroidPhotoCompressor` re-encodes the capture with `ImageDecoder` to a JPEG of at most
+  1280 px on the long side (orientation applied, EXIF/GPS dropped). The JPEG is kept in
+  app-private `files/images/` and queued as a pending turn (`imagePath`/`imageName`/`imageMime`,
+  caption = the current draft, may be empty); `processPendingTurn` base64-uploads it as
+  `attachments: [{name, mimeType, size, data}]`. Photo bubbles show the image above the caption:
+  the local copy while sending; after sync the echoed `ChatImage.Remote` (own sent copy first,
+  then a cache, then a bearer-authed `GET …/attachments?seq=&name=`), with a placeholder block
+  while loading. Room v3 (`MIGRATION_2_3`) adds the attachment columns to `messages` and the
+  image columns to `pending_turns`; a caption-less photo is an empty-text user event.
 - **Cursor sync** — the app stores `next_cursor`; on resume or notification tap it replays
   everything after it. Zero lost chunks, zero duplicate submissions.
 - **Follow-ups while busy** — messages queue on the host; the input never locks. Progress is
@@ -218,7 +253,8 @@ URL.
 | **4 — UI/design overhaul** (built) | "Technical" design system, component library, screen rebuilds, splash/icon, a11y/i18n, Roborazzi goldens | Gate green with screenshot verify; S24 looks designed; v0.4.0 |
 | **5 — PTT + wake-and-speak** (built) | PTT activity + alias/shortcut/deep link; UnifiedPush via ntfy; single `ReplyAnnouncer`; host push route + publisher fallback; threat model | S24: hardware trigger → PTT → auto-send; locked phone reply spoken with no touch; no double-speak; silent/DND silent; tap-to-play; v0.5.0 |
 | **6 — Settings polish** (built) | Notifications card with host-prefilled ntfy settings and test publish; Voice card (TTS status, engine picker, speech rate, speak policy, system TTS settings); Appearance theme switcher; host notifications config route | Gate green with 22 goldens verified; S24 checks; v0.6.0–v0.6.4 |
-| **7 — Message reactions** (built) | Long-press reaction bar on agent bubbles (👍 👎 ✅ ❓ + Copy), hidden reaction turns with a readable text for the agent, `reaction` {emoji, target_seq} on the wire echoed by the host, badge pill under the target reply, Room v2 migration; host `mobile.ts` parse/validate/echo + tests | Gate green with 23 goldens verified; host tests + tsc/eslint clean; v0.6.5; S24 round trip to check |
+| **7 — Message reactions** (built) | Long-press reaction bar on agent bubbles (👍 👎 ✅ ❓ + Copy), hidden reaction turns with a readable text for the agent, `reaction` {emoji, target_seq} on the wire echoed by the host, badge pill under the target reply, Room v2 migration; host `mobile.ts` parse/validate/echo + tests | Gate green with 23 goldens verified; host tests + tsc/eslint clean; v0.6.5; S24 round trip verified |
+| **8 — Photos / vision** (built) | Composer camera button (system camera + FileProvider, no CAMERA permission), on-device JPEG compress (≤ 1280 px, EXIF stripped), `attachments` upload + echo, `GET /attachments` history fetch, Room v3 migration; host `mobile.ts` validation + inbox staging, `OPENCODE_MODEL_INPUT_MODALITIES=image` for Marvin | Gate green with goldens verified; host tests + live round trip (Marvin described a probe image); S24 photo round trip to check |
 
 ## Trust boundaries
 
@@ -233,3 +269,7 @@ URL.
    in `data/mobile-push.json` (0600, host allow-listed to the ntfy server) and on the phone in
    a backup-excluded DataStore; it never appears in logs, Diagnostics or the share report.
    The push payload stays opaque (`reply`); content is always fetched over the tailnet API.
+7. **Photos *(D19)*** — a photo the user sends travels phone → host session inbox (≤ 2 MiB,
+   jpeg/png, validated headers) and is handed to the agent's model provider as vision input;
+   the image stays in the session inbox on the host. The app re-encodes captures on device, so
+   camera EXIF/GPS never leaves the phone.

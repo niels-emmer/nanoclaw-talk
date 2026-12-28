@@ -60,7 +60,7 @@ class ThreadDatabaseMigrationTest {
             val database =
                 Room
                     .databaseBuilder(context, ThreadDatabase::class.java, dbName)
-                    .addMigrations(ThreadDatabase.MIGRATION_1_2)
+                    .addMigrations(ThreadDatabase.MIGRATION_1_2, ThreadDatabase.MIGRATION_2_3)
                     .allowMainThreadQueries()
                     .build()
             try {
@@ -76,10 +76,14 @@ class ThreadDatabaseMigrationTest {
                 assertEquals("hello there", message.text)
                 assertNull(message.reactionEmoji)
                 assertNull(message.reactionTargetSeq)
+                assertNull(message.attachmentName)
+                assertNull(message.attachmentMime)
                 val turn = dao.pendingTurn("k1")!!
                 assertEquals("queued text", turn.text)
                 assertNull(turn.reactionEmoji)
                 assertNull(turn.reactionTargetSeq)
+                assertNull(turn.imagePath)
+                assertNull(turn.imageName)
                 assertEquals(3L, dao.cursor())
 
                 // The new columns are writable and queryable after the migration.
@@ -107,6 +111,93 @@ class ThreadDatabaseMigrationTest {
                     ),
                 )
                 assertEquals("✅", dao.pendingTurn("k2")?.reactionEmoji)
+            } finally {
+                database.close()
+            }
+        }
+
+    @Test
+    fun `v2 database migrates to v3 keeping rows and adding the image columns`() =
+        runBlocking {
+            val context = ApplicationProvider.getApplicationContext<Context>()
+            val name = "migration-v2-test.db"
+            val file = context.getDatabasePath(name)
+            file.parentFile?.mkdirs()
+            context.deleteDatabase(name)
+            SQLiteDatabase.openOrCreateDatabase(file, null).use { db ->
+                db.execSQL(
+                    "CREATE TABLE `messages` (`seq` INTEGER NOT NULL, `type` TEXT NOT NULL, " +
+                        "`text` TEXT NOT NULL, `timestamp` TEXT NOT NULL, `clientKey` TEXT, " +
+                        "`reactionEmoji` TEXT, `reactionTargetSeq` INTEGER, PRIMARY KEY(`seq`))",
+                )
+                db.execSQL(
+                    "CREATE TABLE `pending_turns` (`idempotencyKey` TEXT NOT NULL, `text` TEXT NOT NULL, " +
+                        "`createdAt` TEXT NOT NULL, `status` TEXT NOT NULL, `jobId` TEXT, `error` TEXT, " +
+                        "`reactionEmoji` TEXT, `reactionTargetSeq` INTEGER, PRIMARY KEY(`idempotencyKey`))",
+                )
+                db.execSQL(
+                    "CREATE TABLE `sync_state` (`id` INTEGER NOT NULL, `cursor` INTEGER NOT NULL, PRIMARY KEY(`id`))",
+                )
+                db.execSQL(
+                    "INSERT INTO messages (seq, type, text, timestamp) VALUES (3, 'reply', 'hello there', 't3')",
+                )
+                db.execSQL(
+                    "INSERT INTO messages (seq, type, text, timestamp, reactionEmoji, reactionTargetSeq) " +
+                        "VALUES (4, 'user', 'Reacted ✅', 't4', '✅', 3)",
+                )
+                db.execSQL(
+                    "INSERT INTO pending_turns (idempotencyKey, text, createdAt, status) " +
+                        "VALUES ('k1', 'queued text', 't1', 'queued')",
+                )
+                db.execSQL("INSERT INTO sync_state (id, cursor) VALUES (1, 4)")
+                db.version = 2
+                assertEquals(2, count(db, "messages"))
+            }
+
+            val database =
+                Room
+                    .databaseBuilder(context, ThreadDatabase::class.java, name)
+                    .addMigrations(ThreadDatabase.MIGRATION_1_2, ThreadDatabase.MIGRATION_2_3)
+                    .allowMainThreadQueries()
+                    .build()
+            try {
+                val db = database.openHelper.writableDatabase
+                assertEquals(2, count(db, "messages"))
+                db.query("PRAGMA integrity_check").use { cursor ->
+                    cursor.moveToFirst()
+                    assertEquals("ok", cursor.getString(0))
+                }
+                val dao = database.threadDao()
+                assertEquals("hello there", dao.message(3)?.text)
+                assertEquals("✅", dao.latestReactionEvent(3)?.reactionEmoji)
+                assertNull(dao.message(3)?.attachmentName)
+                assertNull(dao.pendingTurn("k1")?.imagePath)
+
+                dao.upsertMessages(
+                    listOf(
+                        MessageEntity(
+                            seq = 5,
+                            type = "user",
+                            text = "",
+                            timestamp = "t5",
+                            attachmentName = "photo-1.jpg",
+                            attachmentMime = "image/jpeg",
+                        ),
+                    ),
+                )
+                assertEquals("photo-1.jpg", dao.message(5)?.attachmentName)
+                dao.upsertPendingTurn(
+                    PendingTurnEntity(
+                        idempotencyKey = "k2",
+                        text = "",
+                        createdAt = "t6",
+                        status = PendingStatus.QUEUED,
+                        imagePath = "/tmp/photo-x.jpg",
+                        imageName = "photo-x.jpg",
+                        imageMime = "image/jpeg",
+                    ),
+                )
+                assertEquals("/tmp/photo-x.jpg", dao.pendingTurn("k2")?.imagePath)
             } finally {
                 database.close()
             }

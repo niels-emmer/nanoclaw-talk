@@ -1,5 +1,8 @@
 package com.macjuu.nanoclawtalk.ui
 
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Paint
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -8,6 +11,8 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.longClick
@@ -17,6 +22,7 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.Density
 import com.github.takahirom.roborazzi.captureRoboImage
+import com.macjuu.nanoclawtalk.data.ChatImage
 import com.macjuu.nanoclawtalk.data.ChatItem
 import com.macjuu.nanoclawtalk.data.PendingVisual
 import com.macjuu.nanoclawtalk.data.Sender
@@ -100,7 +106,10 @@ class ScreenshotsTest {
         compose.onRoot().captureRoboImage(golden(name))
     }
 
-    private fun conversation(state: ConversationUiState): @Composable () -> Unit =
+    private fun conversation(
+        state: ConversationUiState,
+        imageLoader: suspend (ChatImage) -> ImageBitmap? = { null },
+    ): @Composable () -> Unit =
         {
             ConversationScreenContent(
                 state = state,
@@ -110,10 +119,50 @@ class ScreenshotsTest {
                 onSend = {},
                 onOrbClick = {},
                 onRetry = {},
+                imageLoader = imageLoader,
                 today = today,
                 zone = utc,
             )
         }
+
+    private fun samplePhoto(): ImageBitmap {
+        val bitmap = Bitmap.createBitmap(96, 72, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bitmap)
+        canvas.drawColor(0xFF2DD4BF.toInt())
+        canvas.drawRect(0f, 44f, 96f, 72f, Paint().apply { color = 0xFF161B22.toInt() })
+        return bitmap.asImageBitmap()
+    }
+
+    @Test
+    fun conversationPhotoDark() =
+        shoot(
+            "conversation-photo-dark",
+            dark = true,
+            content =
+                conversation(
+                    state =
+                        populatedState().copy(
+                            items =
+                                listOf(
+                                    ChatItem(
+                                        "p-photo",
+                                        Sender.USER,
+                                        "What is this?",
+                                        timestamp = "2026-12-27 09:42:00",
+                                        image = ChatImage.Local("/photos/sample.jpg"),
+                                    ),
+                                    ChatItem(
+                                        "m-5",
+                                        Sender.REPLY,
+                                        "A teal block on a dark floor.",
+                                        seq = 5,
+                                        timestamp = "2026-12-27 09:42:08",
+                                    ),
+                                ),
+                        ),
+                    imageLoader = { samplePhoto() },
+                ),
+        )
 
     private val populatedItems =
         listOf(

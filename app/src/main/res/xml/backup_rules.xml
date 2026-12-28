@@ -10,6 +10,7 @@
 -->
 <full-backup-content>
     <exclude domain="file" path="datastore/" />
+    <exclude domain="file" path="images/" />
     <exclude domain="database" path="thread.db" />
     <exclude domain="database" path="thread.db-wal" />
     <exclude domain="database" path="thread.db-shm" />

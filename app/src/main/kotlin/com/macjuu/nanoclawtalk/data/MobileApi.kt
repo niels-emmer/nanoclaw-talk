@@ -36,6 +36,18 @@ data class ReactionDto(
     @SerialName("target_seq") val targetSeq: Long,
 )
 
+/**
+ * One image attachment. On upload `data` carries the base64 JPEG; on an event only `name` and
+ * `mimeType` are sent and the bytes are fetched with [MobileApi.attachment] by the event seq.
+ */
+@Serializable
+data class AttachmentDto(
+    val name: String,
+    val mimeType: String,
+    val size: Long = 0,
+    val data: String? = null,
+)
+
 @Serializable
 data class SubmitRequest(
     @SerialName("idempotency_key") val idempotencyKey: String,
@@ -43,6 +55,8 @@ data class SubmitRequest(
     @SerialName("client_timestamp") val clientTimestamp: String,
     /** Present only for reactions; omitted (not null) on the wire for ordinary messages. */
     val reaction: ReactionDto? = null,
+    /** At most one image (D19); the empty default keeps ordinary messages unchanged on the wire. */
+    val attachments: List<AttachmentDto> = emptyList(),
 )
 
 @Serializable
@@ -61,6 +75,8 @@ data class EventDto(
     @SerialName("reply_to") val replyTo: String? = null,
     /** Set on a `user` event that was a reaction: show it on [ReactionDto.targetSeq], not as a bubble. */
     val reaction: ReactionDto? = null,
+    /** Set on a `user` event that carried an image; fetch the bytes by this event's seq. */
+    val attachments: List<AttachmentDto> = emptyList(),
 )
 
 @Serializable
@@ -152,6 +168,21 @@ class MobileApi(
                 header(HttpHeaders.Authorization, "Bearer $token")
                 parameter("after", after)
                 parameter("limit", limit)
+            }
+        }
+
+    /** Download a stored image attachment (GET /webhook/mobile/attachments). */
+    suspend fun attachment(
+        baseUrl: String,
+        token: String,
+        seq: Long,
+        name: String,
+    ): ApiOutcome<ByteArray> =
+        execute {
+            http.get(baseUrl.trimEnd('/') + "/webhook/mobile/attachments") {
+                header(HttpHeaders.Authorization, "Bearer $token")
+                parameter("seq", seq)
+                parameter("name", name)
             }
         }
 

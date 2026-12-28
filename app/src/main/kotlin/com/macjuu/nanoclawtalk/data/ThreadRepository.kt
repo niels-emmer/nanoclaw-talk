@@ -1,13 +1,17 @@
 package com.macjuu.nanoclawtalk.data
 
 import com.macjuu.nanoclawtalk.settings.SettingsRepository
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withContext
+import java.io.File
 import java.time.Instant
+import java.util.Base64
 import java.util.UUID
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -15,6 +19,19 @@ import javax.inject.Singleton
 enum class Sender { USER, REPLY }
 
 enum class PendingVisual { SENDING, FAILED }
+
+/** An image on a chat item: the optimistic local copy, or a host-stored attachment (D19). */
+sealed interface ChatImage {
+    data class Local(
+        val path: String,
+    ) : ChatImage
+
+    data class Remote(
+        val messageSeq: Long,
+        val name: String,
+        val mimeType: String,
+    ) : ChatImage
+}
 
 /** One row in the conversation as the screen renders it. */
 data class ChatItem(
@@ -32,6 +49,8 @@ data class ChatItem(
     val reactionPending: PendingVisual? = null,
     /** True on the last reply when the newest server event is a reaction: Marvin's reply is still due. */
     val awaitingReply: Boolean = false,
+    /** The photo on this bubble (optimistic local file or the host attachment); null = text only. */
+    val image: ChatImage? = null,
 )
 
 sealed interface SyncStatus {
@@ -78,6 +97,8 @@ class ThreadRepository
         private val settingsRepository: SettingsRepository,
         private val dao: ThreadDao,
         private val scheduler: SendScheduler,
+        private val compressor: PhotoCompressor,
+        private val attachments: AttachmentFiles,
     ) {
         private val _syncStatus = MutableStateFlow<SyncStatus>(SyncStatus.Idle)
         val syncStatus: StateFlow<SyncStatus> = _syncStatus.asStateFlow()
@@ -122,6 +143,10 @@ class ThreadRepository
                                 timestamp = message.timestamp,
                                 reaction = overlay?.reactionEmoji ?: confirmed[message.seq],
                                 reactionPending = overlay?.let { visualFor(it.status) },
+                                image =
+                                    message.attachmentName?.let {
+                                        ChatImage.Remote(message.seq, it, message.attachmentMime ?: IMAGE_JPEG)
+                                    },
                             )
                         }
                 val fromPending =
@@ -133,6 +158,7 @@ class ThreadRepository
                                 sender = Sender.USER,
                                 text = turn.text,
                                 pending = visualFor(turn.status),
+                                image = turn.imagePath?.let { ChatImage.Local(it) },
                             )
                         }
                 val all = fromServer + fromPending
@@ -157,6 +183,45 @@ class ThreadRepository
                     text = trimmed,
                     createdAt = Instant.now().toString(),
                     status = PendingStatus.QUEUED,
+                ),
+            )
+            scheduler.enqueue(key)
+            return key
+        }
+
+        /**
+         * Compress a camera capture and queue it as a photo turn (D19). The caption is
+         * optional; the compressed JPEG is kept in app-private [AttachmentFiles.sentDir] so
+         * the optimistic bubble and the echo render from the same copy (a reinstall
+         * re-downloads it from the host). Returns null when the caption is over-long or the
+         * photo cannot be compressed to a bounded JPEG.
+         */
+        suspend fun sendImage(
+            sourcePath: String,
+            caption: String,
+        ): String? {
+            val trimmed = caption.trim()
+            if (trimmed.length > MAX_MESSAGE_LENGTH) return null
+            val key = UUID.randomUUID().toString()
+            val name = "photo-$key.jpg"
+            val dest = attachments.sentFile(name)
+            if (!compressor.compress(File(sourcePath), dest)) {
+                dest.delete()
+                return null
+            }
+            if (dest.length() == 0L || dest.length() > MAX_IMAGE_BYTES) {
+                dest.delete()
+                return null
+            }
+            dao.upsertPendingTurn(
+                PendingTurnEntity(
+                    idempotencyKey = key,
+                    text = trimmed,
+                    createdAt = Instant.now().toString(),
+                    status = PendingStatus.QUEUED,
+                    imagePath = dest.absolutePath,
+                    imageName = name,
+                    imageMime = IMAGE_JPEG,
                 ),
             )
             scheduler.enqueue(key)
@@ -232,11 +297,31 @@ class ThreadRepository
                 turn.reactionEmoji?.let { emoji ->
                     turn.reactionTargetSeq?.let { targetSeq -> ReactionDto(emoji, targetSeq) }
                 }
+            val uploads = mutableListOf<AttachmentDto>()
+            val imagePath = turn.imagePath
+            if (imagePath != null) {
+                val file = File(imagePath)
+                val bytes =
+                    withContext(Dispatchers.IO) {
+                        if (file.isFile) runCatching { file.readBytes() }.getOrNull() else null
+                    }
+                if (bytes == null || bytes.isEmpty() || bytes.size > MAX_IMAGE_BYTES) {
+                    dao.updatePendingTurn(key, PendingStatus.FAILED, null, ERROR_IMAGE)
+                    return ProcessResult.PERMANENT
+                }
+                uploads +=
+                    AttachmentDto(
+                        name = turn.imageName ?: file.name,
+                        mimeType = turn.imageMime ?: IMAGE_JPEG,
+                        size = bytes.size.toLong(),
+                        data = Base64.getEncoder().encodeToString(bytes),
+                    )
+            }
             val outcome =
                 api.submit(
                     settings.serverBaseUrl,
                     token,
-                    SubmitRequest(turn.idempotencyKey, turn.text, turn.createdAt, reaction),
+                    SubmitRequest(turn.idempotencyKey, turn.text, turn.createdAt, reaction, uploads),
                 )
             return when (outcome) {
                 is ApiOutcome.Success -> {
@@ -333,12 +418,18 @@ class ThreadRepository
         /** All cached replies (ascending seq), for the wake-and-speak path. */
         suspend fun replies(): List<ReplyRow> = dao.replies()
 
-        /** Re-queue failed pending turns; called after the user fixes settings or connectivity. */
+        /**
+         * Re-queue failed pending turns; called after the user fixes settings or connectivity.
+         * A turn that failed because its image file is gone can never succeed and stays failed.
+         */
         suspend fun retryFailed() {
-            dao.pendingTurnsOnce().filter { it.status == PendingStatus.FAILED }.forEach { turn ->
-                dao.updatePendingTurn(turn.idempotencyKey, PendingStatus.QUEUED, null, null)
-                scheduler.enqueue(turn.idempotencyKey, replace = true)
-            }
+            dao
+                .pendingTurnsOnce()
+                .filter { it.status == PendingStatus.FAILED && it.error != ERROR_IMAGE }
+                .forEach { turn ->
+                    dao.updatePendingTurn(turn.idempotencyKey, PendingStatus.QUEUED, null, null)
+                    scheduler.enqueue(turn.idempotencyKey, replace = true)
+                }
         }
 
         private suspend fun applyEvents(events: List<EventDto>) {
@@ -353,6 +444,14 @@ class ThreadRepository
                         // bubble; an invalid reaction degrades to a plain message.
                         val reaction =
                             event.reaction?.takeIf { Reactions.isValid(it.emoji) && it.targetSeq > 0 }
+                        // An image attachment is only ever a single user event; the bytes are
+                        // fetched by the event seq on demand (ChatImage.Remote).
+                        val attachment =
+                            if (reaction == null && event.type == "user") {
+                                event.attachments.firstOrNull()?.takeIf { AttachmentFiles.isValidName(it.name) }
+                            } else {
+                                null
+                            }
                         MessageEntity(
                             seq = event.seq,
                             type = event.type,
@@ -361,6 +460,8 @@ class ThreadRepository
                             clientKey = event.clientKey,
                             reactionEmoji = reaction?.emoji,
                             reactionTargetSeq = reaction?.targetSeq,
+                            attachmentName = attachment?.name,
+                            attachmentMime = attachment?.let { it.mimeType.ifBlank { IMAGE_JPEG } },
                         )
                     }
             if (messages.isNotEmpty()) dao.upsertMessages(messages)
@@ -373,6 +474,51 @@ class ThreadRepository
                 .forEach { dao.deletePendingTurn(it) }
         }
 
+        /**
+         * Resolve a bubble image to a local file: the sent copy for this device's own photos,
+         * the host-download cache, or a fresh authenticated download by event seq.
+         */
+        suspend fun resolveImage(image: ChatImage): File? {
+            when (image) {
+                is ChatImage.Local -> {
+                    return File(image.path).takeIf { it.isFile }
+                }
+
+                is ChatImage.Remote -> {
+                    attachments.findSent(image.name)?.let { return it }
+                    val cached = attachments.cacheFile(image.messageSeq, image.name) ?: return null
+                    if (cached.isFile && cached.length() > 0) return cached
+                    val settings = settingsRepository.settings.first()
+                    val token = settingsRepository.token()
+                    if (settings.serverBaseUrl.isBlank() || token.isNullOrBlank()) return null
+                    val outcome = api.attachment(settings.serverBaseUrl, token, image.messageSeq, image.name)
+                    if (outcome !is ApiOutcome.Success || outcome.value.isEmpty()) return null
+                    return withContext(Dispatchers.IO) {
+                        runCatching {
+                            cached.parentFile?.mkdirs()
+                            // Write-then-rename so a concurrent reader never sees a half file.
+                            val tmp = File(cached.parentFile, "${cached.name}.part")
+                            tmp.writeBytes(outcome.value)
+                            if (tmp.renameTo(cached)) {
+                                cached
+                            } else {
+                                tmp.delete()
+                                null
+                            }
+                        }.getOrNull()
+                    }
+                }
+            }
+        }
+
+        /** Drop a cached download that could not be decoded, so the next view fetches it again. */
+        suspend fun invalidateImage(image: ChatImage) {
+            if (image !is ChatImage.Remote) return
+            withContext(Dispatchers.IO) {
+                attachments.cacheFile(image.messageSeq, image.name)?.delete()
+            }
+        }
+
         private fun visualFor(status: String): PendingVisual =
             if (status == PendingStatus.FAILED) PendingVisual.FAILED else PendingVisual.SENDING
 
@@ -382,8 +528,13 @@ class ThreadRepository
             /** Mirrors the host's MAX_TEXT_LENGTH; longer text is rejected before queueing. */
             const val MAX_MESSAGE_LENGTH = 16000
 
+            /** Mirrors the host's decoded attachment cap (2 MiB). */
+            const val MAX_IMAGE_BYTES = 2 * 1024 * 1024
+
             private const val MAX_PAGES_PER_SYNC = 20
             private const val ERROR_SETUP = "setup"
             private const val ERROR_AUTH = "unauthorized"
+            private const val ERROR_IMAGE = "image missing"
+            private const val IMAGE_JPEG = "image/jpeg"
         }
     }
