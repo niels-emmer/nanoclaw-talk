@@ -48,6 +48,7 @@ scripts/android-build.sh test                     # unit + Robolectric tests
 scripts/android-build.sh test spotlessCheck lint  # full gate — run before a commit
 scripts/android-build.sh fix                      # spotlessApply, formatted sources copied back
 scripts/secret-scan.sh                            # scan tracked files for credentials
+bash scripts/check-readme.sh README.md            # README structure/link/placeholder guard (CI: readme.yml)
 ```
 
 ## Traps (hard-won — copied from marv2go where the same toolchain bit)
@@ -136,6 +137,22 @@ scripts/secret-scan.sh                            # scan tracked files for crede
 - **Host limits**: request body ≤ 64 KiB (413 above), text ≤ 16 000 characters (mirrored by
   the app's composer and `ThreadRepository.MAX_MESSAGE_LENGTH`).
 - **Server is the source of truth for history**; the app cache is disposable.
+
+## Docs, diagram and public site
+
+- **README.md** follows the public-repo README contract (title/tagline, badges, screenshots,
+  features, quick start, configuration, usage, structure, scripts, testing, deployment,
+  contributing, license). Keep it slice-free: no "slices built", no roadmap — the status of the
+  work lives in commits and CHANGELOG. `bash scripts/check-readme.sh` must pass; CI runs it.
+- **Architecture diagram** — `docs/diagrams/src/how-it-works.diagram.json` → `docs/diagrams/
+  how-it-works.{excalidraw,svg}` and `site/how-it-works.svg` (copy). Boxes are pinned to an
+  aligned grid so every connector is a straight horizontal/vertical line; rebuild with the
+  recipe in `docs/diagrams/README.md` (spec → validate → `@excalidraw/cli check` → render) and
+  look at the render. Never hand-edit the generated files.
+- **Landing page** — `site/` is plain static HTML/CSS/JS (no CDN, no build step), deployed to
+  GitHub Pages by `.github/workflows/pages.yml` at https://niels-emmer.github.io/nanoclaw-talk/.
+  The hero download button points at `releases/latest/download/app-release.apk`; keep the
+  screenshots in `site/assets/` copies of sanitised goldens (no real host/topic values).
 
 ## Process
 

@@ -13,6 +13,7 @@ scripts/android-build.sh test spotlessCheck lint    # full gate — run before a
 scripts/android-build.sh :app:test --tests "com.macjuu.nanoclawtalk.settings.ServerUrlValidatorTest"
 scripts/android-build.sh fix                        # spotlessApply, formatted sources copied back
 scripts/secret-scan.sh                              # credential scan over tracked files
+bash scripts/check-readme.sh README.md              # README structure/link/placeholder check
 ```
 
 The first invocation builds the toolchain image (`docker/android-build`, linux/amd64, JDK 21,
@@ -60,6 +61,7 @@ app/src/main/kotlin/com/macjuu/nanoclawtalk/
                                StatusCard, SectionCard
 app/src/test/kotlin/…/         unit + Robolectric + Roborazzi tests
 app/src/test/screenshots/      committed screenshot goldens (verified by the gate)
+site/                          static GitHub Pages landing page (deployed by pages.yml)
 ```
 
 The app is one module on purpose. Split modules when a slice earns it (likely Room/data at
