@@ -1,0 +1,316 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>NanoClaw Talk — your NanoClaw agent, in your pocket</title>
+  <meta name="description" content="An Android client for your self-hosted NanoClaw agent: hardware-key push-to-talk, wake-and-speak replies while the phone is locked, on-device voice, and everything over your own tailnet.">
+  <meta name="theme-color" content="#0D1117">
+  <meta property="og:title" content="NanoClaw Talk">
+  <meta property="og:description" content="Talk to your self-hosted NanoClaw agent from a hardware key. It speaks back while your phone is locked. No cloud, no FCM.">
+  <meta property="og:image" content="assets/hero-conversation.png">
+  <meta property="og:type" content="website">
+  <link rel="icon" type="image/svg+xml" href="favicon.svg">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+
+  <div class="grid-bg" aria-hidden="true"></div>
+
+  <header class="topbar">
+    <a class="brand" href="#top" aria-label="NanoClaw Talk home">
+      <span class="mark" aria-hidden="true">
+        <svg viewBox="0 0 32 32" width="28" height="28">
+          <rect x="1.5" y="1.5" width="29" height="29" rx="7" fill="#0D1117" stroke="#2DD4BF" stroke-width="2"/>
+          <path d="M13.5 9 L9 23 M21.5 9 L17 23" fill="none" stroke="#2DD4BF" stroke-width="2.6" stroke-linecap="round"/>
+        </svg>
+      </span>
+      <span class="brand-name">NANOCLAW&nbsp;TALK</span>
+    </a>
+    <nav class="nav" aria-label="Sections">
+      <a href="#features">features</a>
+      <a href="#how">how it works</a>
+      <a href="#screens">screens</a>
+      <a href="#install">install</a>
+    </nav>
+    <a class="top-cta" id="top-download" href="https://github.com/niels-emmer/nanoclaw-talk/releases/latest/download/app-release.apk">
+      <span class="top-cta-arrow" aria-hidden="true">↓</span> <span class="release-tag">APK</span>
+    </a>
+  </header>
+
+  <main id="main">
+    <section class="hero" id="top">
+      <div class="hero-copy">
+        <p class="eyebrow"><span class="dot"></span> ANDROID CLIENT · SELF-HOSTED · TAILNET-ONLY</p>
+        <h1>Your agent.<br><span class="accent">A hardware key</span> away.</h1>
+        <p class="lede">
+          NanoClaw Talk is an Android client for your self-hosted <a href="https://nanoclaw.dev" rel="noopener">NanoClaw</a>
+          agent. Press a key, talk, and put the phone back in your pocket — it sends the
+          transcript, and speaks the answer even if the phone is locked and the app was swiped away.
+          Voice stays on the device; every byte that leaves it goes to <em>your</em> host.
+        </p>
+        <div class="cta-row">
+          <a class="btn btn-primary" id="hero-download" href="https://github.com/niels-emmer/nanoclaw-talk/releases/latest/download/app-release.apk">
+            <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M12 3v12M6 11l6 6 6-6M5 20h14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            <span>Download the APK</span>
+            <span class="btn-meta" id="hero-version">latest</span>
+          </a>
+          <a class="btn btn-ghost" href="https://github.com/niels-emmer/nanoclaw-talk" rel="noopener">Read the source ↗</a>
+        </div>
+        <ul class="hero-meta" aria-label="Requirements">
+          <li>Android 12+</li>
+          <li>arm64-v8a</li>
+          <li>Tailscale + your NanoClaw host</li>
+          <li>no Play, no adb, no Firebase</li>
+        </ul>
+      </div>
+
+      <div class="hero-device">
+        <div class="phone" role="img" aria-label="The NanoClaw Talk app: conversation, push-to-talk overlay, settings, and diagnostics screens">
+          <div class="phone-cam" aria-hidden="true"></div>
+          <div class="phone-screen">
+            <img id="rotator-img" src="assets/hero-conversation.png" alt="Conversation screen in dark mode" width="784" height="1700">
+          </div>
+        </div>
+        <p class="device-caption" aria-live="polite">
+          <span class="prompt">›</span> <span id="rotator-label">conversation</span>
+          <span class="cursor" aria-hidden="true">▍</span>
+        </p>
+      </div>
+    </section>
+
+    <section class="section" id="features">
+      <div class="section-head">
+        <p class="kicker">01 · what it does</p>
+        <h2>Less app. More agent.</h2>
+      </div>
+      <div class="feature-grid">
+        <article class="feature">
+          <span class="f-index" aria-hidden="true">/01</span>
+          <h3>Wake-and-speak</h3>
+          <p>When your agent answers while the phone is locked, an opaque UnifiedPush ping through
+            the ntfy app wakes the app, syncs the reply over Tailscale and reads it aloud — no touch.
+            Silent or Do Not Disturb stays silent and just notifies; tap once to hear it.</p>
+        </article>
+        <article class="feature">
+          <span class="f-index" aria-hidden="true">/02</span>
+          <h3>Push-to-talk, from a key</h3>
+          <p>A Good Lock routine or shortcut opens the Talk overlay straight from the lock screen
+            (the display stays dark). It listens immediately, stops on silence, sends, and vanishes
+            from Recents. No draft, no buttons to hunt for.</p>
+        </article>
+        <article class="feature">
+          <span class="f-index" aria-hidden="true">/03</span>
+          <h3>Voice that stays on the phone</h3>
+          <p>Android's on-device speech recognizer and text-to-speech engine. Audio is never
+            recorded or uploaded — only the transcript, sent as text to your own host. The microphone
+            and playback foreground services run only while they are actually working.</p>
+        </article>
+        <article class="feature">
+          <span class="f-index" aria-hidden="true">/04</span>
+          <h3>Your host, nothing else</h3>
+          <p>Talks to the <code>mobile</code> channel of your NanoClaw host over your Tailscale
+            tailnet with a bearer token sealed in the Android Keystore. No cloud account, no
+            analytics, no Firebase — push goes through the ntfy app you already run.</p>
+        </article>
+        <article class="feature">
+          <span class="f-index" aria-hidden="true">/05</span>
+          <h3>Designed, not default</h3>
+          <p>A compact “technical” design system: slate and cyan (or paper and ink), 12&nbsp;dp
+            radii, monospace labels, bundled Inter, Markdown replies with copyable code blocks,
+            a voice orb, and a System / Light / Dark theme switch.</p>
+        </article>
+        <article class="feature">
+          <span class="f-index" aria-hidden="true">/06</span>
+          <h3>Settings that earn their place</h3>
+          <p>Test your host connection and your ntfy test publish without saving first; see whether
+            the device TTS engine and English voice are available; tune speech rate; choose when
+            replies are spoken aloud.</p>
+        </article>
+      </div>
+    </section>
+
+    <section class="section" id="how">
+      <div class="section-head">
+        <p class="kicker">02 · how it works</p>
+        <h2>One phone, one tailnet, no middleman.</h2>
+      </div>
+      <figure class="diagram-pane">
+        <div class="pane-bar" aria-hidden="true">
+          <span class="pane-dots"><i></i><i></i><i></i></span>
+          <span class="pane-title">docs/diagrams/how-it-works.svg</span>
+        </div>
+        <div class="diagram-scroll">
+          <img src="how-it-works.svg" alt="Diagram: NanoClaw Talk on the phone talks HTTPS over Tailscale to the nanoclaw mobile channel on your host, which wires to the Marvin agent group; the channel publishes an opaque ping to self-hosted ntfy, which notifies the ntfy Android app, whose tap deep-links back into the app." width="1644" height="601">
+        </div>
+      </figure>
+      <p class="fineprint">
+        The host half — the <code>mobile</code> channel adapter — lives in your NanoClaw fork; this
+        repo is the app. The full contract and security notes are in
+        <a href="https://github.com/niels-emmer/nanoclaw-talk/blob/main/docs/ARCHITECTURE.md" rel="noopener">docs/ARCHITECTURE.md</a>.
+      </p>
+    </section>
+
+    <section class="section" id="screens">
+      <div class="section-head">
+        <p class="kicker">03 · screens</p>
+        <h2>Real screens, not mockups.</h2>
+        <p class="sub">Rendered by the app's own screenshot tests — light and dark, font scales included.</p>
+      </div>
+      <div class="screens-strip">
+        <figure>
+          <img src="assets/gallery-conversation-light.png" alt="Conversation screen in light mode with Markdown reply and code block" loading="lazy" width="784" height="1700">
+          <figcaption>conversation · light</figcaption>
+        </figure>
+        <figure>
+          <img src="assets/gallery-listening-light.png" alt="Conversation while listening: the voice orb shows stop and listening card appears" loading="lazy" width="784" height="1700">
+          <figcaption>listening</figcaption>
+        </figure>
+        <figure>
+          <img src="assets/gallery-ptt-permission.png" alt="Push-to-talk overlay asking for microphone permission" loading="lazy" width="784" height="1700">
+          <figcaption>ptt · first run</figcaption>
+        </figure>
+        <figure>
+          <img src="assets/gallery-settings-light.png" alt="Settings screen: connection, notifications, voice and appearance cards" loading="lazy" width="784" height="1700">
+          <figcaption>settings</figcaption>
+        </figure>
+        <figure>
+          <img src="assets/gallery-empty-light.png" alt="Empty conversation state with brand mark and two hints" loading="lazy" width="784" height="1700">
+          <figcaption>empty state</figcaption>
+        </figure>
+      </div>
+    </section>
+
+    <section class="section" id="install">
+      <div class="section-head">
+        <p class="kicker">04 · install</p>
+        <h2>Five minutes, if your host is ready.</h2>
+      </div>
+      <div class="install-grid">
+        <ol class="steps">
+          <li>
+            <span class="step-n">01</span>
+            <div>
+              <h3>Download and install the APK</h3>
+              <p>Signed build straight from GitHub Releases. Allow “install unknown apps” for your
+                browser once. Needs Android 12 or newer on arm64.</p>
+              <a class="btn btn-primary btn-sm" href="https://github.com/niels-emmer/nanoclaw-talk/releases/latest/download/app-release.apk">
+                <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M12 3v12M6 11l6 6 6-6M5 20h14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                Download APK <span class="btn-meta release-tag">latest</span>
+              </a>
+            </div>
+          </li>
+          <li>
+            <span class="step-n">02</span>
+            <div>
+              <h3>Point it at your host</h3>
+              <p>Settings → Connection: your host's base URL (for example
+                <code>https://your-host.tailnet.ts.net/nanoclaw</code>) and the
+                <code>MOBILE_AUTH_TOKEN</code>. Tap <strong>Test</strong>, then <strong>Save</strong>.</p>
+            </div>
+          </li>
+          <li>
+            <span class="step-n">03</span>
+            <div>
+              <h3>Wire up notifications</h3>
+              <p>Install the ntfy app, use it as the UnifiedPush distributor, and set its battery to
+                unrestricted. Fill in server, topic and credentials under Settings → Notifications
+                and press <strong>Test</strong> — the notification should land on that topic.</p>
+            </div>
+          </li>
+          <li>
+            <span class="step-n">04</span>
+            <div>
+              <h3>Give it a key</h3>
+              <p>In Modes &amp; Routines (Routines+) or RegiStar, map a side-button gesture to open
+                <strong>Talk</strong>. Lock the phone, press it, ask a question — the answer is spoken
+                back while the screen stays dark.</p>
+            </div>
+          </li>
+        </ol>
+
+        <aside class="aside">
+          <div class="pane-bar" aria-hidden="true">
+            <span class="pane-dots"><i></i><i></i><i></i></span>
+            <span class="pane-title">requirements</span>
+          </div>
+          <div class="aside-body">
+            <h3>Before you start</h3>
+            <ul class="checks">
+              <li>Your NanoClaw fork has the <code>mobile</code> channel and a
+                <code>tailscale serve</code> route for it — see
+                <a href="https://github.com/niels-emmer/nanoclaw-talk/blob/main/docs/DEPLOYMENT.md" rel="noopener">docs/DEPLOYMENT.md</a>.</li>
+              <li>A self-hosted ntfy topic with a dedicated user and token.</li>
+              <li>Tailscale active on the phone; the phone and host share a tailnet.</li>
+              <li>No adb, no developer options, no Play Services, no Firebase.</li>
+            </ul>
+            <p class="aside-note">
+              <span class="prompt">!</span> Don't force-stop NanoClaw Talk: Android delivers no
+              pushes to a force-stopped app until you open it again.
+            </p>
+            <a class="link-arrow" href="https://github.com/niels-emmer/nanoclaw-talk/releases" rel="noopener">All releases &amp; checksums ↗</a>
+          </div>
+        </aside>
+      </div>
+    </section>
+
+    <section class="section under" id="under-the-hood">
+      <div class="section-head">
+        <p class="kicker">05 · under the hood</p>
+        <h2>Small surface, sharp tools.</h2>
+      </div>
+      <div class="stack-grid">
+        <div>
+          <h3>App</h3>
+          <ul class="inline-list">
+            <li>Kotlin 2.4</li><li>Jetpack Compose · Material 3</li><li>Hilt (KSP)</li>
+            <li>Room · WorkManager · DataStore</li><li>Ktor + kotlinx-serialization</li>
+            <li>Inter (OFL) · bundled palette</li><li>UnifiedPush connector 3.3.6</li>
+            <li>Keystore AES-GCM</li>
+          </ul>
+        </div>
+        <div>
+          <h3>Design &amp; verification</h3>
+          <ul class="inline-list">
+            <li>minSdk 31 · targetSdk 36</li><li>arm64-v8a</li>
+            <li>JUnit + Robolectric tests</li><li>Roborazzi screenshot goldens</li>
+            <li>Linux container toolchain</li><li>GitHub Actions gate + signed releases</li>
+            <li>EN + NL strings</li><li>MIT licensed</li>
+          </ul>
+        </div>
+        <div>
+          <h3>Read more</h3>
+          <ul class="doc-links">
+            <li><a href="https://github.com/niels-emmer/nanoclaw-talk/blob/main/docs/ARCHITECTURE.md" rel="noopener">Architecture ↗</a></li>
+            <li><a href="https://github.com/niels-emmer/nanoclaw-talk/blob/main/docs/DESIGN.md" rel="noopener">Design system ↗</a></li>
+            <li><a href="https://github.com/niels-emmer/nanoclaw-talk/blob/main/docs/DEPLOYMENT.md" rel="noopener">Deployment &amp; host setup ↗</a></li>
+            <li><a href="https://github.com/niels-emmer/nanoclaw-talk/blob/main/docs/threat-models/slice-5.md" rel="noopener">Threat model ↗</a></li>
+            <li><a href="https://github.com/niels-emmer/nanoclaw-talk/blob/main/SECURITY.md" rel="noopener">Security policy ↗</a></li>
+            <li><a href="https://github.com/niels-emmer/nanoclaw-talk/blob/main/CHANGELOG.md" rel="noopener">Changelog ↗</a></li>
+          </ul>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <div class="footer-mark" aria-hidden="true">
+      <svg viewBox="0 0 32 32" width="22" height="22">
+        <rect x="1.5" y="1.5" width="29" height="29" rx="7" fill="#0D1117" stroke="#2DD4BF" stroke-width="2"/>
+        <path d="M13.5 9 L9 23 M21.5 9 L17 23" fill="none" stroke="#2DD4BF" stroke-width="2.6" stroke-linecap="round"/>
+      </svg>
+    </div>
+    <p class="footer-tag">Bring your own host. Keep your voice.</p>
+    <nav class="footer-links" aria-label="Project links">
+      <a href="https://github.com/niels-emmer/nanoclaw-talk" rel="noopener">GitHub</a>
+      <a href="https://github.com/niels-emmer/nanoclaw-talk/releases" rel="noopener">Releases</a>
+      <a href="https://github.com/niels-emmer/nanoclaw-talk/issues" rel="noopener">Issues</a>
+      <a href="https://github.com/niels-emmer/nanoclaw-talk/blob/main/LICENSE" rel="noopener">MIT License</a>
+    </nav>
+    <p class="footer-fine">© 2026 Niels Emmer · an independent client for NanoClaw · no Google, Samsung or Firebase inside</p>
+  </footer>
+
+  <script src="app.js" defer></script>
+</body>
+</html>

@@ -1,0 +1,57 @@
+name: Bug report
+description: Something in the app is broken or behaves unexpectedly.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting. **Never paste your access token, ntfy password/token or reply content you would not share publicly.** Diagnostics → Share gives a content-free report you can attach.
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened?
+      description: What you did, what you expected, what actually happened.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. ...
+        2. ...
+    validations:
+      required: true
+  - type: input
+    id: app-version
+    attributes:
+      label: App version
+      description: From the release tag or Diagnostics → Version.
+      placeholder: e.g. v0.6.0 (versionCode 6)
+    validations:
+      required: true
+  - type: input
+    id: device
+    attributes:
+      label: Phone and Android version
+      placeholder: e.g. Galaxy S24, Android 16 (One UI 8)
+    validations:
+      required: true
+  - type: textarea
+    id: diagnostics
+    attributes:
+      label: Diagnostics report (optional)
+      description: Settings → Diagnostics → Copy. Contains numbers and status flags only — no content, no tokens, no endpoint URL.
+      render: text
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      multiple: true
+      options:
+        - Conversation / transport
+        - Voice (STT / TTS)
+        - Push-to-talk
+        - Wake-and-speak / UnifiedPush
+        - Settings
+        - Other
