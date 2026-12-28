@@ -81,10 +81,11 @@ NANOCLAWTALK_KEYSTORE="$HOME/.android-keys/nanoclawtalk-release.keystore" \
 Obtainium (or any release-watching installer) can track this repository's releases if
 manual downloads become tedious.
 
-## What the phone needs from the host (Slice 1)
+## What the phone needs from the host
 
 The mobile channel lives in the nanoclaw fork on office-pc (`src/channels/mobile.ts`, branch
-`feat/mobile-channel`). Host-side checklist:
+`feat/mobile-channel`; local commits `dc6c435c` for the UnifiedPush host side and `c86e66db` for
+the notifications config route — **not pushed** to the fork remote). Host-side checklist:
 
 1. **`MOBILE_AUTH_TOKEN`** in `/home/niels/nanoclaw/.env` (a long random secret, distinct from
    `TASKER_WEBHOOK_TOKEN`). Also set `MOBILE_PLATFORM_ID=niels-app`,
@@ -118,7 +119,7 @@ The mobile channel lives in the nanoclaw fork on office-pc (`src/channels/mobile
 
 No endorsement changes for Slice 0's install steps. Slice 1 is version `0.2.0` (versionCode 2).
 
-## Slice 5 — UnifiedPush wake-and-speak + PTT trigger
+## UnifiedPush wake-and-speak + PTT trigger
 
 ### Host (nanoclaw fork, office-pc, `feat/mobile-channel` — not in this repo)
 

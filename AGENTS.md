@@ -11,9 +11,10 @@ on the reference host). Bring-your-own-host: configurable server URL + bearer to
 uses Android's **on-device** system STT/TTS. Transport is async (202 + cursor replay).
 Distribution: signed APK on GitHub Releases; Play Store is a later option.
 
-**Slices 0–2, 4 and 5 are built** (scaffold, settings, diagnostics; async transport + text
-chat; voice; UI/design overhaul; hardware-key PTT + UnifiedPush wake-and-speak). Slice 3
-(hardening) is the soak checklist in
+**All feature work through v0.6.4 is built** (scaffold, settings, diagnostics; async transport +
+text chat; voice; UI/design overhaul; hardware-key PTT + UnifiedPush wake-and-speak; settings
+polish — ntfy prefill/test, voice controls, TTS engine picker, theme switcher). The only open
+item is the Slice 3 manual daily-driver soak in
 [`docs/hardening-checklist.md`](docs/hardening-checklist.md). Architecture:
 [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md); visual system:
 [`docs/DESIGN.md`](docs/DESIGN.md); threat models:
