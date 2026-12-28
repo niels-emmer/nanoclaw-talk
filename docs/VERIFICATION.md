@@ -14,7 +14,7 @@ beside each line. Longer-running reliability work is on the [roadmap](ROADMAP.md
 | 1.3 | While offline, send **two** messages, then reconnect | Both delivered in order, two replies, no duplicates |
 | 1.4 | Send on Wi-Fi, switch to **5G** (Tailscale active) while waiting | Reply arrives (via sync on resume/notification tap) |
 | 1.5 | Send a message, **force-stop** the app mid-turn, wait for the turn, open the app | The reply is there (cursor replay) |
-| 1.6 | Send a message, **lock the phone** mid-turn, wait | Notification "… replied — tap to open" arrives; tapping opens the thread on the reply; nothing is spoken while locked |
+| 1.6 | Send a message, **lock the phone** mid-turn, wait | The app's `New reply — tap to open` notification arrives; tapping opens the thread on the reply; nothing is spoken while locked |
 
 ## 2. Voice resilience
 
@@ -36,6 +36,7 @@ beside each line. Longer-running reliability work is on the [roadmap](ROADMAP.md
 | 3.4 | Send a photo with a caption, then a captionless photo | The photo bubble shows the image (above the caption when present); the agent describes the image |
 | 3.5 | Send a photo while offline, then reconnect | One retry with the same key; delivered once |
 | 3.6 | Uninstall + reinstall, enter URL + token | History, reaction badges and photos replay from cursor 0 (photos fetched from the host) |
+| 3.7 | Open the static **Talk** shortcut (unlocked) | The overlay waits in *Tap to talk*; tapping the orb starts listening |
 
 ## 4. State and recovery
 
@@ -44,3 +45,5 @@ beside each line. Longer-running reliability work is on the [roadmap](ROADMAP.md
 | 4.1 | Change the host `MOBILE_AUTH_TOKEN` and restart the service | App shows the auth-error strip on send; updating the token in Settings makes it work again |
 | 4.2 | (Host) check the service log for repeated `Mobile webhook: rejected` | Only `hadAuthHeader`/method logged — no token |
 | 4.3 | Rotate the phone while the camera is open, then capture | The photo still sends |
+| 4.4 | While the PTT overlay is listening, press the trigger again or switch app | The session is dismissed and no microphone service is left running |
+| 4.5 | Lock the phone, press the hardware trigger (**Talk** launcher entry) | The overlay listens immediately with the screen dark; the transcript is sent |

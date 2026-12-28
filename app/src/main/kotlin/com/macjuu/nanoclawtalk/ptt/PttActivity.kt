@@ -24,7 +24,7 @@ import kotlinx.coroutines.launch
  * Lock-screen PTT is allowed only for the standard launcher entry (ACTION_MAIN + LAUNCHER —
  * what the hardware trigger / Good Lock "Open app → Talk" fires). A third-party explicit
  * intent (action.PTT or the deep link) while the device is locked is refused, so no app can
- * start a silent microphone capture on a locked phone.
+ * start a microphone capture on a locked phone.
  */
 internal fun pttEntryAllowed(
     action: String?,
@@ -32,16 +32,34 @@ internal fun pttEntryAllowed(
     keyguardLocked: Boolean,
 ): Boolean {
     if (!keyguardLocked) return true
-    return action == Intent.ACTION_MAIN && categories?.contains(Intent.CATEGORY_LAUNCHER) == true
+    return isLauncherEntry(action, categories)
 }
 
 /**
- * Hardware-key PTT overlay: listens immediately, auto-stops on silence, sends the transcript
- * through the normal queue and finishes. Exported for the "Talk" launcher alias, the `ptt`
- * static shortcut, the `com.macjuu.nanoclawtalk.action.PTT` action and `nanoclawtalk://ptt`.
+ * Only the standard launcher entry (the Talk launcher alias, the static shortcut, or a
+ * hardware-key routine pointing at Talk) starts listening as soon as the overlay opens.
+ * Any other entry — `action.PTT`, `nanoclawtalk://ptt`, a third-party intent — waits for a
+ * tap in [PttPhase.READY], so an app that fires an explicit intent cannot silently record
+ * and send speech.
+ */
+internal fun pttAutoStartAllowed(
+    action: String?,
+    categories: Set<String>?,
+): Boolean = isLauncherEntry(action, categories)
+
+private fun isLauncherEntry(
+    action: String?,
+    categories: Set<String>?,
+): Boolean = action == Intent.ACTION_MAIN && categories?.contains(Intent.CATEGORY_LAUNCHER) == true
+
+/**
+ * Hardware-key PTT overlay: listens immediately for the launcher entry ("Talk" alias, the
+ * static shortcut, a hardware routine), auto-stops on silence, sends the transcript through
+ * the normal queue and finishes. The `com.macjuu.nanoclawtalk.action.PTT` action and
+ * `nanoclawtalk://ptt` open the same overlay but wait for a tap to talk.
  *
- * `showWhenLocked` + `turnScreenOn=false`: triggers work from the lock screen while the screen
- * stays dark. No editing step; no draft touches the conversation composer.
+ * `showWhenLocked` + `turnScreenOn=false`: the launcher entry works from the lock screen while
+ * the screen stays dark. No editing step; no draft touches the conversation composer.
  */
 @AndroidEntryPoint
 class PttActivity : ComponentActivity() {
@@ -55,13 +73,14 @@ class PttActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         val keyguardLocked = getSystemService(KeyguardManager::class.java)?.isKeyguardLocked == true
         if (!pttEntryAllowed(intent?.action, intent?.categories, keyguardLocked)) {
-            // Explicit third-party intents (action.PTT / nanoclawtalk://ptt) must not start
-            // listening while the device is locked; the launcher "Talk" entry (hardware
+            // Explicit third-party intents (action.PTT / nanoclawtalk://ptt) must not open
+            // the overlay while the device is locked; the launcher "Talk" entry (hardware
             // trigger / Good Lock pick) is allowed because the user invoked it physically.
             super.onCreate(savedInstanceState)
             finish()
             return
         }
+        val autoStart = pttAutoStartAllowed(intent?.action, intent?.categories)
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
         setContent {
@@ -73,6 +92,7 @@ class PttActivity : ComponentActivity() {
                     onAllowMicrophone = { permissionLauncher.launch(Manifest.permission.RECORD_AUDIO) },
                     onStop = viewModel::finishEarly,
                     onCancel = viewModel::cancel,
+                    onStart = viewModel::startListening,
                 )
             }
         }
@@ -85,7 +105,24 @@ class PttActivity : ComponentActivity() {
         val granted =
             ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) ==
                 PackageManager.PERMISSION_GRANTED
-        viewModel.onEntered(granted)
+        viewModel.onEntered(granted, autoStart)
+    }
+
+    /**
+     * Leaving the overlay while it is listening (home, another app, screen off) cancels the
+     * recording instead of leaving the recognizer and the microphone service running.
+     * The permission dialog pauses for NEED_PERMISSION, so it is not affected.
+     */
+    override fun onStop() {
+        super.onStop()
+        if (viewModel.state.value.phase == PttPhase.LISTENING) viewModel.cancel()
+    }
+
+    /** A second trigger while the overlay is open dismisses the current session. */
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        viewModel.cancel()
     }
 
     private fun confirmHaptic() {

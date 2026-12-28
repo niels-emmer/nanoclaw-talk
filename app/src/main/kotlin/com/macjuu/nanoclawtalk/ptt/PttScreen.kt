@@ -39,8 +39,9 @@ import com.macjuu.nanoclawtalk.ui.theme.MonoLabel
 import com.macjuu.nanoclawtalk.ui.theme.Spacing
 
 /**
- * The PTT overlay card: permission ask, live transcript, Stop / cancel, or an error that
- * dismisses itself. Rendered over a dimmed, translucent background; tap outside or Back cancels.
+ * The PTT overlay card: tap-to-talk (non-launcher entry), permission ask, live transcript,
+ * Stop / cancel, or an error that dismisses itself. Rendered over a dimmed, translucent
+ * background; tap outside or Back cancels.
  */
 @Composable
 internal fun PttScreenContent(
@@ -48,6 +49,7 @@ internal fun PttScreenContent(
     onAllowMicrophone: () -> Unit,
     onStop: () -> Unit,
     onCancel: () -> Unit,
+    onStart: () -> Unit = {},
 ) {
     val colors = AppTheme.colors
     Box(
@@ -117,6 +119,22 @@ internal fun PttScreenContent(
                     ) {
                         Text(stringResource(R.string.ptt_permission_allow))
                     }
+                }
+
+                PttPhase.READY -> {
+                    MicOrb(state = OrbState.IDLE, onClick = onStart)
+                    Text(
+                        text = stringResource(R.string.ptt_ready_title),
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        textAlign = TextAlign.Center,
+                    )
+                    Text(
+                        text = stringResource(R.string.ptt_ready_body),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        textAlign = TextAlign.Center,
+                    )
                 }
 
                 PttPhase.LISTENING -> {

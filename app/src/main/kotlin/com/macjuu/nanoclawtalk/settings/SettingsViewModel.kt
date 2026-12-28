@@ -17,13 +17,13 @@ import kotlinx.coroutines.launch
 import java.io.IOException
 import javax.inject.Inject
 
-enum class SettingsError { EMPTY_URL, MALFORMED_URL, CLEARTEXT_URL, ENCRYPTION_FAILED }
+enum class SettingsError { EMPTY_URL, MALFORMED_URL, CLEARTEXT_URL, ENCRYPTION_FAILED, SAVE_FAILED }
 
 enum class ConnectionTestResult { OK, UNAUTHORIZED, UNREACHABLE, SETUP }
 
 enum class NtfyTestResult { SENT, UNAUTHORIZED, UNREACHABLE, SETUP }
 
-enum class NtfyError { INVALID_SERVER, INVALID_TOPIC, ENCRYPTION_FAILED }
+enum class NtfyError { INVALID_SERVER, INVALID_TOPIC, ENCRYPTION_FAILED, SAVE_FAILED }
 
 data class NtfyUiState(
     val serverUrl: String = "",
@@ -78,6 +78,7 @@ class SettingsViewModel
         private var ntfyServerTouched = false
         private var ntfyTopicTouched = false
         private var ntfyUsernameTouched = false
+        private var ntfyTokenTouched = false
         private var hostNtfyRequested = false
 
         init {
@@ -215,7 +216,7 @@ class SettingsViewModel
                 } catch (_: IllegalStateException) {
                     _state.update { it.copy(saving = false, error = SettingsError.ENCRYPTION_FAILED) }
                 } catch (_: IOException) {
-                    _state.update { it.copy(saving = false, error = SettingsError.ENCRYPTION_FAILED) }
+                    _state.update { it.copy(saving = false, error = SettingsError.SAVE_FAILED) }
                 }
             }
         }
@@ -317,6 +318,7 @@ class SettingsViewModel
         }
 
         fun onNtfyTokenChange(value: String) {
+            ntfyTokenTouched = true
             updateNtfy {
                 it.copy(
                     tokenInput = value,
@@ -336,6 +338,7 @@ class SettingsViewModel
         }
 
         fun clearNtfyToken() {
+            ntfyTokenTouched = true
             viewModelScope.launch {
                 repository.clearNtfyToken()
                 updateNtfy { it.copy(hasToken = false, tokenFromHost = false, saved = false, testResult = null) }
@@ -422,7 +425,7 @@ class SettingsViewModel
                 } catch (_: IllegalStateException) {
                     updateNtfy { it.copy(saving = false, error = NtfyError.ENCRYPTION_FAILED) }
                 } catch (_: IOException) {
-                    updateNtfy { it.copy(saving = false, error = NtfyError.ENCRYPTION_FAILED) }
+                    updateNtfy { it.copy(saving = false, error = NtfyError.SAVE_FAILED) }
                 }
             }
         }
@@ -451,7 +454,10 @@ class SettingsViewModel
                             val fillTopic = !ntfyTopicTouched && current.topic.isBlank()
                             val fillUser = !ntfyUsernameTouched && current.username.isBlank()
                             val fillToken =
-                                current.tokenInput.isBlank() && !current.hasToken && !config.token.isNullOrBlank()
+                                !ntfyTokenTouched &&
+                                    current.tokenInput.isBlank() &&
+                                    !current.hasToken &&
+                                    !config.token.isNullOrBlank()
                             current.copy(
                                 serverUrl = if (fillServer) config.server.orEmpty() else current.serverUrl,
                                 topic = if (fillTopic) config.topic.orEmpty() else current.topic,

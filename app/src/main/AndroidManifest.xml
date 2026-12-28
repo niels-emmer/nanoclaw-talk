@@ -12,7 +12,7 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
-    <!-- Slice 5: our own "reply" notification (opaque text). -->
+    <!-- Our own "reply" notification (opaque text). -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <!-- Short partial wakelock while the push wake path syncs over the tailnet. -->
     <uses-permission android:name="android.permission.WAKE_LOCK" />
@@ -61,7 +61,7 @@
         </activity>
 
         <!--
-          Slice 5: hardware-key PTT overlay. Exported so the "Talk" launcher alias, the static
+          Hardware-key PTT overlay. Exported so the "Talk" launcher alias, the static
           shortcut and trigger apps (Routines+/RegiStar/Tasker) can start it directly. Its own
           task affinity means a trigger never brings the chat task forward; it leaves no Recents
           entry, and showWhenLocked lets it run from the lock screen with the screen staying dark.

@@ -75,12 +75,17 @@ class ThreadRepositoryTest {
 
         val calls = mutableListOf<Call>()
         val keys: List<String> get() = calls.map { it.key }
+        val cancelled = mutableListOf<String>()
 
         override fun enqueue(
             idempotencyKey: String,
             replace: Boolean,
         ) {
             calls.add(Call(idempotencyKey, replace))
+        }
+
+        override fun cancel(idempotencyKey: String) {
+            cancelled.add(idempotencyKey)
         }
     }
 
@@ -641,6 +646,7 @@ class ThreadRepositoryTest {
             // restart the worker for the same key).
             assertTrue(second != first)
             assertNull(dao.pendingTurn(first))
+            assertEquals(listOf(first), scheduler.cancelled)
             assertEquals(Reactions.BAD_BOT, dao.pendingTurn(second)?.reactionEmoji)
             assertEquals(1, dao.pendingTurnsOnce().size)
             assertEquals(2, scheduler.keys.size)
@@ -859,7 +865,7 @@ class ThreadRepositoryTest {
     @Test
     fun `resolveImage downloads a host attachment once and caches it`() =
         runBlocking {
-            val imageBytes = byteArrayOf(0x11, 0x22, 0x33, 0x44)
+            val imageBytes = byteArrayOf(0xFF.toByte(), 0xD8.toByte(), 0xFF.toByte(), 0xE0.toByte())
             var fetches = 0
             val handler: suspend MockRequestHandleScope.(HttpRequestData) -> HttpResponseData =
                 { request ->
@@ -999,7 +1005,7 @@ class ThreadRepositoryTest {
     fun `invalidateImage drops a cache file so the next resolve downloads again`() =
         runBlocking {
             var fetches = 0
-            val imageBytes = byteArrayOf(0x01, 0x02)
+            val imageBytes = byteArrayOf(0xFF.toByte(), 0xD8.toByte(), 0xFF.toByte(), 0xE0.toByte())
             val handler: suspend MockRequestHandleScope.(HttpRequestData) -> HttpResponseData =
                 { request ->
                     if (request.url.encodedPath.endsWith("/attachments")) {
@@ -1041,5 +1047,51 @@ class ThreadRepositoryTest {
             val item = repository.items.first().single()
             assertEquals(Sender.REPLY, item.sender)
             assertNull(item.image)
+        }
+
+    @Test
+    fun `sync maps a permanent 4xx to setup rather than unreachable`() =
+        runBlocking {
+            val handler: suspend MockRequestHandleScope.(HttpRequestData) -> HttpResponseData =
+                { respond(content = "", status = HttpStatusCode.NotFound) }
+            val repository = seededRepository(configuredSettings(), handler)
+
+            assertFalse(repository.sync())
+            assertEquals(SyncStatus.NeedsSetup, repository.syncStatus.value)
+        }
+
+    @Test
+    fun `resolveImage rejects bytes that are not an image or exceed the size cap`() =
+        runBlocking {
+            var body = byteArrayOf(1, 2, 3, 4)
+            val handler: suspend MockRequestHandleScope.(HttpRequestData) -> HttpResponseData =
+                { request ->
+                    if (request.url.encodedPath.endsWith("/attachments")) {
+                        respond(
+                            content = body,
+                            status = HttpStatusCode.OK,
+                            headers = headersOf(HttpHeaders.ContentType, "image/jpeg"),
+                        )
+                    } else {
+                        respond(
+                            content = """{"events":[],"next_cursor":0}""",
+                            status = HttpStatusCode.OK,
+                            headers = jsonHeaders(),
+                        )
+                    }
+                }
+            val repository = seededRepository(configuredSettings(), handler)
+            val image = ChatImage.Remote(4, "photo-9.jpg", "image/jpeg")
+
+            assertNull(repository.resolveImage(image))
+
+            body =
+                ByteArray(ThreadRepository.MAX_IMAGE_BYTES + 1).also {
+                    it[0] = 0xFF.toByte()
+                    it[1] = 0xD8.toByte()
+                    it[2] = 0xFF.toByte()
+                }
+            assertNull(repository.resolveImage(image))
+            assertFalse(attachments.cacheFile(4, "photo-9.jpg")!!.exists())
         }
 }

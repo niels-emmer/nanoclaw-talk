@@ -86,7 +86,7 @@ data class EventsResponse(
 )
 
 /**
- * Register the UnifiedPush endpoint with the host (Slice 5 wake-and-speak).
+ * Register the UnifiedPush endpoint with the host (wake-and-speak).
  * `transport` deliberately has no default: kotlinx.serialization omits default values, and
  * the host requires the field to be present on the wire.
  */

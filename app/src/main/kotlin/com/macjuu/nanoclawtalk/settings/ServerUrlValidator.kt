@@ -52,6 +52,10 @@ object ServerUrlValidator {
         return Result.Valid("$scheme://$authority$path")
     }
 
-    /** `URI.host` keeps the brackets on an IPv6 literal, so `[::1]` is the reachable spelling. */
-    private fun isLoopback(host: String): Boolean = host == "localhost" || host == "127.0.0.1" || host == "[::1]"
+    /**
+     * Loopback spellings the network security config also allows (localhost, 127.0.0.1).
+     * `[::1]` is deliberately not accepted: the OS cleartext policy does not list it, so a
+     * cleartext connection there would be blocked by the platform after passing here.
+     */
+    private fun isLoopback(host: String): Boolean = host == "localhost" || host == "127.0.0.1"
 }
