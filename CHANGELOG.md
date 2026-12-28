@@ -6,6 +6,28 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- **Push-to-talk entry points are safer.** Only the launcher entry (the **Talk** alias, the
+  static shortcut, a hardware-key routine) starts listening as soon as the overlay opens.
+  The `action.PTT` intent and `nanoclawtalk://ptt` open the overlay in a *Tap to talk*
+  state. Leaving the overlay cancels a live recording; a second trigger dismisses it.
+- **Release safety.** The release workflow refuses a tag that does not match the app's
+  `versionName`.
+
+### Fixed
+
+- A speech-dedupe race could speak a reply twice when a push wake and the foreground
+  conversation overlapped; a replaced not-yet-started utterance could leak its claim.
+- Retries of a failed turn could be dropped while the old job was in its backoff window
+  (WorkManager `KEEP` ignored the replace flag); changing a queued reaction now cancels the
+  superseded job.
+- A user-typed ntfy token is no longer refilled by the host config after being cleared; a
+  storage write failure is reported as a save error, not an encryption error; a permanent
+  4xx from the host shows the setup prompt instead of "unreachable".
+- Host-returned images are size-capped and signature-checked before caching; attachment
+  names must be plain basenames; `http://[::1]` is rejected (the OS blocks it anyway).
+
 ## [0.7.0] — 2026-12-28
 
 ### Added

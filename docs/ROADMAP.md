@@ -27,6 +27,10 @@ actually started. Decisions behind what already ships are in
 
 - **QR pairing.** Put the host URL and a one-time pairing token in a QR code so setup is a
   scan instead of two fields.
+- **Caller-package check for the PTT launcher entry.** Limiting auto-listen to the launcher
+  shaped intent removed the explicit-intent path; a `getLaunchedFromPackage` allow-list
+  would narrow it further, but the launcher/routine packages differ per OEM and need device
+  verification before it can be enabled.
 - **Encrypt the on-device chat cache at rest.** `thread.db` is app-private and excluded from
   backup, but not additionally encrypted (the device is the trust boundary in 1.0).
 - **FCM high-priority wake as an optional fallback.** UnifiedPush through the ntfy app

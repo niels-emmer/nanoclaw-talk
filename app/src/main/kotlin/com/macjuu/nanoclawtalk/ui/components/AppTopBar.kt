@@ -33,7 +33,7 @@ import com.macjuu.nanoclawtalk.ui.theme.Spacing
 
 /**
  * Top bar: brand mark, wordmark + host label, connection status pill and an overflow menu
- * (Settings, Diagnostics). Replaces the two text buttons from Slice 2.
+ * (Settings, Diagnostics). Replaces the earlier two text buttons.
  */
 @Composable
 fun AppTopBar(

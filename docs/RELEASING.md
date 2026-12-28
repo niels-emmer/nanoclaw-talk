@@ -25,7 +25,7 @@ the repo or in chat):
 
 | Secret | Value |
 |---|---|
-| `NANOCLAWTALK_KEYSTORE_BASE64` | `base64 -i ~/.android-keys/nanoclawtalk-release.keystore` |
+| `NANOCLAWTALK_KEYSTORE_BASE64` | `base64 < ~/.android-keys/nanoclawtalk-release.keystore` (macOS: `base64 -i …`) |
 | `NANOCLAWTALK_KEYSTORE_PASSWORD` | the keystore password |
 | `NANOCLAWTALK_KEY_ALIAS` | `nanoclawtalk` |
 | `NANOCLAWTALK_KEY_PASSWORD` | optional — only if different from the store password |
@@ -39,10 +39,11 @@ gh secret set NANOCLAWTALK_KEY_ALIAS --body nanoclawtalk
 gh variable set NANOCLAWTALK_CERT_SHA256 --body <sha256>
 ```
 
-The workflow decodes the keystore into `$RUNNER_TEMP`, builds, runs `apksigner verify
---print-certs`, asserts the v2 signature, the DN (`CN=NanoClaw Talk`) and the pinned
-fingerprint, uploads the APK + `.sha256` to the Release, and removes the decoded file in an
-`always()` step.
+The workflow decodes the keystore into `$RUNNER_TEMP`, checks that the pushed tag matches
+`versionName` in `app/build.gradle.kts`, builds, runs `apksigner verify --print-certs`,
+asserts `Verified using v2 scheme … : true`, the certificate DN `CN=NanoClaw Talk` and the
+pinned SHA-256 fingerprint, uploads the APK + `.sha256` to the Release, and removes the
+decoded file in an `always()` step.
 
 ## Cut a release
 
@@ -52,7 +53,7 @@ fingerprint, uploads the APK + `.sha256` to the Release, and removes the decoded
    new version; record them in the Linux container and copy the PNGs into
    `app/src/test/screenshots/` (and `docs/screenshots/` where referenced).
 2. Run the gate: `scripts/android-build.sh test spotlessCheck lint :app:assembleDebug`.
-3. Walk [`VERIFICATION.md`](VERIFICATION.md) on a physical phone for the previous build.
+3. Walk [`VERIFICATION.md`](VERIFICATION.md) on a physical phone for the release candidate.
 4. Commit, then tag and push (pushing is an explicit, maintainer action):
 
    ```bash
@@ -60,10 +61,11 @@ fingerprint, uploads the APK + `.sha256` to the Release, and removes the decoded
    git push origin main --follow-tags
    ```
 
-5. The **release** workflow builds `app/build/outputs/apk/release/app-release.apk`, verifies
-   the signature and creates the GitHub Release with the APK and its SHA-256.
-6. Check the workflow output: `apksigner verify` must list `Verified using v2/v3 scheme:
-   true` and the certificate DN `CN=NanoClaw Talk, O=NanoClaw Talk`.
+5. The **release** workflow checks the tag against `versionName`, builds
+   `app/build/outputs/apk/release/app-release.apk`, verifies the signature and creates the
+   GitHub Release with the APK and its SHA-256.
+6. Check the workflow output: it must report `Verified using v2 scheme … : true`, the
+   certificate DN `CN=NanoClaw Talk, O=NanoClaw Talk`, and the pinned SHA-256 fingerprint.
 
 Local signed build (optional, same key, without CI):
 

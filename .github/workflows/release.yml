@@ -2,7 +2,7 @@ name: release
 
 # A version tag (v0.1.0) builds a SIGNED release APK and attaches it to a GitHub
 # Release. The phone installs it straight from the release page in a browser — no
-# adb, no developer options, no Play Console. See docs/DEPLOYMENT.md.
+# adb, no developer options, no Play Console. See docs/RELEASING.md.
 on:
   push:
     tags:
@@ -27,6 +27,19 @@ jobs:
           # No step after checkout needs git credentials. Keeping the token out of
           # .git/config matters because the build mounts the repo into the container.
           persist-credentials: false
+
+      # The tag names the release; the APK reports versionName in Settings/About. A
+      # mismatch would publish a build that claims a different version than its tag.
+      - name: Check the tag matches the app version
+        run: |
+          set -euo pipefail
+          version=$(grep -oE 'versionName = "[^"]+"' app/build.gradle.kts | head -1 | cut -d'"' -f2)
+          tag=${GITHUB_REF_NAME#v}
+          if [ "$version" != "$tag" ]; then
+            echo "tag $GITHUB_REF_NAME does not match app versionName $version — bump app/build.gradle.kts or fix the tag" >&2
+            exit 1
+          fi
+          echo "tag $GITHUB_REF_NAME matches versionName $version"
 
       - name: Set up Buildx
         uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
@@ -55,7 +68,7 @@ jobs:
         run: |
           set -euo pipefail
           if [ -z "$KEYSTORE_BASE64" ]; then
-            echo "NANOCLAWTALK_KEYSTORE_BASE64 is not set — see docs/DEPLOYMENT.md -> Release signing" >&2
+            echo "NANOCLAWTALK_KEYSTORE_BASE64 is not set — see docs/RELEASING.md" >&2
             exit 1
           fi
           echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/nanoclawtalk-release.keystore"
@@ -94,7 +107,7 @@ jobs:
           # Pinned to the one release key's fingerprint (a repository variable, not a secret —
           # the certificate is public). A wrong keystore secret must fail the release here.
           if [ -z "${EXPECTED_CERT_SHA256:-}" ]; then
-            echo "Repository variable NANOCLAWTALK_CERT_SHA256 is not set — see docs/DEPLOYMENT.md" >&2
+            echo "Repository variable NANOCLAWTALK_CERT_SHA256 is not set — see docs/RELEASING.md" >&2
             exit 1
           fi
           echo "$out" | grep -qi "certificate SHA-256 digest: ${EXPECTED_CERT_SHA256}"

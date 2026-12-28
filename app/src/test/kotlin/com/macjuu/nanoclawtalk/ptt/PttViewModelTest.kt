@@ -179,4 +179,31 @@ class PttViewModelTest {
         // Unlocked: every entry point is fine.
         assertTrue(pttEntryAllowed("com.macjuu.nanoclawtalk.action.PTT", null, keyguardLocked = false))
     }
+
+    @Test
+    fun `only the launcher entry auto-starts listening`() {
+        val launcher = setOf(Intent.CATEGORY_LAUNCHER)
+        assertTrue(pttAutoStartAllowed(Intent.ACTION_MAIN, launcher))
+        assertFalse(pttAutoStartAllowed("com.macjuu.nanoclawtalk.action.PTT", null))
+        assertFalse(pttAutoStartAllowed(Intent.ACTION_VIEW, setOf(Intent.CATEGORY_BROWSABLE)))
+        assertFalse(pttAutoStartAllowed(Intent.ACTION_MAIN, null))
+    }
+
+    @Test
+    fun `a non-launcher entry waits in READY and starts listening only on tap`() {
+        val model = viewModel(FakeSink())
+        model.onEntered(hasPermission = true, autoStart = false)
+        assertEquals(PttPhase.READY, model.state.value.phase)
+
+        model.startListening()
+
+        assertEquals(PttPhase.LISTENING, model.state.value.phase)
+    }
+
+    @Test
+    fun `a non-launcher entry without permission asks for it before waiting to talk`() {
+        val model = viewModel(FakeSink())
+        model.onEntered(hasPermission = false, autoStart = false)
+        assertEquals(PttPhase.NEED_PERMISSION, model.state.value.phase)
+    }
 }

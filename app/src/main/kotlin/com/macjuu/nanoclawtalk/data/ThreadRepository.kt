@@ -77,6 +77,9 @@ interface SendScheduler {
         idempotencyKey: String,
         replace: Boolean = false,
     )
+
+    /** Cancel a still-pending job for a turn that was removed or superseded. */
+    fun cancel(idempotencyKey: String)
 }
 
 /**
@@ -252,7 +255,7 @@ class ThreadRepository
                 dao
                     .pendingTurnsOnce()
                     .filter { it.reactionTargetSeq == targetSeq }
-                    .maxByOrNull { it.createdAt }
+                    .maxByOrNull { parsedInstant(it.createdAt) }
             val current = pending?.reactionEmoji ?: dao.latestReactionEvent(targetSeq)?.reactionEmoji
             if (current == emoji) {
                 if (pending?.status != PendingStatus.FAILED) return null
@@ -262,6 +265,9 @@ class ThreadRepository
             }
             val reuse = pending?.takeIf { it.status == PendingStatus.FAILED }
             if (pending != null && reuse == null && pending.status == PendingStatus.QUEUED) {
+                // Cancel the old job as well: a worker that already read the row must not
+                // submit the superseded emoji after the row is gone.
+                scheduler.cancel(pending.idempotencyKey)
                 dao.deletePendingTurn(pending.idempotencyKey)
             }
             val key = reuse?.idempotencyKey ?: UUID.randomUUID().toString()
@@ -394,7 +400,14 @@ class ThreadRepository
                     }
 
                     is ApiOutcome.HttpError -> {
-                        _syncStatus.value = SyncStatus.Unreachable("HTTP ${outcome.status}")
+                        // A permanent 4xx (other than auth/timeout/rate-limit) is a
+                        // configuration problem — a wrong base URL or path — not an outage.
+                        _syncStatus.value =
+                            if (outcome.status in 400..499 && outcome.status != 408 && outcome.status != 429) {
+                                SyncStatus.NeedsSetup
+                            } else {
+                                SyncStatus.Unreachable("HTTP ${outcome.status}")
+                            }
                         return false
                     }
 
@@ -492,13 +505,18 @@ class ThreadRepository
                     val token = settingsRepository.token()
                     if (settings.serverBaseUrl.isBlank() || token.isNullOrBlank()) return null
                     val outcome = api.attachment(settings.serverBaseUrl, token, image.messageSeq, image.name)
-                    if (outcome !is ApiOutcome.Success || outcome.value.isEmpty()) return null
+                    if (outcome !is ApiOutcome.Success) return null
+                    val bytes = outcome.value
+                    // Do not trust the host's bytes blindly: cap the size and require a
+                    // JPEG/PNG signature before anything is written or decoded.
+                    if (bytes.isEmpty() || bytes.size > MAX_IMAGE_BYTES || !isImageBytes(bytes)) return null
                     return withContext(Dispatchers.IO) {
                         runCatching {
                             cached.parentFile?.mkdirs()
-                            // Write-then-rename so a concurrent reader never sees a half file.
-                            val tmp = File(cached.parentFile, "${cached.name}.part")
-                            tmp.writeBytes(outcome.value)
+                            // A unique temp file + rename: concurrent writers never race on it
+                            // and readers never see a half-written file.
+                            val tmp = File.createTempFile("img-${image.messageSeq}-", ".part", cached.parentFile)
+                            tmp.writeBytes(bytes)
                             if (tmp.renameTo(cached)) {
                                 cached
                             } else {
@@ -522,6 +540,18 @@ class ThreadRepository
         private fun visualFor(status: String): PendingVisual =
             if (status == PendingStatus.FAILED) PendingVisual.FAILED else PendingVisual.SENDING
 
+        /** ISO-8601 with or without fractional seconds: compare as instants, not as text. */
+        private fun parsedInstant(raw: String): Instant = runCatching { Instant.parse(raw) }.getOrDefault(Instant.EPOCH)
+
+        private fun isImageBytes(bytes: ByteArray): Boolean {
+            val jpeg =
+                bytes.size >= 3 && bytes[0] == 0xFF.toByte() && bytes[1] == 0xD8.toByte() && bytes[2] == 0xFF.toByte()
+            val png =
+                bytes.size >= PNG_MAGIC.size &&
+                    PNG_MAGIC.indices.all { bytes[it] == PNG_MAGIC[it] }
+            return jpeg || png
+        }
+
         enum class ProcessResult { DONE, RETRY, PERMANENT }
 
         companion object {
@@ -531,6 +561,7 @@ class ThreadRepository
             /** Mirrors the host's decoded attachment cap (2 MiB). */
             const val MAX_IMAGE_BYTES = 2 * 1024 * 1024
 
+            private val PNG_MAGIC = byteArrayOf(0x89.toByte(), 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A)
             private const val MAX_PAGES_PER_SYNC = 20
             private const val ERROR_SETUP = "setup"
             private const val ERROR_AUTH = "unauthorized"

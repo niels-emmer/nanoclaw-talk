@@ -8,6 +8,7 @@ import io.ktor.client.engine.mock.respond
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.headersOf
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -378,6 +379,44 @@ class SettingsViewModelTest {
             assertEquals("https://ntfy.local.test", second.state.value.ntfy.serverUrl)
             assertEquals("local-user", second.state.value.ntfy.username)
             assertFalse(second.state.value.ntfy.tokenFromHost)
+        }
+
+    @Test
+    fun `a user-touched token is not refilled by the host config when cleared`() =
+        runBlocking {
+            val gate = CompletableDeferred<Unit>()
+            val api =
+                mockMobileApi { request ->
+                    if (request.url.encodedPath.endsWith("/notifications")) {
+                        gate.await()
+                        respond(
+                            content =
+                                """{"ntfy":{"server":"https://ntfy.host.test","topic":"host-topic","token":"tk_host_write"}}""",
+                            status = HttpStatusCode.OK,
+                            headers = headersOf(HttpHeaders.ContentType, "application/json"),
+                        )
+                    } else {
+                        respond(
+                            content = """{"events":[],"next_cursor":0}""",
+                            status = HttpStatusCode.OK,
+                            headers = headersOf(HttpHeaders.ContentType, "application/json"),
+                        )
+                    }
+                }
+            val file = File(tempFolder.root, "settings-${UUID.randomUUID()}.preferences_pb")
+            val repo = testSettingsRepository(file, scope)
+            repo.save("https://host.test", "host-token")
+            val model = viewModel(api = api, repository = repo)
+            withTimeout(2_000) { model.state.first { it.serverUrl == "https://host.test" } }
+
+            // The user types a token and clears it again before the host fetch returns.
+            model.onNtfyTokenChange("tk_mine")
+            model.onNtfyTokenChange("")
+            gate.complete(Unit)
+            val state = withTimeout(2_000) { model.state.first { it.ntfy.topic == "host-topic" } }
+
+            assertEquals("", state.ntfy.tokenInput)
+            assertFalse(state.ntfy.tokenFromHost)
         }
 
     @Test

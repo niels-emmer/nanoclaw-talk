@@ -43,6 +43,8 @@ PATTERNS=(
     'google api key|AIza[0-9A-Za-z_-]{35}'
     'provider secret key|sk-[A-Za-z0-9]{24,}'
     'credentials in a url|://[A-Za-z0-9._%-]+:[^@[:space:]/]{6,}@'
+    'keystore blob|MII[A-Za-z0-9+/]{40,}'
+    'mobile host token|MOBILE_(AUTH|NTFY)_TOKEN[[:space:]]*=[[:space:]]*[^[:space:]]+'
 )
 
 # A reviewed exception: a trailing shell-style comment with a non-empty reason at end of line.

@@ -62,8 +62,15 @@ class WorkManagerSendScheduler(
                 .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
                 .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 30L, TimeUnit.SECONDS)
                 .build()
+        // REPLACE when the caller explicitly retries or supersedes the turn: KEEP would
+        // silently drop the retry while the old worker is still in its backoff window.
+        val policy = if (replace) ExistingWorkPolicy.REPLACE else ExistingWorkPolicy.KEEP
         WorkManager
             .getInstance(context)
-            .enqueueUniqueWork("send-$idempotencyKey", ExistingWorkPolicy.KEEP, request)
+            .enqueueUniqueWork("send-$idempotencyKey", policy, request)
+    }
+
+    override fun cancel(idempotencyKey: String) {
+        WorkManager.getInstance(context).cancelUniqueWork("send-$idempotencyKey")
     }
 }

@@ -61,6 +61,9 @@ class VoiceSpeaker
             val rate = settingsRepository.speechRateOnce()
             val enginePackage = settingsRepository.ttsEngineOnce()
             mainHandler.post {
+                // A previous utterance that never started is being replaced: release its
+                // claim through onFailed instead of dropping the callback on the floor.
+                if (!startedFired) pendingFailed?.invoke()
                 pendingStarted = onStarted
                 pendingFailed = onFailed
                 startedFired = false

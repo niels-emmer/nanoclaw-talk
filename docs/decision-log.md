@@ -288,3 +288,30 @@ the request; the picker can follow).
 
 *Notes:* a photo leaves the phone only when the user sends it; it goes to their own host and
 from there to the agent's model provider as vision input (recorded in the threat model).
+
+## D20 — 1.0 hardening from the pre-release audits (2026-12-28)
+
+Three audits ran before 1.0 (docs drift, whole-tree code review, security). What changed:
+
+- **PTT entry points.** Only the launcher entry (ACTION_MAIN + LAUNCHER — the "Talk" alias, the
+  static shortcut now declared as a launcher intent, a hardware-key routine) auto-listens;
+  `action.PTT` and `nanoclawtalk://ptt` open the overlay in a *Tap to talk* state. `onStop`
+  cancels a live recording when the overlay is left; `onNewIntent` dismisses a re-trigger. The
+  residual (any app can forge a launcher-shaped intent to the exported activity) is recorded in
+  the threat model; a caller-package allow-list is on the roadmap.
+- **Speech dedupe.** `ReplyAnnouncer` commits the spoken seq before releasing its in-memory
+  claim (a concurrent caller could double-speak in the gap). `VoiceSpeaker` fires the previous
+  `onFailed` when a not-yet-started utterance is replaced, so its claim cannot leak.
+- **Turn scheduling.** `WorkManagerSendScheduler` honours `replace` (`ExistingWorkPolicy.REPLACE`)
+  so retries are not dropped in a backoff window; changing a queued reaction cancels the
+  superseded job before deleting the row.
+- **Settings prefill.** A user-touched ntfy token is never refilled by the host config; a
+  DataStore `IOException` reports a save failure instead of "encryption failed"; a permanent
+  4xx on sync maps to *Set up* rather than *unreachable*.
+- **Image downloads.** Capped at the upload limit and checked for a JPEG/PNG signature before
+  caching; attachment names are validated as plain basenames; cache writes use a unique temp
+  file; the validator no longer accepts `http://[::1]` (the OS cleartext policy does not).
+- **Release guard.** The release workflow refuses a tag that does not match `versionName`;
+  release pointers in scripts/gradle/AGENTS point at `docs/RELEASING.md`.
+- **Docs.** Drift fixed: push-SDK/UnifiedPush contradiction, cursor advance, working indicator,
+  golden list, env-var table, lock-screen PTT scope, signature-check wording.

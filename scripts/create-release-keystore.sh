@@ -131,7 +131,7 @@ Done. Now, in this order:
    with the throwaway debug key.
 
 4. Put the keystore and its passwords into the GitHub Actions secrets so the release workflow
-   can sign (see docs/DEPLOYMENT.md -> Release signing). The key itself never enters the repo.
+   can sign (see docs/RELEASING.md). The key itself never enters the repo.
 
 5. When you are ready for Google Play, register the package name and upload the signed AAB.
    The upload-key certificate fingerprint is the SHA-256 printed above.

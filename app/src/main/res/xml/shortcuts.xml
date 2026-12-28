@@ -7,9 +7,12 @@
         android:shortcutId="ptt"
         android:shortcutLongLabel="@string/ptt_shortcut_long"
         android:shortcutShortLabel="@string/ptt_shortcut_short">
+        <!-- MAIN + LAUNCHER: a shortcut the user taps is the trusted auto-listen entry. -->
         <intent
-            android:action="com.macjuu.nanoclawtalk.action.PTT"
+            android:action="android.intent.action.MAIN"
             android:targetClass="com.macjuu.nanoclawtalk.ptt.PttActivity"
-            android:targetPackage="com.macjuu.nanoclawtalk" />
+            android:targetPackage="com.macjuu.nanoclawtalk">
+            <categories android:name="android.intent.category.LAUNCHER" />
+        </intent>
     </shortcut>
 </shortcuts>

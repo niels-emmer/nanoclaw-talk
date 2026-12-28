@@ -20,7 +20,7 @@ component view.
 │  ViewModels (Hilt)                                                      │
 │   SettingsRepository ── DataStore + Keystore AES-GCM (token sealed)     │
 │   ThreadRepository ── Room queue/cache + cursor sync + photo turn queue │
-│   VoiceController ── on-device SpeechRecognizer + TextToSpeech          │
+│   VoiceRecorder / VoiceSpeaker ── on-device STT + TextToSpeech          │
 └───────────────┬───────────────────────────────────────┬─────────────────┘
                 │ HTTPS over Tailscale (bearer token)   │ ntfy app (deep link)
                 ▼                                       ▼
@@ -60,8 +60,9 @@ component view.
   locked.
 - **PTT (`ptt/`)** — `PttActivity` + `PttViewModel` + `PttScreen`: the hardware-key/shortcut/
   deep-link entry point (`com.macjuu.nanoclawtalk.action.PTT`, `nanoclawtalk://ptt`, the
-  **Talk** launcher alias, static `ptt` shortcut). Listen → VAD auto-stop → auto-send → finish,
-  with `showWhenLocked` + `turnScreenOn=false`.
+  **Talk** launcher alias, static `ptt` shortcut). Only the launcher entry auto-listens;
+  other entry points wait in a *Tap to talk* state. Listen → VAD auto-stop → auto-send →
+  finish, with `showWhenLocked` + `turnScreenOn=false`; leaving the overlay cancels.
 - **Push (`push/`)** — `PushManager` (UnifiedPush registration + endpoint upload + wake
   handler), `PushServiceImpl` (internal connector sink), `ReplyAnnouncer` (single
   `last_spoken_seq` owner), `ReplyNotifier` (opaque notification + Stop speaking action),
@@ -178,8 +179,9 @@ session inbox and whose MIME is an allowed image type.
   then a cache, then a bearer-authed `GET …/attachments?seq=&name=`), with a placeholder block
   while loading. Room v3 (`MIGRATION_2_3`) adds the attachment columns to `messages` and the
   image columns to `pending_turns`; a caption-less photo is an empty-text user event.
-- **Cursor sync** — the app stores `next_cursor`; on resume or notification tap it replays
-  everything after it. Zero lost chunks, zero duplicate submissions.
+- **Cursor sync** — the app stores the last applied event seq (never `next_cursor` alone);
+  on resume or notification tap it replays everything after it. Zero lost chunks, zero
+  duplicate submissions.
 - **Follow-ups while busy** — messages queue on the host; the input never locks. Progress is
   a silent "working…" line; only turn completion notifies (or speaks, when foregrounded).
 - **Voice** — the composer has a **Talk** button (→ **Stop** while
@@ -200,9 +202,10 @@ session inbox and whose MIME is an allowed image type.
     replies that arrive while backgrounded stay silent (the notification covers those).
   - **Diagnostics** adds memory (used/max/heap class), on-device STT availability, last STT
     duration, last TTS start latency and the foreground-service state.
-- **No push SDK in the app** — the ntfy app shows the notification; our app only handles the
-  deep link (`nanoclawtalk://open`, `MainActivity` `singleTop` + VIEW intent filter) and
-  replays the cursor on resume (`LifecycleResumeEffect` in the conversation screen).
+- **Notifications** — the ntfy app shows the plain-topic notification; the app also registers
+  a UnifiedPush endpoint (connector 3.3.6) for wake-and-speak, and handles the deep link
+  (`nanoclawtalk://open`, `MainActivity` `singleTop` + VIEW intent filter), replaying the
+  cursor on resume (`LifecycleResumeEffect` in the conversation screen).
 - **HTTPS enforced by the platform** — `network_security_config.xml` disables cleartext
   except loopback; `usesCleartextTraffic="false"`.
 - **UI** — fixed brand palette in light and dark (no dynamic colour),
@@ -232,8 +235,8 @@ session inbox and whose MIME is an allowed image type.
 
 ## Utilities
 
-- **Watching the host** — the "working…" indicator is derived from the mobile channel's
-  own job state (status events), not from the telemetry dashboard.
+- **Watching the host** — the "working…" indicator is derived from the cached thread (a
+  reply is awaited after a sent turn or a reaction), not from the telemetry dashboard.
 - **No approval surface**: approval prompts are handled on the host's other channels.
 - **Landing page** — `site/` is a static GitHub Pages page (no build step, no CDN) deployed by
   `.github/workflows/pages.yml` at <https://niels-emmer.github.io/nanoclaw-talk/>; its hero

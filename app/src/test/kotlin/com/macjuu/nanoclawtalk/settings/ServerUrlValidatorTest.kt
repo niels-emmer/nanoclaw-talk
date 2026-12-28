@@ -29,6 +29,14 @@ class ServerUrlValidatorTest {
     }
 
     @Test
+    fun `rejects plain http on IPv6 loopback because the OS cleartext policy does not list it`() {
+        assertEquals(
+            ServerUrlValidator.Result.Invalid(ServerUrlValidator.Reason.CLEARTEXT),
+            ServerUrlValidator.validate("http://[::1]:8080"),
+        )
+    }
+
+    @Test
     fun `rejects an empty value`() {
         assertEquals(
             ServerUrlValidator.Result.Invalid(ServerUrlValidator.Reason.EMPTY),

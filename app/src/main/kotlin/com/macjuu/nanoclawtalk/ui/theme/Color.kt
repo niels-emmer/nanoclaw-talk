@@ -8,7 +8,7 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 
 /**
- * Fixed brand palette — Slice 4 "Technical" direction (D13): slate dark-first with a cyan
+ * Fixed brand palette — the "Technical" direction (D13): slate dark-first with a cyan
  * accent, and a paper/ink light variant. Deliberately not wallpaper-driven.
  */
 private val Slate0 = Color(0xFF0D1117)

@@ -104,9 +104,11 @@ registered`).
      **Open an app or do an app action** → pick **Talk** (the mic-icon launcher entry) or the
      app's **Talk** shortcut.
    - RegiStar: Back-Tap / Side-Key press-and-hold → Open App → **Talk**.
-   - Tasker / any launch-intent picker: action `com.macjuu.nanoclawtalk.action.PTT`, deep
-     link `nanoclawtalk://ptt`, or the **Talk** launcher entry for lock-screen PTT (explicit
-     third-party intents are refused while the keyguard is locked).
+   - Tasker / any launch-intent picker: the **Talk** launcher entry, the
+     `com.macjuu.nanoclawtalk.action.PTT` action or the deep link `nanoclawtalk://ptt`. Only
+     the launcher entry starts listening as soon as the overlay opens; the action and the
+     deep link open the same overlay in a *Tap to talk* state. While the keyguard is locked
+     those explicit intents are refused — use the **Talk** launcher entry for lock-screen PTT.
    - The normal NanoClaw Talk icon opens the full app; **Talk** opens only the PTT overlay.
 4. **Lock screen**: PTT works with the screen locked and keeps it dark (`showWhenLocked` +
    `turnScreenOn=false`). If a vendor ROM blocks microphone capture over the keyguard,
@@ -127,6 +129,7 @@ registered`).
 | No notifications | ntfy app is the UnifiedPush distributor and unrestricted; the app was not force-stopped; Test publish on Settings → Notifications. |
 | The agent does not see a photo | The host build includes attachment support; `OPENCODE_MODEL_INPUT_MODALITIES=image` is set for the agent's model. |
 | A reaction shows as a plain text bubble | The host build predates the `reaction` field; update the host channel. |
+| The PTT overlay opens but does not listen | It was opened by an explicit intent (action/deep link/shortcut); tap the orb to talk, or point the hardware routine at the **Talk** launcher entry. |
 
 ## Updates
 

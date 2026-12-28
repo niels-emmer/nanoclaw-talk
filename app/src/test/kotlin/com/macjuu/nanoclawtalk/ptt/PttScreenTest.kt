@@ -25,6 +25,7 @@ class PttScreenTest {
         onAllowMicrophone: () -> Unit = {},
         onStop: () -> Unit = {},
         onCancel: () -> Unit = {},
+        onStart: () -> Unit = {},
     ) {
         compose.setContent {
             NanoClawTalkTheme(darkTheme = false) {
@@ -33,6 +34,7 @@ class PttScreenTest {
                     onAllowMicrophone = onAllowMicrophone,
                     onStop = onStop,
                     onCancel = onCancel,
+                    onStart = onStart,
                 )
             }
         }
@@ -66,6 +68,18 @@ class PttScreenTest {
         compose.waitForIdle()
         assertEquals(1, stopped)
         assertEquals(1, cancelled)
+    }
+
+    @Test
+    fun `the ready phase waits for a tap before listening`() {
+        var started = 0
+        show(PttUiState(phase = PttPhase.READY), onStart = { started++ })
+
+        compose.onNodeWithText("Tap to talk").assertIsDisplayed()
+        compose.onNodeWithText("Only the hardware-key entry starts listening on its own.").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Talk").performClick()
+        compose.waitForIdle()
+        assertEquals(1, started)
     }
 
     @Test

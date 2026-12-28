@@ -34,7 +34,7 @@ import org.robolectric.annotation.Config
  * Compose tests run under Robolectric with the SDK pinned to 33: Espresso's event
  * injector reflects into `InputManager.getInstance()`, removed in API 34.
  *
- * Behavioural assertions from Slice 1/2 are kept: draft editing, send enable/click, mic
+ * Behavioural assertions from the original slices are kept: draft editing, send enable/click, mic
  * start/stop, retry, status cards, setup prompt. Labels moved from text buttons to
  * content descriptions (overflow menu, send icon, voice orb).
  */

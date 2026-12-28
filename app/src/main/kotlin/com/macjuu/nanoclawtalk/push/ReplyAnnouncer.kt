@@ -74,9 +74,16 @@ class ReplyAnnouncer
                     speaker.speak(
                         markdown = text,
                         onStarted = {
-                            // The first chunk actually started: commit the seq.
-                            scope.launch { commit(maxSeq) }
-                            claimedSeq.set(0L)
+                            // Commit the seq before releasing the claim: another caller in
+                            // between would otherwise read the old persisted value with no
+                            // claim set and speak the same reply twice.
+                            scope.launch {
+                                try {
+                                    commit(maxSeq)
+                                } finally {
+                                    claimedSeq.set(0L)
+                                }
+                            }
                         },
                         onFailed = {
                             // Never started: release the claim so tap-to-play can still speak it.

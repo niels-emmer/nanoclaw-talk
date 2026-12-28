@@ -18,24 +18,21 @@ class AttachmentFiles(
     fun findSent(name: String): File? =
         if (isValidName(name)) sentFile(name).takeIf { it.isFile && it.length() > 0 } else null
 
-    /** Where a fetched host attachment is cached; null for an unsafe (path-like) name. */
+    /** Where a fetched host attachment is cached; null for an unsafe name or a bad seq. */
     fun cacheFile(
         seq: Long,
         name: String,
-    ): File? = if (isValidName(name)) File(File(cacheDir, seq.toString()), name) else null
+    ): File? = if (seq > 0 && isValidName(name)) File(File(cacheDir, seq.toString()), name) else null
 
     companion object {
+        /** Plain basename: starts alphanumeric, then letters, digits, `.`, `_` or `-`. */
+        private val NAME = Regex("^[A-Za-z0-9][A-Za-z0-9._-]{0,119}$")
+
         /**
-         * An attachment name from a host event is untrusted: accept only a plain basename (no
-         * separators, not `.` / `..`, bounded length) so it can never escape the storage dirs.
+         * An attachment name from a host event is untrusted: accept only a plain basename
+         * (no separators, control characters, or leading dot, bounded length) so it can never
+         * escape the storage dirs or create hidden/colliding files.
          */
-        fun isValidName(name: String): Boolean =
-            name.isNotEmpty() &&
-                name.length <= 120 &&
-                name != "." &&
-                name != ".." &&
-                !name.contains('/') &&
-                !name.contains('\\') &&
-                File(name).name == name
+        fun isValidName(name: String): Boolean = NAME.matches(name)
     }
 }

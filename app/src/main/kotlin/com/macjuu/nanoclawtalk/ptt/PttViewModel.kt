@@ -20,7 +20,7 @@ fun interface PttSendSink {
     suspend fun send(text: String): String?
 }
 
-enum class PttPhase { NEED_PERMISSION, LISTENING, ERROR }
+enum class PttPhase { NEED_PERMISSION, READY, LISTENING, ERROR }
 
 enum class PttError { NO_SPEECH, TOO_LONG, UNAVAILABLE, FAILED }
 
@@ -99,11 +99,29 @@ class PttViewModel
             }
         }
 
-        fun onEntered(hasPermission: Boolean) {
+        /**
+         * Enter the overlay. [autoStart] is true only for the trusted launcher entry
+         * (hardware-key trigger / the Talk launcher alias); any other entry point waits
+         * in [PttPhase.READY] until the user taps to talk, so a third-party intent can
+         * never start a silent recording on its own.
+         */
+        fun onEntered(
+            hasPermission: Boolean,
+            autoStart: Boolean = true,
+        ) {
             if (!hasPermission) {
                 _state.value = PttUiState(phase = PttPhase.NEED_PERMISSION)
                 return
             }
+            if (autoStart) {
+                start()
+            } else {
+                _state.value = PttUiState(phase = PttPhase.READY)
+            }
+        }
+
+        /** Tap-to-talk from [PttPhase.READY]: begin listening. */
+        fun startListening() {
             start()
         }
 

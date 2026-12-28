@@ -534,9 +534,16 @@ private fun NotificationsCard(
                     color = colors.statusOkForeground,
                 )
             }
-            if (state.error == NtfyError.ENCRYPTION_FAILED) {
+            if (state.error == NtfyError.ENCRYPTION_FAILED || state.error == NtfyError.SAVE_FAILED) {
                 Text(
-                    text = stringResource(R.string.settings_error_encryption),
+                    text =
+                        stringResource(
+                            if (state.error == NtfyError.SAVE_FAILED) {
+                                R.string.settings_error_save
+                            } else {
+                                R.string.settings_error_encryption
+                            },
+                        ),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.error,
                 )
@@ -812,4 +819,5 @@ private fun SettingsError.messageRes(): Int =
         SettingsError.MALFORMED_URL -> R.string.settings_error_malformed_url
         SettingsError.CLEARTEXT_URL -> R.string.settings_error_cleartext_url
         SettingsError.ENCRYPTION_FAILED -> R.string.settings_error_encryption
+        SettingsError.SAVE_FAILED -> R.string.settings_error_save
     }

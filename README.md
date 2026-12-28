@@ -26,10 +26,11 @@ through the ntfy app via UnifiedPush.
 
 ## Features
 
-- **Push-to-talk from a hardware key.** A Good Lock Routines+/RegiStar gesture (or a shortcut
-  / the **Talk** launcher entry) opens a minimal PTT overlay straight from the lock screen,
+- **Push-to-talk from a hardware key.** A Good Lock Routines+/RegiStar gesture pointing at
+  the **Talk** launcher entry opens a minimal PTT overlay straight from the lock screen,
   with the display staying dark. It listens immediately, auto-stops on silence, sends the
-  transcript and leaves — no draft, no editing step.
+  transcript and leaves — no draft, no editing step. The static shortcut, the
+  `action.PTT` intent and `nanoclawtalk://ptt` open the same overlay and wait for a tap.
 - **Wake-and-speak.** An agent reply while the phone is locked and the app swiped away wakes
   the app through an opaque UnifiedPush push (distributor: the ntfy app), syncs the reply over
   Tailscale and reads it aloud. Silent / vibrate / Do Not Disturb stays silent and just
@@ -123,6 +124,7 @@ later runs reuse it. Artefacts land where a normal Gradle build would put them
 | `MOBILE_NTFY_URL` | for push | Base URL of your ntfy server |
 | `MOBILE_NTFY_TOPIC` | for push | Protected topic for the opaque completion ping |
 | `MOBILE_NTFY_TOKEN` | for push | ntfy access token (write access to the topic) |
+| `MOBILE_NTFY_USER` | no | ntfy username returned by the notifications-config route |
 | `MOBILE_DEEP_LINK` | no | Click URL in the ping (default `nanoclawtalk://open`) |
 | `MOBILE_PUSH_ALLOWED_HOST` | no | Allow-list for UnifiedPush endpoint registration (default: host of `MOBILE_NTFY_URL`) |
 | `ASSISTANT_NAME` | no | Name used in the opaque notification text |
@@ -143,9 +145,10 @@ later runs reuse it. Artefacts land where a normal Gradle build would put them
   only when you press Send. Long-press a bubble to copy its raw text.
 - **React** — long-press an agent reply and pick one of the four reactions (or Copy).
 - **Photo** — tap the camera button; capture; the draft becomes the caption (optional).
-- **Talk from a key** — the **Talk** launcher entry, the static shortcut, the
-  `com.macjuu.nanoclawtalk.action.PTT` action or `nanoclawtalk://ptt` opens the PTT overlay:
-  listen → auto-send → finish.
+- **Talk from a key** — the **Talk** launcher entry (hardware-key routine) opens the PTT
+  overlay listening immediately: speak → auto-send → finish. The static shortcut, the
+  `com.macjuu.nanoclawtalk.action.PTT` action and `nanoclawtalk://ptt` open the overlay in
+  *Tap to talk* instead.
 - **Hear the answer** — foreground replies are spoken once; when the phone is locked the
   opaque UnifiedPush push wakes the app to sync and speak (or just notify in silent/DND).
 - **Diagnostics** — app/device facts, voice timings, foreground-service state and push-wake
@@ -209,8 +212,8 @@ gradle/libs.versions.toml   version catalog (source of truth for pins)
 and no adb on the device. Compose UI tests run under Robolectric with the SDK pinned to 33.
 Roborazzi screenshot tests compare against the 24 committed goldens on every run (recorded
 only in the Linux container — see [`docs/DESIGN.md`](docs/DESIGN.md)). CI runs
-`test spotlessCheck lint :app:assembleDebug`, the secret scan and the README check on every
-push. Device verification is the short manual checklist in
+`test spotlessCheck lint` (on changes that can affect the build and on PRs), the secret
+scan and the README check. Device verification is the short manual checklist in
 [`docs/VERIFICATION.md`](docs/VERIFICATION.md).
 
 ## Deployment

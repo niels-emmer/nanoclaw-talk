@@ -100,7 +100,8 @@ bash scripts/check-readme.sh README.md            # README structure/link/placeh
 - **No adb anywhere**: no `adb install`, logcat, dumpsys or instrumented tests. Evidence is CI
   tests, the in-app Diagnostics screen, host logs, and a manual checklist on the phone.
 - **A tag `v*` triggers the signed release workflow** — it needs the GitHub secrets in
-  `docs/DEPLOYMENT.md`, and the version in `app/build.gradle.kts` should match the tag.
+  `docs/RELEASING.md`, the version in `app/build.gradle.kts` must match the tag (the workflow
+  enforces it).
 - **Robolectric's android-all jar** is fetched at test time; Maven Central rate-limits the
   container IP (429, surfacing as a `classMethod` error in `MavenArtifactFetcher`). The root
   `build.gradle.kts` pins the Google Maven Central mirror and `scripts/android-build.sh`
@@ -146,6 +147,10 @@ bash scripts/check-readme.sh README.md            # README structure/link/placeh
 - **PTT entry points**: `PttActivity` is exported by design for `action.PTT`,
   `nanoclawtalk://ptt`, the `PttAlias` ("Talk") launcher alias and the `ptt` static shortcut;
   it listens → auto-sends via `ThreadRepository.send` → finishes, never writes a draft.
+  **Only the launcher entry (ACTION_MAIN + LAUNCHER — the Talk alias, the static shortcut,
+  a hardware routine) auto-listens**; `action.PTT` and the deep link open a *Tap to talk*
+  state (`PttPhase.READY`) — do not give them instant capture. While locked, non-launcher
+  intents are refused. `onStop` cancels a live recording; `onNewIntent` dismisses it.
   `showWhenLocked=true` + `turnScreenOn=false` (fallback: unlocked-only if One UI blocks mic).
 - **Push wake path**: start the `mediaPlayback` FGS synchronously in `PushManager.onPushMessage`
   (inside the distributor's ~5 s raise window), sync over Tailscale for the short wakelock,
