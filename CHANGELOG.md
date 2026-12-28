@@ -6,6 +6,8 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.7.0] — 2026-12-28
+
 ### Added
 
 - **Photos for Marvin (vision).** Tap the camera button in the composer to take a photo; it is

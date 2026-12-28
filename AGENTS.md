@@ -11,7 +11,7 @@ on the reference host). Bring-your-own-host: configurable server URL + bearer to
 uses Android's **on-device** system STT/TTS. Transport is async (202 + cursor replay).
 Distribution: signed APK on GitHub Releases; Play Store is a later option.
 
-**All feature work through v0.6.5 is built** (scaffold, settings, diagnostics; async transport +
+**All feature work through v0.7.0 is built** (scaffold, settings, diagnostics; async transport +
 text chat; voice; UI/design overhaul; hardware-key PTT + UnifiedPush wake-and-speak; settings
 polish — ntfy prefill/test, voice controls, TTS engine picker, theme switcher; message
 reactions; photos/vision). The only open

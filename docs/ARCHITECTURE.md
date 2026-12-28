@@ -1,6 +1,6 @@
 # Architecture
 
-> Status: **all feature work through v0.6.5 is built** — foundations, async transport + text
+> Status: **all feature work through v0.7.0 is built** — foundations, async transport + text
 > chat, voice, UI/design overhaul, hardware-key PTT + wake-and-speak, the settings polish
 > (ntfy prefill + test publish, voice controls incl. TTS engine picker, theme switcher) and
 > message reactions (D18). The
@@ -254,7 +254,7 @@ session inbox and whose MIME is an allowed image type.
 | **5 — PTT + wake-and-speak** (built) | PTT activity + alias/shortcut/deep link; UnifiedPush via ntfy; single `ReplyAnnouncer`; host push route + publisher fallback; threat model | S24: hardware trigger → PTT → auto-send; locked phone reply spoken with no touch; no double-speak; silent/DND silent; tap-to-play; v0.5.0 |
 | **6 — Settings polish** (built) | Notifications card with host-prefilled ntfy settings and test publish; Voice card (TTS status, engine picker, speech rate, speak policy, system TTS settings); Appearance theme switcher; host notifications config route | Gate green with 22 goldens verified; S24 checks; v0.6.0–v0.6.4 |
 | **7 — Message reactions** (built) | Long-press reaction bar on agent bubbles (👍 👎 ✅ ❓ + Copy), hidden reaction turns with a readable text for the agent, `reaction` {emoji, target_seq} on the wire echoed by the host, badge pill under the target reply, Room v2 migration; host `mobile.ts` parse/validate/echo + tests | Gate green with 23 goldens verified; host tests + tsc/eslint clean; v0.6.5; S24 round trip verified |
-| **8 — Photos / vision** (built) | Composer camera button (system camera + FileProvider, no CAMERA permission), on-device JPEG compress (≤ 1280 px, EXIF stripped), `attachments` upload + echo, `GET /attachments` history fetch, Room v3 migration; host `mobile.ts` validation + inbox staging, `OPENCODE_MODEL_INPUT_MODALITIES=image` for Marvin | Gate green with goldens verified; host tests + live round trip (Marvin described a probe image); S24 photo round trip to check |
+| **8 — Photos / vision** (built) | Composer camera button (system camera + FileProvider, no CAMERA permission), on-device JPEG compress (≤ 1280 px, EXIF stripped), `attachments` upload + echo, `GET /attachments` history fetch, Room v3 migration; host `mobile.ts` validation + inbox staging, `OPENCODE_MODEL_INPUT_MODALITIES=image` for Marvin | Gate green with goldens verified; host tests + live round trip (Marvin described a probe image); v0.7.0; S24 photo round trip to check |
 
 ## Trust boundaries
 
