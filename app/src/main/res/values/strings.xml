@@ -154,4 +154,7 @@
     <string name="settings_theme_light">Light</string>
     <string name="settings_theme_dark">Dark</string>
     <string name="settings_ntfy_token_from_host">Loaded from your host — Save to store it on this device</string>
+    <string name="settings_tts_engine_label">Engine</string>
+    <string name="settings_tts_engine_default">System default</string>
+    <string name="settings_tts_engine_default_named">System default — %1$s</string>
 </resources>

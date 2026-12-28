@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.macjuu.nanoclawtalk.data.ApiOutcome
 import com.macjuu.nanoclawtalk.data.MobileApi
+import com.macjuu.nanoclawtalk.voice.TtsEngineOption
 import com.macjuu.nanoclawtalk.voice.TtsProbe
 import com.macjuu.nanoclawtalk.voice.TtsStatus
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -55,6 +56,8 @@ data class SettingsUiState(
     val speechRate: Float = SettingsRepository.DEFAULT_SPEECH_RATE,
     val speakPolicy: SpeakPolicy = SpeakPolicy.NOT_SILENT,
     val ttsStatus: TtsStatus? = null,
+    val ttsEngines: List<TtsEngineOption> = emptyList(),
+    val ttsEngine: String? = null,
 )
 
 @HiltViewModel
@@ -116,8 +119,25 @@ class SettingsViewModel
                 repository.speakPolicy.collect { policy -> _state.update { it.copy(speakPolicy = policy) } }
             }
             viewModelScope.launch {
-                val status = ttsProbe.probe()
-                _state.update { it.copy(ttsStatus = status) }
+                val engines =
+                    try {
+                        ttsProbe.installedEngines()
+                    } catch (_: RuntimeException) {
+                        emptyList()
+                    }
+                _state.update { it.copy(ttsEngines = engines) }
+            }
+            viewModelScope.launch {
+                repository.ttsEngine.collect { engine ->
+                    _state.update { it.copy(ttsEngine = engine, ttsStatus = null) }
+                    val status =
+                        try {
+                            ttsProbe.probe(engine)
+                        } catch (_: RuntimeException) {
+                            TtsStatus(available = false)
+                        }
+                    _state.update { it.copy(ttsStatus = status) }
+                }
             }
         }
 
@@ -249,6 +269,12 @@ class SettingsViewModel
         fun setSpeakPolicy(policy: SpeakPolicy) {
             _state.update { it.copy(speakPolicy = policy) }
             viewModelScope.launch { repository.setSpeakPolicy(policy) }
+        }
+
+        /** Pick a TTS engine, or null to follow the system default. */
+        fun setTtsEngine(packageName: String?) {
+            _state.update { it.copy(ttsEngine = packageName) }
+            viewModelScope.launch { repository.setTtsEngine(packageName) }
         }
 
         // --- Notifications (ntfy) ---------------------------------------------------------

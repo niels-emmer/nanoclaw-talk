@@ -41,8 +41,9 @@ colour). Every screen is built from the tokens and components in `ui/theme` and 
 - **Settings** — Connection card (URL + token with show/hide, inline validation, **Test**
   button calling the events endpoint, Save); Notifications card (ntfy server URL, topic,
   username, password + access token with stored hints and clear actions, Test + Save, inline
-  result); Voice card (TTS engine status, speech-rate `Slider`, Speak-replies radio rows,
-  system TTS settings button); Appearance card (`FilterChip` System/Light/Dark); About card
+  result; prefilled from the host when fields are empty); Voice card (TTS engine status, TTS
+  engine radio picker — System default + installed engines — speech-rate `Slider`,
+  Speak-replies radio rows, system TTS settings button); Appearance card (`FilterChip` System/Light/Dark); About card
   (version, diagnostics link). Save (Connection) returns to the conversation with a snackbar.
 - **Diagnostics** — App / Voice / Report cards built from `DiagnosticsFormatter.sections`;
   monospace report block; Copy (snackbar confirmation) and Share. Numbers unchanged from

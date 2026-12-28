@@ -115,6 +115,22 @@ class SettingsRepositoryTest {
         }
 
     @Test
+    fun `tts engine preference follows the system default until a package is chosen`() =
+        runTest {
+            val repository = testSettingsRepository(newFile(), scope)
+            assertNull(repository.ttsEngine.first())
+            assertNull(repository.ttsEngineOnce())
+
+            repository.setTtsEngine("com.google.android.tts")
+            assertEquals("com.google.android.tts", repository.ttsEngine.first())
+            assertEquals("com.google.android.tts", repository.ttsEngineOnce())
+
+            repository.setTtsEngine(null)
+            assertNull(repository.ttsEngine.first())
+            assertNull(repository.ttsEngineOnce())
+        }
+
+    @Test
     fun `ntfy settings encrypt the password and token and can be cleared`() =
         runTest {
             val file = newFile()

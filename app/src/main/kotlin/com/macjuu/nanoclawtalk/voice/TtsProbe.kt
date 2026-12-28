@@ -1,6 +1,10 @@
 package com.macjuu.nanoclawtalk.voice
 
 import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.content.pm.ResolveInfo
+import android.os.Build
 import android.provider.Settings
 import android.speech.tts.TextToSpeech
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -15,12 +19,27 @@ import kotlin.coroutines.resume
 data class TtsStatus(
     val available: Boolean,
     val engine: String? = null,
+    val enginePackage: String? = null,
     val englishVoice: Boolean = false,
 )
 
-/** Probes the system TTS engine. An interface so the ViewModel can be tested off-device. */
-fun interface TtsProbe {
-    suspend fun probe(): TtsStatus
+/** One installed text-to-speech engine the user can pick in the Voice card. */
+data class TtsEngineOption(
+    val packageName: String,
+    val label: String,
+    val isSystemDefault: Boolean,
+)
+
+/** Probes the text-to-speech engines. An interface so the ViewModel can be tested off-device. */
+interface TtsProbe {
+    /** Every installed TTS engine, system default first. */
+    fun installedEngines(): List<TtsEngineOption>
+
+    /** The package the system currently prefers, or null when unset. */
+    fun systemDefaultEngine(): String?
+
+    /** Bind [enginePackage] (or the system default when null) and report its availability. */
+    suspend fun probe(enginePackage: String? = null): TtsStatus
 }
 
 @Singleton
@@ -29,19 +48,56 @@ class AndroidTtsProbe
     constructor(
         @ApplicationContext private val context: Context,
     ) : TtsProbe {
-        override suspend fun probe(): TtsStatus {
-            // Follow the system's preferred engine (the same one the system TTS settings screen
-            // shows): bind it explicitly, and only fall back to the default constructor when the
-            // preferred package is unset or cannot be bound.
-            val preferred =
-                try {
-                    Settings.Secure.getString(context.contentResolver, Settings.Secure.TTS_DEFAULT_SYNTH)?.trim()
-                } catch (_: RuntimeException) {
-                    null
-                }
-            val status = probeEngine(preferred?.takeIf { it.isNotBlank() })
-            if (status.available || preferred.isNullOrBlank()) return status
+        override fun systemDefaultEngine(): String? =
+            try {
+                Settings.Secure
+                    .getString(context.contentResolver, Settings.Secure.TTS_DEFAULT_SYNTH)
+                    ?.trim()
+                    ?.takeIf { it.isNotBlank() }
+            } catch (_: RuntimeException) {
+                null
+            }
+
+        override fun installedEngines(): List<TtsEngineOption> {
+            val default = systemDefaultEngine()
+            val packages =
+                queryTtsServices()
+                    .map { it.activityInfo.applicationInfo.packageName }
+                    .distinct()
+            return packages
+                .map { pkg ->
+                    TtsEngineOption(
+                        packageName = pkg,
+                        label = engineLabel(pkg) ?: pkg,
+                        isSystemDefault = pkg == default,
+                    )
+                }.sortedWith(
+                    compareByDescending<TtsEngineOption> {
+                        it.isSystemDefault
+                    }.thenBy { it.label.lowercase() },
+                )
+        }
+
+        override suspend fun probe(enginePackage: String?): TtsStatus {
+            // Bind the chosen engine explicitly; when no choice is stored, use the system's
+            // preferred engine. Fall back to the default constructor only if binding fails.
+            val preferred = enginePackage ?: systemDefaultEngine()
+            val status = probeEngine(preferred)
+            if (status.available || preferred == null) return status
             return probeEngine(null)
+        }
+
+        private fun queryTtsServices(): List<ResolveInfo> {
+            val intent = Intent(TextToSpeech.Engine.INTENT_ACTION_TTS_SERVICE)
+            return try {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                    context.packageManager.queryIntentServices(intent, PackageManager.ResolveInfoFlags.of(0L))
+                } else {
+                    context.packageManager.queryIntentServices(intent, 0)
+                }
+            } catch (_: RuntimeException) {
+                emptyList()
+            }
         }
 
         private suspend fun probeEngine(enginePackage: String?): TtsStatus =
@@ -82,10 +138,12 @@ class AndroidTtsProbe
                                     val english =
                                         lang != TextToSpeech.LANG_MISSING_DATA &&
                                             lang != TextToSpeech.LANG_NOT_SUPPORTED
+                                    val bound = engine.defaultEngine ?: enginePackage
                                     finish(
                                         TtsStatus(
                                             available = true,
-                                            engine = engineLabel(engine.defaultEngine ?: enginePackage),
+                                            engine = engineLabel(bound) ?: bound,
+                                            enginePackage = bound,
                                             englishVoice = english,
                                         ),
                                     )

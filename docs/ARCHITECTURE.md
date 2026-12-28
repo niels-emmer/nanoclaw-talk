@@ -157,8 +157,9 @@ URL.
   opaque notification through `NtfyApi` with bearer/Basic auth, Save, clear stored secret;
   prefilled from the host's `GET /webhook/mobile/notifications` — bearer-authed — without
   overwriting local values, token kept masked until Save);
-  Voice card (`TtsProbe` follows the system default synth (`TTS_DEFAULT_SYNTH`) for engine
-  status + English voice check, speech-rate slider applied by
+  Voice card (`TtsProbe` lists installed engines, follows the system default synth unless the
+  user picked an engine (`tts_engine` preference, applied by `VoiceSpeaker` with a one-shot
+  fallback), reports engine status + English voice, speech-rate slider applied by
   `VoiceSpeaker`, Speak-replies policy — Always / Not in silent mode or DND / Never — read by
   `ReplyAnnouncer`, system TTS settings shortcut); Appearance card (System / Light / Dark,
   persisted and applied in `MainActivity`); About card.
