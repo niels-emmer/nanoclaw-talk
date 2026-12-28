@@ -1,5 +1,8 @@
 package com.macjuu.nanoclawtalk.ui
 
+import android.graphics.Bitmap
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
@@ -11,6 +14,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
+import com.macjuu.nanoclawtalk.data.ChatImage
 import com.macjuu.nanoclawtalk.data.ChatItem
 import com.macjuu.nanoclawtalk.data.PendingVisual
 import com.macjuu.nanoclawtalk.data.Sender
@@ -40,6 +44,9 @@ class ConversationScreenTest {
     @get:Rule
     val compose = createComposeRule()
 
+    /** Robolectric's legacy graphics returns a shadow Bitmap; wrap it for Compose. */
+    private fun tinyImage(): ImageBitmap = Bitmap.createBitmap(4, 4, Bitmap.Config.ARGB_8888).asImageBitmap()
+
     private fun show(
         state: ConversationUiState,
         onDraftChange: (String) -> Unit = {},
@@ -49,6 +56,8 @@ class ConversationScreenTest {
         onOpenDiagnostics: () -> Unit = {},
         onRetry: () -> Unit = {},
         onReact: (Long, String) -> Unit = { _, _ -> },
+        onCameraClick: () -> Unit = {},
+        imageLoader: suspend (ChatImage) -> ImageBitmap? = { null },
     ) {
         compose.setContent {
             NanoClawTalkTheme(darkTheme = false) {
@@ -61,6 +70,8 @@ class ConversationScreenTest {
                     onOrbClick = onOrbClick,
                     onRetry = onRetry,
                     onReact = onReact,
+                    onCameraClick = onCameraClick,
+                    imageLoader = imageLoader,
                 )
             }
         }
@@ -282,6 +293,90 @@ class ConversationScreenTest {
         compose.onNodeWithContentDescription("Reaction not sent — tap to retry").performClick()
         compose.waitForIdle()
         assertTrue(retried)
+    }
+
+    @Test
+    fun `the camera button invokes the capture callback`() {
+        var camera = false
+        show(ConversationUiState(hostLabel = "host.test"), onCameraClick = { camera = true })
+
+        compose.onNodeWithContentDescription("Take a photo").performClick()
+        compose.waitForIdle()
+
+        assertTrue(camera)
+    }
+
+    @Test
+    fun `a photo bubble renders the loaded image with its caption`() {
+        show(
+            ConversationUiState(
+                hostLabel = "host.test",
+                items =
+                    listOf(
+                        ChatItem(
+                            "m-2",
+                            Sender.USER,
+                            "what is this?",
+                            seq = 2,
+                            image = ChatImage.Local("/photos/sample.jpg"),
+                        ),
+                        ChatItem("m-3", Sender.REPLY, "A teal square.", seq = 3),
+                    ),
+            ),
+            imageLoader = { tinyImage() },
+        )
+
+        compose.onNodeWithContentDescription("Photo").assertIsDisplayed()
+        compose.onNodeWithText("what is this?").assertIsDisplayed()
+        compose.onNodeWithText("A teal square.").assertIsDisplayed()
+    }
+
+    @Test
+    fun `a photo that is still loading shows the placeholder`() {
+        show(
+            ConversationUiState(
+                hostLabel = "host.test",
+                items =
+                    listOf(
+                        ChatItem(
+                            "m-2",
+                            Sender.USER,
+                            "",
+                            seq = 2,
+                            image = ChatImage.Local("/photos/sample.jpg"),
+                        ),
+                    ),
+            ),
+            imageLoader = { kotlinx.coroutines.awaitCancellation() },
+        )
+
+        compose.onNodeWithContentDescription("Photo").assertIsDisplayed()
+    }
+
+    @Test
+    fun `a failed photo shows a tappable retry that loads on the next attempt`() {
+        var calls = 0
+        show(
+            ConversationUiState(
+                hostLabel = "host.test",
+                items =
+                    listOf(
+                        ChatItem(
+                            "m-2",
+                            Sender.USER,
+                            "",
+                            seq = 2,
+                            image = ChatImage.Local("/photos/sample.jpg"),
+                        ),
+                    ),
+            ),
+            imageLoader = { if (calls++ == 0) null else tinyImage() },
+        )
+
+        compose.onNodeWithContentDescription("Photo not loaded — tap to retry").assertIsDisplayed().performClick()
+        compose.waitForIdle()
+
+        compose.onNodeWithContentDescription("Photo").assertIsDisplayed()
     }
 
     @Test

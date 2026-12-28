@@ -52,6 +52,20 @@ class ThreadRepositoryTest {
     private lateinit var scope: CoroutineScope
     private lateinit var database: ThreadDatabase
     private lateinit var dao: ThreadDao
+    private lateinit var attachments: AttachmentFiles
+
+    /** Copies the capture bytes to the destination (the real compressor re-encodes a JPEG). */
+    private class CopyingCompressor : PhotoCompressor {
+        override suspend fun compress(
+            source: File,
+            dest: File,
+        ): Boolean {
+            dest.parentFile?.mkdirs()
+            return runCatching { source.copyTo(dest, overwrite = true) }.isSuccess && dest.length() > 0
+        }
+    }
+
+    private val compressor = CopyingCompressor()
 
     private class RecordingScheduler : SendScheduler {
         data class Call(
@@ -83,6 +97,7 @@ class ThreadRepositoryTest {
                 ).allowMainThreadQueries()
                 .build()
         dao = database.threadDao()
+        attachments = AttachmentFiles(File(tempFolder.root, "images"), File(tempFolder.root, "cache"))
     }
 
     @After
@@ -114,7 +129,7 @@ class ThreadRepositoryTest {
                 expectSuccess = false
                 install(ContentNegotiation) { json(MobileApi.json) }
             }
-        return ThreadRepository(MobileApi(client), settings, dao, scheduler)
+        return ThreadRepository(MobileApi(client), settings, dao, scheduler, compressor, attachments)
     }
 
     /** A fake host: accepts every submit, answers events from the given script, one script entry per page. */
@@ -216,7 +231,7 @@ class ThreadRepositoryTest {
                     expectSuccess = false
                     install(ContentNegotiation) { json(Json { ignoreUnknownKeys = true }) }
                 }
-            val repository = ThreadRepository(MobileApi(client), settings, dao, scheduler)
+            val repository = ThreadRepository(MobileApi(client), settings, dao, scheduler, compressor, attachments)
             val key = repository.send("hello host")!!
 
             val result = repository.processPendingTurn(key)
@@ -689,5 +704,342 @@ class ThreadRepositoryTest {
             dao.updatePendingTurn(key, PendingStatus.FAILED, null, "http 400")
             repository.retryFailed()
             assertEquals(PendingStatus.QUEUED, dao.pendingTurn(key)?.status)
+        }
+
+    @Test
+    fun `a photo turn stores a compressed copy, shows it optimistically, and sends the attachment`() =
+        runBlocking {
+            val bodies = mutableListOf<String>()
+            val handler: suspend MockRequestHandleScope.(HttpRequestData) -> HttpResponseData =
+                { request ->
+                    if (request.url.encodedPath.endsWith("/messages")) {
+                        bodies.add(bodyText(request.body))
+                        respond(
+                            content = """{"job_id":"mobile-1","cursor":0}""",
+                            status = HttpStatusCode.Accepted,
+                            headers = jsonHeaders(),
+                        )
+                    } else {
+                        respond(
+                            content = """{"events":[],"next_cursor":0}""",
+                            status = HttpStatusCode.OK,
+                            headers = jsonHeaders(),
+                        )
+                    }
+                }
+            val repository = seededRepository(configuredSettings(), handler)
+            val source = File(tempFolder.root, "capture.jpg").apply { writeBytes(byteArrayOf(1, 2, 3, 4)) }
+
+            val key = repository.sendImage(source.absolutePath, "  what is this?  ")!!
+
+            val turn = dao.pendingTurn(key)!!
+            assertEquals("what is this?", turn.text)
+            assertEquals("image/jpeg", turn.imageMime)
+            assertTrue(turn.imageName!!.startsWith("photo-"))
+            assertTrue(File(turn.imagePath!!).isFile)
+            val item = repository.items.first().single()
+            assertEquals(Sender.USER, item.sender)
+            assertEquals(ChatImage.Local(turn.imagePath!!), item.image)
+            assertEquals(PendingVisual.SENDING, item.pending)
+
+            assertEquals(ThreadRepository.ProcessResult.DONE, repository.processPendingTurn(key))
+            assertEquals(1, bodies.size)
+            assertTrue(
+                bodies[0].contains(
+                    "\"attachments\":[{\"name\":\"${turn.imageName}\",\"mimeType\":\"image/jpeg\"," +
+                        "\"size\":4,\"data\":\"AQIDBA==\"}]",
+                ),
+            )
+            assertTrue(bodies[0].contains("\"text\":\"what is this?\""))
+        }
+
+    @Test
+    fun `a caption-less photo sends an empty text with the attachment`() =
+        runBlocking {
+            val bodies = mutableListOf<String>()
+            val handler: suspend MockRequestHandleScope.(HttpRequestData) -> HttpResponseData =
+                { request ->
+                    if (request.url.encodedPath.endsWith("/messages")) {
+                        bodies.add(bodyText(request.body))
+                        respond(
+                            content = """{"job_id":"mobile-1","cursor":0}""",
+                            status = HttpStatusCode.Accepted,
+                            headers = jsonHeaders(),
+                        )
+                    } else {
+                        respond(
+                            content = """{"events":[],"next_cursor":0}""",
+                            status = HttpStatusCode.OK,
+                            headers = jsonHeaders(),
+                        )
+                    }
+                }
+            val repository = seededRepository(configuredSettings(), handler)
+            val source = File(tempFolder.root, "capture.jpg").apply { writeBytes(byteArrayOf(9)) }
+
+            val key = repository.sendImage(source.absolutePath, "   ")!!
+
+            assertEquals("", dao.pendingTurn(key)!!.text)
+            assertEquals(ThreadRepository.ProcessResult.DONE, repository.processPendingTurn(key))
+            assertTrue(bodies[0].contains("\"text\":\"\""))
+            assertTrue(bodies[0].contains("\"attachments\":[{"))
+        }
+
+    @Test
+    fun `a photo turn whose image file is missing fails permanently`() =
+        runBlocking {
+            val repository = seededRepository(configuredSettings(), scriptedHost(emptyList()))
+            dao.upsertPendingTurn(
+                PendingTurnEntity(
+                    idempotencyKey = "img-1",
+                    text = "caption",
+                    createdAt = "t1",
+                    status = PendingStatus.QUEUED,
+                    imagePath = File(tempFolder.root, "gone.jpg").absolutePath,
+                    imageName = "photo-gone.jpg",
+                    imageMime = "image/jpeg",
+                ),
+            )
+
+            assertEquals(ThreadRepository.ProcessResult.PERMANENT, repository.processPendingTurn("img-1"))
+            assertEquals(PendingStatus.FAILED, dao.pendingTurn("img-1")?.status)
+            assertEquals(
+                PendingVisual.FAILED,
+                repository.items
+                    .first()
+                    .single()
+                    .pending,
+            )
+        }
+
+    @Test
+    fun `a photo that cannot be compressed is not queued`() =
+        runBlocking {
+            val failing =
+                object : PhotoCompressor {
+                    override suspend fun compress(
+                        source: File,
+                        dest: File,
+                    ): Boolean = false
+                }
+            val client =
+                HttpClient(MockEngine { respond(content = "", status = HttpStatusCode.OK) }) {
+                    expectSuccess = false
+                    install(ContentNegotiation) { json(MobileApi.json) }
+                }
+            val repository =
+                ThreadRepository(MobileApi(client), configuredSettings(), dao, scheduler, failing, attachments)
+            val source = File(tempFolder.root, "capture.jpg").apply { writeBytes(byteArrayOf(1)) }
+
+            assertNull(repository.sendImage(source.absolutePath, "caption"))
+            assertTrue(dao.pendingTurnsOnce().isEmpty())
+            assertTrue(scheduler.keys.isEmpty())
+        }
+
+    @Test
+    fun `a synced image event becomes a remote image bubble with empty text allowed`() =
+        runBlocking {
+            val page =
+                """{"events":[
+                    {"seq":2,"type":"user","text":"","timestamp":"t2","attachments":[{"name":"photo-1.jpg","mimeType":"image/jpeg"}]},
+                    {"seq":3,"type":"reply","text":"That is a cat.","timestamp":"t3"}
+                ],"next_cursor":3}"""
+            val repository = seededRepository(configuredSettings(), scriptedHost(listOf(page)))
+
+            assertTrue(repository.sync())
+
+            val items = repository.items.first()
+            assertEquals(listOf(Sender.USER, Sender.REPLY), items.map { it.sender })
+            assertEquals("", items[0].text)
+            assertEquals(ChatImage.Remote(2, "photo-1.jpg", "image/jpeg"), items[0].image)
+            assertNull(items[1].image)
+            assertEquals(3L, dao.cursor())
+        }
+
+    @Test
+    fun `resolveImage downloads a host attachment once and caches it`() =
+        runBlocking {
+            val imageBytes = byteArrayOf(0x11, 0x22, 0x33, 0x44)
+            var fetches = 0
+            val handler: suspend MockRequestHandleScope.(HttpRequestData) -> HttpResponseData =
+                { request ->
+                    if (request.url.encodedPath.endsWith("/attachments")) {
+                        fetches += 1
+                        assertEquals("4", request.url.parameters["seq"])
+                        assertEquals("photo-9.jpg", request.url.parameters["name"])
+                        assertEquals("Bearer test-token", request.headers[HttpHeaders.Authorization])
+                        respond(
+                            content = imageBytes,
+                            status = HttpStatusCode.OK,
+                            headers = headersOf(HttpHeaders.ContentType, "image/jpeg"),
+                        )
+                    } else {
+                        respond(
+                            content = """{"events":[],"next_cursor":0}""",
+                            status = HttpStatusCode.OK,
+                            headers = jsonHeaders(),
+                        )
+                    }
+                }
+            val repository = seededRepository(configuredSettings(), handler)
+            val image = ChatImage.Remote(4, "photo-9.jpg", "image/jpeg")
+
+            val first = repository.resolveImage(image)!!
+            assertEquals(imageBytes.toList(), first.readBytes().toList())
+            val second = repository.resolveImage(image)!!
+            assertEquals(first.absolutePath, second.absolutePath)
+            assertEquals(1, fetches)
+        }
+
+    @Test
+    fun `resolveImage prefers the sent copy and skips the download for own uploads`() =
+        runBlocking {
+            var fetches = 0
+            val handler: suspend MockRequestHandleScope.(HttpRequestData) -> HttpResponseData =
+                { _ ->
+                    fetches += 1
+                    respond(content = "", status = HttpStatusCode.InternalServerError)
+                }
+            val repository = seededRepository(configuredSettings(), handler)
+            val sent =
+                attachments.sentFile("photo-own.jpg").apply {
+                    parentFile?.mkdirs()
+                    writeBytes(byteArrayOf(7, 7))
+                }
+
+            val resolved = repository.resolveImage(ChatImage.Remote(5, "photo-own.jpg", "image/jpeg"))
+
+            assertEquals(sent.absolutePath, resolved?.absolutePath)
+            assertEquals(0, fetches)
+        }
+
+    @Test
+    fun `resolveImage returns null when the host rejects the download`() =
+        runBlocking {
+            val handler: suspend MockRequestHandleScope.(HttpRequestData) -> HttpResponseData =
+                { respond(content = "", status = HttpStatusCode.Unauthorized) }
+            val repository = seededRepository(configuredSettings(), handler)
+
+            assertNull(repository.resolveImage(ChatImage.Remote(4, "photo-9.jpg", "image/jpeg")))
+            assertNull(repository.resolveImage(ChatImage.Local(File(tempFolder.root, "missing.jpg").absolutePath)))
+        }
+
+    @Test
+    fun `a path-like attachment name is rejected before any file access or download`() =
+        runBlocking {
+            var fetches = 0
+            val handler: suspend MockRequestHandleScope.(HttpRequestData) -> HttpResponseData =
+                { _ ->
+                    fetches += 1
+                    respond(content = "", status = HttpStatusCode.InternalServerError)
+                }
+            val repository = seededRepository(configuredSettings(), handler)
+            val outside = File(tempFolder.root, "secret.jpg").apply { writeBytes(byteArrayOf(1)) }
+
+            assertNull(repository.resolveImage(ChatImage.Remote(4, "../secret.jpg", "image/jpeg")))
+            assertNull(repository.resolveImage(ChatImage.Remote(4, outside.absolutePath, "image/jpeg")))
+            assertNull(repository.resolveImage(ChatImage.Remote(4, "..", "image/jpeg")))
+            assertEquals(0, fetches)
+        }
+
+    @Test
+    fun `a failed compression leaves no partial file in the sent dir`() =
+        runBlocking {
+            val partial =
+                object : PhotoCompressor {
+                    override suspend fun compress(
+                        source: File,
+                        dest: File,
+                    ): Boolean {
+                        dest.parentFile?.mkdirs()
+                        dest.writeBytes(byteArrayOf(1, 2, 3))
+                        return false
+                    }
+                }
+            val client =
+                HttpClient(MockEngine { respond(content = "", status = HttpStatusCode.OK) }) {
+                    expectSuccess = false
+                    install(ContentNegotiation) { json(MobileApi.json) }
+                }
+            val repository =
+                ThreadRepository(MobileApi(client), configuredSettings(), dao, scheduler, partial, attachments)
+            val source = File(tempFolder.root, "capture.jpg").apply { writeBytes(byteArrayOf(1)) }
+
+            assertNull(repository.sendImage(source.absolutePath, "caption"))
+            val leftovers: List<String> = attachments.sentDir.listFiles()?.map { it.name } ?: emptyList()
+            assertEquals(emptyList<String>(), leftovers)
+            assertTrue(dao.pendingTurnsOnce().isEmpty())
+        }
+
+    @Test
+    fun `retryFailed skips a photo turn whose image file is missing`() =
+        runBlocking {
+            val repository = seededRepository(configuredSettings(), scriptedHost(emptyList()))
+            dao.upsertPendingTurn(
+                PendingTurnEntity(
+                    idempotencyKey = "img-gone",
+                    text = "caption",
+                    createdAt = "t1",
+                    status = PendingStatus.QUEUED,
+                    imagePath = File(tempFolder.root, "gone.jpg").absolutePath,
+                    imageName = "photo-gone.jpg",
+                    imageMime = "image/jpeg",
+                ),
+            )
+            assertEquals(ThreadRepository.ProcessResult.PERMANENT, repository.processPendingTurn("img-gone"))
+            val scheduled = scheduler.keys.size
+
+            repository.retryFailed()
+
+            assertEquals(PendingStatus.FAILED, dao.pendingTurn("img-gone")?.status)
+            assertEquals(scheduled, scheduler.keys.size)
+        }
+
+    @Test
+    fun `invalidateImage drops a cache file so the next resolve downloads again`() =
+        runBlocking {
+            var fetches = 0
+            val imageBytes = byteArrayOf(0x01, 0x02)
+            val handler: suspend MockRequestHandleScope.(HttpRequestData) -> HttpResponseData =
+                { request ->
+                    if (request.url.encodedPath.endsWith("/attachments")) {
+                        fetches += 1
+                        respond(
+                            content = imageBytes,
+                            status = HttpStatusCode.OK,
+                            headers = headersOf(HttpHeaders.ContentType, "image/jpeg"),
+                        )
+                    } else {
+                        respond(
+                            content = """{"events":[],"next_cursor":0}""",
+                            status = HttpStatusCode.OK,
+                            headers = jsonHeaders(),
+                        )
+                    }
+                }
+            val repository = seededRepository(configuredSettings(), handler)
+            val image = ChatImage.Remote(4, "photo-9.jpg", "image/jpeg")
+
+            assertTrue(repository.resolveImage(image)!!.isFile)
+            repository.invalidateImage(image)
+            assertTrue(repository.resolveImage(image)!!.isFile)
+            assertEquals(2, fetches)
+        }
+
+    @Test
+    fun `an attachment on a reply event is ignored`() =
+        runBlocking {
+            val page =
+                """{"events":[
+                    {"seq":3,"type":"reply","text":"hi","timestamp":"t3",
+                     "attachments":[{"name":"photo-1.jpg","mimeType":"image/jpeg"}]}
+                ],"next_cursor":3}"""
+            val repository = seededRepository(configuredSettings(), scriptedHost(listOf(page)))
+
+            assertTrue(repository.sync())
+
+            val item = repository.items.first().single()
+            assertEquals(Sender.REPLY, item.sender)
+            assertNull(item.image)
         }
 }

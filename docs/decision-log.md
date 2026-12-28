@@ -250,3 +250,41 @@ trigger an agent turn (the point is a one-tap reply to Marvin).
 multimodal `opencode/deepseek-v4.1-flash` model exist) but needs a host upload route, the
 `OPENCODE_MODEL_INPUT_MODALITIES=image` flag, agent-runner wiring and an attachment download
 route; tracked for the next slice.
+
+## D19 — Photos for Marvin: camera capture, attachment upload, host echo + attachment fetch (2026-12-28)
+
+Feature request: give Marvin vision — at least take a picture and send it to the nanoclaw agent.
+Design: a photo is a turn with one optional image attachment. The app composer gets a camera
+button that launches the system camera (`ActivityResultContracts.TakePicture`) into a cache file
+through the unexported `FileProvider` (no `CAMERA` permission is declared — declaring it would
+force a runtime request, and `ACTION_IMAGE_CAPTURE` needs none). `AndroidPhotoCompressor`
+re-encodes the capture with `ImageDecoder` to a JPEG of at most 1280 px on the long side
+(orientation applied, EXIF/GPS dropped); `ThreadRepository.sendImage` keeps that JPEG in
+app-private `AttachmentFiles.sentDir` and queues a pending turn (`imagePath`/`imageName`/
+`imageMime`, caption = the current draft, may be empty). `processPendingTurn` base64-uploads it
+as `attachments: [{name, mimeType, size, data}]` on `POST /webhook/mobile/messages`.
+
+Host (nanoclaw fork, `src/channels/mobile.ts`): one image allowed — jpeg/png, ≤ 2 MiB decoded,
+≤ 4096 px a side, validated by base64 format, MIME allowlist, magic bytes and header-only
+dimension parsing (no pixel decode on the host); body cap 4 MiB with an attachment, 64 KiB
+text-only. Text may be empty only with an attachment. Bytes are staged by the existing
+`extractAttachmentFiles` into the session inbox and the agent receives
+`[image: name — saved to /workspace/inbox/…]`; `OPENCODE_MODEL_INPUT_MODALITIES=image` in the
+host `.env` opens OpenCode's image-modality gate for `opencode/deepseek-v4.1-flash` (natively
+multimodal), and the agent reads the file from the inbox. Live probe: a generated red PNG with
+"what colour?" → Marvin answered "red". `GET /webhook/mobile/events` echoes `attachments:
+[{name, mimeType}]` on the user event (empty text allowed), and a new bearer-authed
+`GET /webhook/mobile/attachments?seq=<seq>&name=<file>` streams the stored inbox image
+(regular non-symlink file, realpath inside the inbox, allowed MIME) for replay/reinstall. The
+app resolves `ChatImage.Remote` from the own sent copy first, then a download cache, then that
+endpoint. Room v3 (`MIGRATION_2_3`) adds the attachment columns to `messages` and the image
+columns to `pending_turns`.
+
+*Rejected:* host-side JPEG re-encode with sharp (not a direct host dependency; the app already
+re-encodes and the host validates magic + dimensions without decoding), allowing webp on the
+upload (no header dimension parser without a decoder), a staged preview before sending (tap
+camera → capture → send with the draft as caption, one step), gallery picker in v1 (camera is
+the request; the picker can follow).
+
+*Notes:* a photo leaves the phone only when the user sends it; it goes to their own host and
+from there to the agent's model provider as vision input (recorded in the threat model).

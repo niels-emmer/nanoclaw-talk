@@ -31,8 +31,8 @@ import com.macjuu.nanoclawtalk.ui.theme.FieldShape
 import com.macjuu.nanoclawtalk.ui.theme.Spacing
 
 /**
- * Composer: bordered terminal-style field (placeholder, send button inside) + the voice orb.
- * Single-line grow up to four lines; Send is disabled without a draft.
+ * Composer: bordered terminal-style field (camera button, placeholder, send button inside) + the
+ * voice orb. Single-line grow up to four lines; Send is disabled without a draft.
  */
 @Composable
 fun Composer(
@@ -43,10 +43,12 @@ fun Composer(
     orbState: OrbState,
     modifier: Modifier = Modifier,
     orbEnabled: Boolean = true,
+    onCameraClick: () -> Unit = {},
 ) {
     val colors = AppTheme.colors
     val placeholder = stringResource(R.string.conversation_input_hint)
     val sendLabel = stringResource(R.string.conversation_send)
+    val cameraLabel = stringResource(R.string.conversation_take_photo)
     Row(
         modifier =
             modifier
@@ -64,9 +66,20 @@ fun Composer(
                     .clip(shape)
                     .background(colors.fieldBackground)
                     .border(1.dp, colors.fieldBorder, shape)
-                    .padding(start = Spacing.lg, end = Spacing.xxs),
+                    .padding(start = Spacing.xxs, end = Spacing.xxs),
             verticalAlignment = Alignment.CenterVertically,
         ) {
+            IconButton(
+                onClick = onCameraClick,
+                modifier = Modifier.size(48.dp),
+            ) {
+                Icon(
+                    painter = painterResource(R.drawable.ic_camera),
+                    contentDescription = cameraLabel,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(20.dp),
+                )
+            }
             BasicTextField(
                 value = value,
                 onValueChange = onValueChange,

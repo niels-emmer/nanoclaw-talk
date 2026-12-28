@@ -23,11 +23,11 @@ colour). Every screen is built from the tokens and components in `ui/theme` and 
 | `StatusPill` | Uppercase monospace chip + dot, four tones (OK / BUSY / WARN / OFF). |
 | `AppTopBar` | Brand mark, uppercase wordmark + host label, status pill, overflow menu (Settings, Diagnostics). 48 dp menu button. |
 | `ScreenTopBar` | Back button + wordmark title for Settings and Diagnostics. |
-| `MessageBubble` | User = accent fill, right; agent = bordered surface, left, Markdown-rendered. Max 80 % width, asymmetric radii, long-press copy on user bubbles; agent bubbles open the reaction bar on long-press (four emoji pills + Copy, also TalkBack custom actions) and show a reaction badge pill under the bubble (pending dims, a failed one gets an error outline and retries on tap). Pending / failed states, optional HH:mm label. |
+| `MessageBubble` | User = accent fill, right; agent = bordered surface, left, Markdown-rendered. Max 80 % width, asymmetric radii, long-press copy on user bubbles; agent bubbles open the reaction bar on long-press (four emoji pills + Copy, also TalkBack custom actions) and show a reaction badge pill under the bubble (pending dims, a failed one gets an error outline and retries on tap). A photo bubble shows its image above the caption (max 240×280 dp, 8 dp clip) with a `PHOTO` placeholder block while it loads. Pending / failed states, optional HH:mm label. |
 | `MarkdownText` | `multiplatform-markdown-renderer-m3` 0.46.0 (GFM: headings, lists, tables, quotes, links, alerts) themed to the tokens; fenced code blocks get a terminal header (language + 48 dp copy button). Parsed synchronously (`immediate = true`) — replies are short and screenshot tests stay deterministic. |
 | `TypingDots` | Three fading dots inside an agent bubble. Static alpha steps, not an infinite animation, so Compose tests and screenshots never hang. |
 | `MicOrb` | 52 dp rounded-square voice control: idle (mic), listening (stop glyph + 2 dp accent ring), speaking state available. |
-| `Composer` | Bordered field with placeholder and 48 dp send button inside + the orb beside it. `imePadding()` keeps it above the keyboard. |
+| `Composer` | Bordered field with a 48 dp camera button, placeholder and 48 dp send button inside + the orb beside it. `imePadding()` keeps it above the keyboard. |
 | `EmptyState` | Brand mark, explanation, two hints (type / tap the orb). |
 | `StatusCard` | INFO / WARN / ERROR card with optional action — setup, auth, unreachable, listening, voice errors. |
 | `SectionCard` | Titled card with a monospace uppercase label for Settings and Diagnostics. |
@@ -59,8 +59,9 @@ colour). Every screen is built from the tokens and components in `ui/theme` and 
 ## Accessibility & i18n
 
 - 48 dp touch targets for every interactive control (`IconButton`, `MicOrb`, buttons).
-- Content descriptions on every icon control; copy and the four reaction actions exposed
-  through the bubble's custom accessibility actions; status labels are text, not colour alone.
+- Content descriptions on every icon control (the camera button is "Take a photo", a bubble
+  photo "Photo"); copy and the four reaction actions exposed through the bubble's custom
+  accessibility actions; status labels are text, not colour alone.
 - All UI copy lives in `values/strings.xml` and `values-nl/strings.xml`.
 - fontScale 1.5 and 2.0 are part of the screenshot matrix; long titles ellipsize rather than
   clip.

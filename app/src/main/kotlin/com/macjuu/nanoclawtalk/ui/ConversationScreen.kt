@@ -1,7 +1,9 @@
 package com.macjuu.nanoclawtalk.ui
 
 import android.Manifest
+import android.content.ActivityNotFoundException
 import android.content.pm.PackageManager
+import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
@@ -31,11 +33,15 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLocale
 import androidx.compose.ui.res.painterResource
@@ -43,10 +49,12 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
+import androidx.core.content.FileProvider
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.macjuu.nanoclawtalk.R
+import com.macjuu.nanoclawtalk.data.ChatImage
 import com.macjuu.nanoclawtalk.data.Sender
 import com.macjuu.nanoclawtalk.data.SyncStatus
 import com.macjuu.nanoclawtalk.data.ThreadRepository
@@ -66,10 +74,12 @@ import com.macjuu.nanoclawtalk.ui.theme.MonoLabel
 import com.macjuu.nanoclawtalk.ui.theme.Spacing
 import com.macjuu.nanoclawtalk.voice.VoiceRecorder
 import kotlinx.coroutines.launch
+import java.io.File
 import java.time.LocalDate
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
+import java.util.UUID
 
 /** Top-bar status derived from the state: set up / offline / working / connected. */
 internal fun statusFor(state: ConversationUiState): Pair<Int, StatusTone> =
@@ -120,6 +130,32 @@ fun ConversationScreen(
             else -> permissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
         }
     }
+    // System camera capture into a cache file through the app FileProvider — no CAMERA
+    // permission is declared, so the camera app handles the capture and we only get the JPEG.
+    // The path (not the File) survives a configuration change while the camera is in front.
+    var cameraTargetPath by rememberSaveable { mutableStateOf<String?>(null) }
+    val cameraLauncher =
+        rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { captured ->
+            val file = cameraTargetPath?.let(::File)
+            cameraTargetPath = null
+            if (captured && file != null && file.length() > 0) {
+                viewModel.sendPhoto(file)
+            } else {
+                file?.delete()
+            }
+        }
+    val onCameraClick: () -> Unit = {
+        val file = File(context.cacheDir, "camera/photo-${UUID.randomUUID()}.jpg")
+        file.parentFile?.mkdirs()
+        cameraTargetPath = file.absolutePath
+        try {
+            cameraLauncher.launch(FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file))
+        } catch (_: ActivityNotFoundException) {
+            cameraTargetPath = null
+            file.delete()
+            Toast.makeText(context, R.string.conversation_camera_unavailable, Toast.LENGTH_SHORT).show()
+        }
+    }
     ConversationScreenContent(
         state = state,
         onOpenSettings = onOpenSettings,
@@ -129,6 +165,8 @@ fun ConversationScreen(
         onOrbClick = onOrbClick,
         onRetry = viewModel::retryFailed,
         onReact = viewModel::react,
+        onCameraClick = onCameraClick,
+        imageLoader = viewModel::loadImage,
     )
 }
 
@@ -142,6 +180,8 @@ internal fun ConversationScreenContent(
     onOrbClick: () -> Unit,
     onRetry: () -> Unit,
     onReact: (Long, String) -> Unit = { _, _ -> },
+    onCameraClick: () -> Unit = {},
+    imageLoader: suspend (ChatImage) -> ImageBitmap? = { null },
     today: LocalDate = LocalDate.now(),
     zone: ZoneId = ZoneId.systemDefault(),
 ) {
@@ -185,7 +225,13 @@ internal fun ConversationScreenContent(
                 if (state.items.isEmpty()) {
                     EmptyState(modifier = Modifier.align(Alignment.Center))
                 } else {
-                    MessageList(rows = rows, working = state.working, onRetry = onRetry, onReact = onReact)
+                    MessageList(
+                        rows = rows,
+                        working = state.working,
+                        onRetry = onRetry,
+                        onReact = onReact,
+                        imageLoader = imageLoader,
+                    )
                 }
             }
             ConversationCards(
@@ -201,6 +247,7 @@ internal fun ConversationScreenContent(
                 onSend = onSend,
                 onOrbClick = onOrbClick,
                 orbState = orbState,
+                onCameraClick = onCameraClick,
             )
         }
     }
@@ -212,6 +259,7 @@ private fun MessageList(
     working: Boolean,
     onRetry: () -> Unit,
     onReact: (Long, String) -> Unit,
+    imageLoader: suspend (ChatImage) -> ImageBitmap?,
 ) {
     val listState = rememberLazyListState()
     val total = rows.size + if (working) 1 else 0
@@ -243,6 +291,7 @@ private fun MessageList(
                                 val seq = item.seq
                                 if (seq != null && item.sender == Sender.REPLY) onReact(seq, emoji)
                             },
+                            imageLoader = imageLoader,
                         )
                     }
                 }

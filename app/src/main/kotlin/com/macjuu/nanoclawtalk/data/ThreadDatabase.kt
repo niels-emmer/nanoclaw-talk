@@ -15,7 +15,8 @@ import kotlinx.coroutines.flow.Flow
 /**
  * A message that exists on the server, keyed by the session's monotonic seq. A `user` event
  * that was a reaction is stored too, with [reactionEmoji] and [reactionTargetSeq] set; the
- * conversation renders it as a badge on the target instead of a bubble.
+ * conversation renders it as a badge on the target instead of a bubble. An image message
+ * carries the attachment [attachmentName] / [attachmentMime] (bytes are fetched by seq).
  */
 @Entity(tableName = "messages")
 data class MessageEntity(
@@ -26,6 +27,8 @@ data class MessageEntity(
     val clientKey: String? = null,
     val reactionEmoji: String? = null,
     val reactionTargetSeq: Long? = null,
+    val attachmentName: String? = null,
+    val attachmentMime: String? = null,
 )
 
 /**
@@ -42,6 +45,10 @@ data class PendingTurnEntity(
     val error: String? = null,
     val reactionEmoji: String? = null,
     val reactionTargetSeq: Long? = null,
+    /** A photo turn: the compressed JPEG on disk, its upload name and MIME type (D19). */
+    val imagePath: String? = null,
+    val imageName: String? = null,
+    val imageMime: String? = null,
 )
 
 /** Single-row cursor of the last event seq applied to the local thread. */
@@ -112,7 +119,7 @@ interface ThreadDao {
 
 @Database(
     entities = [MessageEntity::class, PendingTurnEntity::class, SyncStateEntity::class],
-    version = 2,
+    version = 3,
     exportSchema = false,
 )
 abstract class ThreadDatabase : RoomDatabase() {
@@ -127,6 +134,18 @@ abstract class ThreadDatabase : RoomDatabase() {
                     db.execSQL("ALTER TABLE messages ADD COLUMN reactionTargetSeq INTEGER")
                     db.execSQL("ALTER TABLE pending_turns ADD COLUMN reactionEmoji TEXT")
                     db.execSQL("ALTER TABLE pending_turns ADD COLUMN reactionTargetSeq INTEGER")
+                }
+            }
+
+        /** v3 adds image attachment columns (D19); existing rows keep null (no image). */
+        val MIGRATION_2_3: Migration =
+            object : Migration(2, 3) {
+                override fun migrate(db: SupportSQLiteDatabase) {
+                    db.execSQL("ALTER TABLE messages ADD COLUMN attachmentName TEXT")
+                    db.execSQL("ALTER TABLE messages ADD COLUMN attachmentMime TEXT")
+                    db.execSQL("ALTER TABLE pending_turns ADD COLUMN imagePath TEXT")
+                    db.execSQL("ALTER TABLE pending_turns ADD COLUMN imageName TEXT")
+                    db.execSQL("ALTER TABLE pending_turns ADD COLUMN imageMime TEXT")
                 }
             }
     }

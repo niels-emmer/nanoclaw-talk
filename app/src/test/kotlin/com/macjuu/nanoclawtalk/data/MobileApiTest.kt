@@ -246,6 +246,107 @@ class MobileApiTest {
         }
 
     @Test
+    fun `submit sends an attachment and ordinary messages omit the field`() =
+        runBlocking {
+            val bodies = mutableListOf<String>()
+            val api =
+                mockApi { request ->
+                    bodies.add(bodyText(request.body))
+                    respond(
+                        content = """{"job_id":"j","cursor":1}""",
+                        status = HttpStatusCode.Accepted,
+                        headers = jsonHeaders(),
+                    )
+                }
+
+            api.submit("https://h", "t", SubmitRequest("key-1", "hello", "t1"))
+            api.submit(
+                "https://h",
+                "t",
+                SubmitRequest(
+                    "key-2",
+                    "",
+                    "t2",
+                    attachments = listOf(AttachmentDto("photo-1.jpg", "image/jpeg", 4, "AQIDBA==")),
+                ),
+            )
+
+            assertFalse(bodies[0].contains("attachments"))
+            assertTrue(
+                bodies[1].contains(
+                    "\"attachments\":[{\"name\":\"photo-1.jpg\",\"mimeType\":\"image/jpeg\"," +
+                        "\"size\":4,\"data\":\"AQIDBA==\"}]",
+                ),
+            )
+            assertTrue(bodies[1].contains("\"text\":\"\""))
+        }
+
+    @Test
+    fun `events parse attachment references`() =
+        runBlocking {
+            val api =
+                mockApi {
+                    respond(
+                        content =
+                            """{"events":[{"seq":2,"type":"user","text":"","timestamp":"t2",
+                               "attachments":[{"name":"photo-1.jpg","mimeType":"image/jpeg"}]}],"next_cursor":2}""",
+                        status = HttpStatusCode.OK,
+                        headers = jsonHeaders(),
+                    )
+                }
+
+            val outcome = api.events("https://host.example.ts.net/nanoclaw", "t", after = 1)
+
+            assertEquals(
+                ApiOutcome.Success(
+                    EventsResponse(
+                        events =
+                            listOf(
+                                EventDto(
+                                    2,
+                                    "user",
+                                    "",
+                                    "t2",
+                                    attachments = listOf(AttachmentDto("photo-1.jpg", "image/jpeg")),
+                                ),
+                            ),
+                        nextCursor = 2,
+                    ),
+                ),
+                outcome,
+            )
+        }
+
+    @Test
+    fun `attachment downloads the stored image bytes with bearer auth and query params`() =
+        runBlocking {
+            var path = ""
+            var query = ""
+            var auth = ""
+            val bytes = byteArrayOf(1, 2, 3)
+            val api =
+                mockApi { request ->
+                    path = request.url.encodedPath
+                    query = request.url.encodedQuery
+                    auth = request.headers[HttpHeaders.Authorization] ?: ""
+                    respond(
+                        content = bytes,
+                        status = HttpStatusCode.OK,
+                        headers = headersOf(HttpHeaders.ContentType, "image/jpeg"),
+                    )
+                }
+
+            val outcome = api.attachment("https://host.example.ts.net/nanoclaw/", "secret-token", 4, "photo-1.jpg")
+
+            assertTrue(outcome is ApiOutcome.Success)
+            assertEquals(bytes.toList(), (outcome as ApiOutcome.Success).value.toList())
+            assertEquals("/nanoclaw/webhook/mobile/attachments", path)
+            assertEquals("Bearer secret-token", auth)
+            assertTrue(query.contains("seq=4"))
+            assertTrue(query.contains("name=photo-1.jpg"))
+        }
+
+    @Test
     fun `a transport failure maps to Unreachable`() =
         runBlocking {
             val api = mockApi { throw java.io.IOException("no route to host") }

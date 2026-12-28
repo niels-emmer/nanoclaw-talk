@@ -39,6 +39,10 @@ account, no Firebase, no relay you don't run.
 - **One-tap reactions.** Long-press a reply to react with 👍 good bot, 👎 bad bot, ✅ agree /
   confirm or ❓ don't understand — shown as a pill on the bubble while Marvin gets a readable
   text response in the background.
+- **Photos for Marvin.** Tap the camera button in the composer to take a photo; it is
+  compressed on the device (≤ 1280 px JPEG, no EXIF) and sent to your agent with the current
+  draft as an optional caption. The image shows in the conversation and is fetched back from
+  your host on replay.
 - **Your host only.** Async transport (`POST …/webhook/mobile/messages` → `202` + cursor,
   `GET …/webhook/mobile/events?after=`) over a Tailscale-only HTTPS route, with an offline
   outbound queue, idempotent retries and a bearer token sealed by the Android Keystore.

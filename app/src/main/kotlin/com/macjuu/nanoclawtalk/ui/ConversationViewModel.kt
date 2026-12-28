@@ -1,7 +1,11 @@
 package com.macjuu.nanoclawtalk.ui
 
+import android.graphics.ImageDecoder
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.macjuu.nanoclawtalk.data.ChatImage
 import com.macjuu.nanoclawtalk.data.ChatItem
 import com.macjuu.nanoclawtalk.data.PendingVisual
 import com.macjuu.nanoclawtalk.data.ReplyRow
@@ -16,12 +20,15 @@ import com.macjuu.nanoclawtalk.voice.VoiceDiagnostics
 import com.macjuu.nanoclawtalk.voice.VoiceRecorder
 import com.macjuu.nanoclawtalk.voice.VoiceSpeaker
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.File
 import javax.inject.Inject
 
 /**
@@ -201,6 +208,39 @@ class ConversationViewModel
             draft.value = ""
             sentSinceLaunch = true
             viewModelScope.launch { repository.send(text) }
+        }
+
+        /** Compress a camera capture and queue it as a photo turn, with the draft as caption. */
+        fun sendPhoto(file: File) {
+            viewModelScope.launch {
+                val caption = draft.value
+                try {
+                    if (repository.sendImage(file.absolutePath, caption) != null) {
+                        draft.value = ""
+                        sentSinceLaunch = true
+                    }
+                } finally {
+                    // The compressed copy lives in AttachmentFiles.sentDir; the capture is done.
+                    withContext(Dispatchers.IO) { file.delete() }
+                }
+            }
+        }
+
+        /** Resolve and decode a bubble image off the main thread (null = unavailable so far). */
+        suspend fun loadImage(image: ChatImage): ImageBitmap? {
+            val file = repository.resolveImage(image) ?: return null
+            return withContext(Dispatchers.IO) {
+                try {
+                    ImageDecoder
+                        .decodeBitmap(ImageDecoder.createSource(file)) { decoder, _, _ ->
+                            decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
+                        }.asImageBitmap()
+                } catch (_: Exception) {
+                    // A corrupt/partial cache file must not stick: drop it so the next view refetches.
+                    repository.invalidateImage(image)
+                    null
+                }
+            }
         }
 
         /** React to a reply; the queued turn counts as a sent turn so its reply may be spoken. */

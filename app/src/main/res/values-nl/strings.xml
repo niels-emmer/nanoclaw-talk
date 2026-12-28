@@ -56,6 +56,10 @@
     <string name="status_offline">Offline</string>
     <string name="status_setup">Instellen</string>
     <string name="conversation_copy">Kopiëren</string>
+    <string name="conversation_photo">Foto</string>
+    <string name="conversation_take_photo">Maak een foto</string>
+    <string name="conversation_camera_unavailable">Camera is niet beschikbaar op dit apparaat.</string>
+    <string name="conversation_photo_retry">Foto niet geladen — tik om het opnieuw te proberen</string>
     <string name="reaction_good_bot">👍 Goede bot</string>
     <string name="reaction_bad_bot">👎 Slechte bot</string>
     <string name="reaction_confirmed">✅ Eens / bevestigen</string>

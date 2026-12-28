@@ -65,6 +65,10 @@
     <string name="status_offline">Offline</string>
     <string name="status_setup">Set up</string>
     <string name="conversation_copy">Copy</string>
+    <string name="conversation_photo">Photo</string>
+    <string name="conversation_take_photo">Take a photo</string>
+    <string name="conversation_camera_unavailable">Camera is not available on this device.</string>
+    <string name="conversation_photo_retry">Photo not loaded — tap to retry</string>
     <string name="reaction_good_bot">👍 Good bot</string>
     <string name="reaction_bad_bot">👎 Bad bot</string>
     <string name="reaction_confirmed">✅ Agree / confirm</string>
