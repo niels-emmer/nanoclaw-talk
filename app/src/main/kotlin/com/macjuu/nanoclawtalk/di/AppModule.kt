@@ -44,7 +44,11 @@ object AppModule {
     @Singleton
     fun provideThreadDatabase(
         @ApplicationContext context: Context,
-    ): ThreadDatabase = Room.databaseBuilder(context, ThreadDatabase::class.java, "thread.db").build()
+    ): ThreadDatabase =
+        Room
+            .databaseBuilder(context, ThreadDatabase::class.java, "thread.db")
+            .addMigrations(ThreadDatabase.MIGRATION_1_2)
+            .build()
 
     @Provides
     @Singleton

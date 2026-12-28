@@ -25,13 +25,19 @@ import kotlinx.coroutines.launch
 import javax.inject.Inject
 
 /**
- * "Working…" is true while any turn is still being sent (including queued follow-ups)
- * or the newest message is a user message without a reply yet.
+ * "Working…" is true while any turn is still being sent (including queued follow-ups and
+ * reactions), when the newest message is a user message without a reply yet, or when the
+ * newest server event is a reaction to the last reply (no bubble, but a reply is due).
  */
 internal fun isWorking(items: List<ChatItem>): Boolean {
-    val sending = items.any { it.pending == PendingVisual.SENDING }
+    val sending = items.any { it.pending == PendingVisual.SENDING || it.reactionPending == PendingVisual.SENDING }
     val last = items.lastOrNull()
-    val awaitingReply = last != null && last.sender == Sender.USER && last.pending == null
+    val awaitingReply =
+        last != null &&
+            (
+                (last.sender == Sender.USER && last.pending == null) ||
+                    (last.sender == Sender.REPLY && last.awaitingReply)
+            )
     return sending || awaitingReply
 }
 
@@ -123,7 +129,10 @@ class ConversationViewModel
                     items = slice.items,
                     syncStatus = slice.syncStatus,
                     working = isWorking(slice.items),
-                    hasFailed = slice.items.any { it.pending == PendingVisual.FAILED },
+                    hasFailed =
+                        slice.items.any {
+                            it.pending == PendingVisual.FAILED || it.reactionPending == PendingVisual.FAILED
+                        },
                     draft = slice.draft,
                     voice = slice.voice,
                     hostLabel = hostLabelFor(settings.serverBaseUrl),
@@ -192,6 +201,16 @@ class ConversationViewModel
             draft.value = ""
             sentSinceLaunch = true
             viewModelScope.launch { repository.send(text) }
+        }
+
+        /** React to a reply; the queued turn counts as a sent turn so its reply may be spoken. */
+        fun react(
+            targetSeq: Long,
+            emoji: String,
+        ) {
+            viewModelScope.launch {
+                if (repository.react(targetSeq, emoji) != null) sentSinceLaunch = true
+            }
         }
 
         fun startListening() {

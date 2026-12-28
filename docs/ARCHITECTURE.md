@@ -85,19 +85,36 @@ The token is a separate env var on the host from `TASKER_WEBHOOK_TOKEN`.
 Idempotent on `idempotency_key` — a retry with the same key never creates a second turn.
 The handler writes to the session's inbound queue and returns; it never waits for the agent.
 
+A **reaction** (D18) is the same turn plus an optional `reaction` object; the app always sends a
+readable `text` for the agent and the host validates the object (one of the four fixed emoji,
+positive integer target seq; anything else is a `400`):
+
+```json
+{ "idempotency_key": "uuid-v4",
+  "text": "Reacted 👍 (good bot) to your message #142: \"…excerpt…\"",
+  "client_timestamp": "2026-12-27T07:53:00Z",
+  "reaction": { "emoji": "👍", "target_seq": 142 } }
+```
+
+`reaction` is optional and omitted for ordinary messages. The host stores it on the inbound
+row and echoes it on the `user` event, so history replay reconstructs the reaction.
+
 **Replay events** — `GET …/events?after=<cursor>&limit=50`
 
 ```json
 { "events": [
     { "seq": 2, "type": "user",  "text": "…", "timestamp": "…", "client_key": "<uuid>" },
-    { "seq": 3, "type": "reply", "text": "Full markdown reply…", "timestamp": "…", "reply_to": "mobile-…:ag-…" }
+    { "seq": 3, "type": "reply", "text": "Full markdown reply…", "timestamp": "…", "reply_to": "mobile-…:ag-…" },
+    { "seq": 4, "type": "user",  "text": "Reacted ✅ (agree / confirm) to your message #3: \"…\"",
+      "timestamp": "…", "reaction": { "emoji": "✅", "target_seq": 3 } }
   ],
-  "next_cursor": 3 }
+  "next_cursor": 4 }
 ```
 
 Events are the mobile thread's own rows across the session's `messages_in` (user, even seq)
 and `messages_out` (reply, odd seq), merged by the monotonic session `seq`. A reply row
-with no text (cards, edits, reactions) is skipped in v1. Replaying from cursor 0 **is** the
+with no text (cards, edits, reactions) is skipped in v1. A `user` event carrying `reaction` is
+cached as a reaction row, not rendered as a bubble. Replaying from cursor 0 **is** the
 history sync — there is no separate history endpoint; the app pages until `next_cursor`
 stops advancing and stores the cursor locally. The host's own ntfy ping is published when
 the agent's heartbeat goes stale after a delivered reply: one opaque ping per completed
@@ -114,6 +131,16 @@ URL.
 - **Outbound queue** — unsent/submitted turns persist in Room (`thread.db`: `pending_turns`,
   `messages`, `sync_state`); a `CoroutineWorker` retries with the same `idempotency_key`
   when connectivity returns; a failed turn stays visible with a Retry action.
+- **Reactions (D18)** — long-pressing an agent bubble opens a reaction bar: the four fixed
+  emoji (👍 good bot, 👎 bad bot, ✅ agree / confirm, ❓ I do not understand) plus Copy (all as
+  TalkBack custom actions too). A tap queues a hidden user turn through the same pending-turn
+  queue (readable text for the agent + `reaction: {emoji, target_seq}` on the wire) and shows
+  the emoji as a small pill under the target bubble; a reaction event echoed by the host is
+  stored as a reaction row in `messages` (v2 columns via `MIGRATION_1_2`) and rendered as the
+  badge, never as a bubble. The newest reaction on a reply is the badge; the same emoji again
+  is a no-op; a failed reaction gets an error-outlined badge that taps to retry; an echoed reaction keeps "working…"
+  up until Marvin's reply arrives. Everything lives in `Reactions.kt` (allowlist, meanings,
+  text).
 - **Cursor sync** — the app stores `next_cursor`; on resume or notification tap it replays
   everything after it. Zero lost chunks, zero duplicate submissions.
 - **Follow-ups while busy** — messages queue on the host; the input never locks. Progress is

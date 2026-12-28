@@ -25,11 +25,24 @@ import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
 import java.io.IOException
 
+/**
+ * A reaction sent alongside the readable [SubmitRequest.text]: the emoji and the server seq of
+ * the reply it targets. The host stores it on the inbound row and echoes it on the `user` event,
+ * so the app can show the emoji on the target bubble instead of a separate chat bubble.
+ */
+@Serializable
+data class ReactionDto(
+    val emoji: String,
+    @SerialName("target_seq") val targetSeq: Long,
+)
+
 @Serializable
 data class SubmitRequest(
     @SerialName("idempotency_key") val idempotencyKey: String,
     val text: String,
     @SerialName("client_timestamp") val clientTimestamp: String,
+    /** Present only for reactions; omitted (not null) on the wire for ordinary messages. */
+    val reaction: ReactionDto? = null,
 )
 
 @Serializable
@@ -46,6 +59,8 @@ data class EventDto(
     val timestamp: String,
     @SerialName("client_key") val clientKey: String? = null,
     @SerialName("reply_to") val replyTo: String? = null,
+    /** Set on a `user` event that was a reaction: show it on [ReactionDto.targetSeq], not as a bubble. */
+    val reaction: ReactionDto? = null,
 )
 
 @Serializable
@@ -197,11 +212,21 @@ class MobileApi(
         }
 
     companion object {
+        /**
+         * `explicitNulls = false` keeps a null `reaction` off the wire entirely, so an ordinary
+         * message is byte-for-byte the request the v1 host already accepts.
+         */
+        val json: Json =
+            Json {
+                ignoreUnknownKeys = true
+                explicitNulls = false
+            }
+
         fun defaultHttpClient(): HttpClient =
             HttpClient(OkHttp) {
                 expectSuccess = false
                 install(ContentNegotiation) {
-                    json(Json { ignoreUnknownKeys = true })
+                    json(json)
                 }
                 install(HttpTimeout) {
                     connectTimeoutMillis = 15_000

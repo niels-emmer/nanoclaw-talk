@@ -6,6 +6,15 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- **Reactions on replies.** Long-press a message from your agent to pick one of four fixed
+  reactions — 👍 good bot, 👎 bad bot, ✅ agree / confirm, ❓ I do not understand — or Copy. The
+  emoji appears as a small pill under the reply (a failed one taps to retry); the app sends
+  Marvin a readable text with the reply it points at, hidden from the chat, and the host echoes
+  the structured reaction so history replay and reinstall keep the badge. Requires the host
+  half (`reaction` field on `POST /webhook/mobile/messages` and the `user` event).
+
 ## [0.6.3] — 2026-12-28
 
 Settings voice fix from the v0.6.2 phone check.

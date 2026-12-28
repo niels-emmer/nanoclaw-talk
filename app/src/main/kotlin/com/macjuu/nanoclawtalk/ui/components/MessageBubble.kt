@@ -4,6 +4,7 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -12,19 +13,32 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.VerticalDivider
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
@@ -32,17 +46,21 @@ import androidx.compose.ui.unit.sp
 import com.macjuu.nanoclawtalk.R
 import com.macjuu.nanoclawtalk.data.ChatItem
 import com.macjuu.nanoclawtalk.data.PendingVisual
+import com.macjuu.nanoclawtalk.data.Reactions
 import com.macjuu.nanoclawtalk.data.Sender
 import com.macjuu.nanoclawtalk.ui.theme.AppTheme
 import com.macjuu.nanoclawtalk.ui.theme.BubbleShapeAgent
 import com.macjuu.nanoclawtalk.ui.theme.BubbleShapeUser
 import com.macjuu.nanoclawtalk.ui.theme.MonoLabel
+import com.macjuu.nanoclawtalk.ui.theme.PillShape
 
 /**
  * One conversation bubble: user bubbles are accent-filled plain text on the right; agent
  * bubbles are bordered surfaces on the left with Markdown rendering. Max 80 % width. Long-press
- * (or the TalkBack "Copy" action) copies the raw text. Pending/failed states live under the
- * bubble; Retry stays for failed turns.
+ * copies the raw text on user bubbles; on agent bubbles it opens the reaction bar (the four
+ * fixed reactions + Copy, also exposed as TalkBack custom actions). A settled reaction is a
+ * small pill under the bubble; a failed one is tinted and taps to retry. Pending/failed states
+ * live under the bubble; Retry stays for failed turns.
  */
 @Composable
 fun MessageBubble(
@@ -50,13 +68,38 @@ fun MessageBubble(
     onRetry: () -> Unit,
     modifier: Modifier = Modifier,
     timestampLabel: String? = null,
+    onReact: (String) -> Unit = {},
 ) {
     val isUser = item.sender == Sender.USER
     val colors = AppTheme.colors
     val shape = if (isUser) BubbleShapeUser else BubbleShapeAgent
     val context = LocalContext.current
+    val haptic = LocalHapticFeedback.current
     val copyLabel = stringResource(R.string.conversation_copy)
     val appLabel = stringResource(R.string.app_name)
+    var pickerOpen by remember(item.key) { mutableStateOf(false) }
+    val reactionLabels =
+        Reactions.allowed.associateWith { emoji ->
+            stringResource(
+                when (emoji) {
+                    Reactions.GOOD_BOT -> {
+                        R.string.reaction_good_bot
+                    }
+
+                    Reactions.BAD_BOT -> {
+                        R.string.reaction_bad_bot
+                    }
+
+                    Reactions.CONFIRMED -> {
+                        R.string.reaction_confirmed
+                    }
+
+                    else -> {
+                        R.string.reaction_confused
+                    }
+                },
+            )
+        }
     val copy = {
         context
             .getSystemService(ClipboardManager::class.java)
@@ -86,13 +129,31 @@ fun MessageBubble(
                                     } else {
                                         Modifier.border(1.dp, colors.bubbleAgentBorder, shape)
                                     },
-                                ).pointerInput(item.key) {
-                                    detectTapGestures(onLongPress = { copy() })
+                                ).pointerInput(item.key, isUser) {
+                                    detectTapGestures(
+                                        onTap = { if (pickerOpen) pickerOpen = false },
+                                        onLongPress = {
+                                            if (isUser) {
+                                                copy()
+                                            } else {
+                                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                                pickerOpen = !pickerOpen
+                                            }
+                                        },
+                                    )
                                 }.semantics {
-                                    customActions =
-                                        listOf(
-                                            CustomAccessibilityAction(copyLabel) { copy() },
-                                        )
+                                    val actions = mutableListOf(CustomAccessibilityAction(copyLabel) { copy() })
+                                    if (!isUser) {
+                                        Reactions.allowed.forEach { emoji ->
+                                            val label = reactionLabels.getValue(emoji)
+                                            actions +=
+                                                CustomAccessibilityAction(label) {
+                                                    onReact(emoji)
+                                                    true
+                                                }
+                                        }
+                                    }
+                                    customActions = actions
                                 }.padding(horizontal = 14.dp, vertical = 10.dp),
                     ) {
                         if (isUser) {
@@ -107,6 +168,27 @@ fun MessageBubble(
                                 textColor = MaterialTheme.colorScheme.onSurface,
                             )
                         }
+                    }
+                    if (!isUser && item.reaction != null) {
+                        ReactionBadge(
+                            emoji = item.reaction,
+                            pending = item.reactionPending,
+                            onRetry = onRetry,
+                        )
+                    }
+                    if (!isUser && pickerOpen) {
+                        ReactionPicker(
+                            current = item.reaction,
+                            labels = reactionLabels,
+                            onPick = { emoji ->
+                                pickerOpen = false
+                                onReact(emoji)
+                            },
+                            onCopy = {
+                                pickerOpen = false
+                                copy()
+                            },
+                        )
                     }
                     when (item.pending) {
                         PendingVisual.SENDING -> {
@@ -150,6 +232,101 @@ fun MessageBubble(
                     }
                 }
             }
+        }
+    }
+}
+
+/** The emoji shown on a reacted bubble: a pill under it; failed reactions tint and tap to retry. */
+@Composable
+private fun ReactionBadge(
+    emoji: String,
+    pending: PendingVisual?,
+    onRetry: () -> Unit,
+) {
+    val colors = AppTheme.colors
+    val failed = pending == PendingVisual.FAILED
+    val description =
+        if (failed) {
+            stringResource(R.string.reaction_not_sent)
+        } else {
+            stringResource(R.string.reaction_badge, emoji)
+        }
+    val borderColor = if (failed) MaterialTheme.colorScheme.error else colors.bubbleAgentBorder
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier =
+            Modifier
+                .padding(start = 6.dp, top = 4.dp)
+                .then(if (failed) Modifier.minimumInteractiveComponentSize() else Modifier)
+                .clip(PillShape)
+                .background(colors.bubbleAgent)
+                .border(1.dp, borderColor, PillShape)
+                .then(
+                    if (failed) {
+                        Modifier.clickable(role = Role.Button) { onRetry() }
+                    } else {
+                        Modifier
+                    },
+                ).padding(horizontal = 8.dp, vertical = 2.dp)
+                .semantics { contentDescription = description },
+    ) {
+        Text(
+            text = emoji,
+            fontSize = 13.sp,
+            modifier = Modifier.alpha(if (pending == PendingVisual.SENDING) 0.55f else 1f),
+        )
+    }
+}
+
+/** The long-press bar on an agent bubble: the four fixed reactions, then Copy. */
+@Composable
+private fun ReactionPicker(
+    current: String?,
+    labels: Map<String, String>,
+    onPick: (String) -> Unit,
+    onCopy: () -> Unit,
+) {
+    val colors = AppTheme.colors
+    val highlight = MaterialTheme.colorScheme.surfaceVariant
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier =
+            Modifier
+                .padding(top = 4.dp)
+                .clip(PillShape)
+                .background(colors.bubbleAgent)
+                .border(1.dp, colors.bubbleAgentBorder, PillShape)
+                .padding(horizontal = 4.dp, vertical = 2.dp),
+    ) {
+        Reactions.allowed.forEach { emoji ->
+            val label = labels.getValue(emoji)
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier =
+                    Modifier
+                        .size(48.dp)
+                        .clip(PillShape)
+                        .then(
+                            if (emoji == current) {
+                                Modifier.background(highlight)
+                            } else {
+                                Modifier
+                            },
+                        ).clickable(role = Role.Button) { onPick(emoji) }
+                        .semantics { contentDescription = label },
+            ) {
+                Text(text = emoji, fontSize = 20.sp)
+            }
+        }
+        VerticalDivider(
+            modifier = Modifier.height(24.dp).padding(horizontal = 2.dp),
+            color = colors.divider,
+        )
+        TextButton(
+            onClick = onCopy,
+            contentPadding = PaddingValues(horizontal = 10.dp),
+        ) {
+            Text(stringResource(R.string.conversation_copy))
         }
     }
 }

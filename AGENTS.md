@@ -84,7 +84,7 @@ bash scripts/check-readme.sh README.md            # README structure/link/placeh
 - **Theme is the fixed "Technical" brand palette** (D13): `ui/theme` tokens (`AppTheme.colors`
   for bubbles/code/status/orb), bundled Inter (OFL) for Latin, monospace labels; no Material
   You dynamic colour. Shared components live in `ui/components`; see `docs/DESIGN.md`.
-- **Screenshot goldens verify on every test run** — 16 PNGs in `app/src/test/screenshots/`;
+- **Screenshot goldens verify on every test run** — the PNGs in `app/src/test/screenshots/`;
   the Gradle test config sets `roborazzi.test.verify=true` unless a `-Proborazzi.test.*` flag
   is passed. Record only in the Linux container
   (`... ScreenshotsTest -Proborazzi.test.record=true`) and copy
@@ -111,6 +111,13 @@ bash scripts/check-readme.sh README.md            # README structure/link/placeh
   an outage. Never promise a retry that cannot happen.
 - **Cursor advances by the last event actually applied** (`events.maxOf { seq }`), never by
   `next_cursor` alone.
+- **Reactions are hidden user turns (D18)**: long-press an agent bubble → the four fixed emoji
+  (👍 good bot, 👎 bad bot, ✅ agree / confirm, ❓ I do not understand) + Copy; `Reactions.kt` is
+  the single allowlist/meaning/text source. The app posts the readable text for the agent plus
+  `reaction: {emoji, target_seq}`; the host echoes `reaction` on the `user` event, which the app
+  caches as a `messages` row with `reactionEmoji`/`reactionTargetSeq` (Room v2,
+  `MIGRATION_1_2`) and renders as a badge, never a bubble. Same emoji again is a no-op; a
+  changed pick reuses an un-submitted turn's key; a failed reaction retries via `retryFailed`.
 - **The Room DB `thread.db` is excluded from backup** (cloud + device transfer) alongside the
   datastore; the server is the source of truth, so reinstall re-syncs from cursor 0.
 - **SpeechRecognizer is main-thread only** — `createOnDeviceSpeechRecognizer`, `startListening`,

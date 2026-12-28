@@ -36,6 +36,9 @@ account, no Firebase, no relay you don't run.
 - **On-device voice.** Android's on-device `SpeechRecognizer` (live partials, VAD auto-stop,
   editable transcript) and system `TextToSpeech` (Markdown stripped to prose, configurable
   speech rate). Audio is never recorded or uploaded; only text goes to your host.
+- **One-tap reactions.** Long-press a reply to react with 👍 good bot, 👎 bad bot, ✅ agree /
+  confirm or ❓ don't understand — shown as a pill on the bubble while Marvin gets a readable
+  text response in the background.
 - **Your host only.** Async transport (`POST …/webhook/mobile/messages` → `202` + cursor,
   `GET …/webhook/mobile/events?after=`) over a Tailscale-only HTTPS route, with an offline
   outbound queue, idempotent retries and a bearer token sealed by the Android Keystore.

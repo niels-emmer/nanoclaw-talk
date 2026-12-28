@@ -10,9 +10,11 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.Density
 import com.github.takahirom.roborazzi.captureRoboImage
 import com.macjuu.nanoclawtalk.data.ChatItem
@@ -239,6 +241,36 @@ class ScreenshotsTest {
             dark = true,
             fontScale = 2f,
             content = conversation(populatedState()),
+        )
+
+    private val reactionItems =
+        listOf(
+            ChatItem(
+                "m-2",
+                Sender.REPLY,
+                "**Two things:** the build is green and the release notes are drafted.",
+                seq = 2,
+                timestamp = "2026-12-27 09:40:12",
+                reaction = "✅",
+            ),
+            ChatItem(
+                "m-4",
+                Sender.REPLY,
+                "Tagged v0.4.0. I'll remind you at 16:00.",
+                seq = 4,
+                timestamp = "2026-12-27 09:41:20",
+            ),
+        )
+
+    @Test
+    fun conversationReactionsDark() =
+        shoot(
+            "conversation-reactions-dark",
+            dark = true,
+            beforeCapture = {
+                compose.onNodeWithText("Tagged v0.4.0. I'll remind you at 16:00.").performTouchInput { longClick() }
+            },
+            content = conversation(populatedState().copy(items = reactionItems)),
         )
 
     private val settingsState =

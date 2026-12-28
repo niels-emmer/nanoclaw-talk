@@ -56,6 +56,12 @@
     <string name="status_offline">Offline</string>
     <string name="status_setup">Instellen</string>
     <string name="conversation_copy">Kopiëren</string>
+    <string name="reaction_good_bot">👍 Goede bot</string>
+    <string name="reaction_bad_bot">👎 Slechte bot</string>
+    <string name="reaction_confirmed">✅ Eens / bevestigen</string>
+    <string name="reaction_confused">❓ Niet begrepen</string>
+    <string name="reaction_badge">Gereageerd met %1$s</string>
+    <string name="reaction_not_sent">Reactie niet verzonden — tik om het opnieuw te proberen</string>
     <string name="conversation_empty_hint_type">Typ hieronder een bericht</string>
     <string name="conversation_empty_hint_voice">Of tik op de microfoon om te praten</string>
     <string name="conversation_scroll_to_bottom">Naar nieuwste</string>

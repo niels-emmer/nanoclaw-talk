@@ -31,6 +31,7 @@ built yet.
 | 10 | On-device storage | App-private cache read on a rooted/compromised device | **Accepted**: `thread.db` text is not additionally encrypted; the device is the trust boundary. The token itself remains Keystore-sealed. |
 | 11 | Logs / errors | Token or content in logs or UI | **Mitigated**: no Ktor logging plugin; no `Log`/`println` in app code; UI shows fixed strings; the `error` column is never rendered. |
 | 12 | Build/CI | Robolectric artefact supply chain | **Mitigated**: the android-all jar is fetched from the Google Maven Central mirror over HTTPS; the mirror override is in the root build script, not a user-supplied property. |
+| 13 | Host HTTP handler (D18) | A malformed or hostile `reaction` object from a client | **Mitigated**: `reaction` is optional and must be an object with an emoji from the four-item allowlist and a positive integer `target_seq`, else `400`; stored content is re-validated on replay and a bad value degrades to a plain message. Reactions are ordinary text turns — no new content class, same body/text caps; the app sends nothing beyond the emoji and the target seq. |
 
 ## Accepted risks (Slice 1)
 

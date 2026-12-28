@@ -112,7 +112,7 @@ class ThreadRepositoryTest {
         val client =
             HttpClient(MockEngine { request -> handler(request) }) {
                 expectSuccess = false
-                install(ContentNegotiation) { json(Json { ignoreUnknownKeys = true }) }
+                install(ContentNegotiation) { json(MobileApi.json) }
             }
         return ThreadRepository(MobileApi(client), settings, dao, scheduler)
     }
@@ -441,5 +441,253 @@ class ThreadRepositoryTest {
 
             assertEquals(ThreadRepository.ProcessResult.PERMANENT, repository.processPendingTurn(key))
             assertEquals(PendingStatus.FAILED, dao.pendingTurn(key)?.status)
+        }
+
+    @Test
+    fun `a reaction queues a hidden turn with readable text and shows the badge optimistically`() =
+        runBlocking {
+            val repository = seededRepository(configuredSettings(), scriptedHost(emptyList()))
+            dao.upsertMessages(listOf(MessageEntity(3, "reply", "Two things: the build is green.", "t3")))
+
+            val key = repository.react(3, Reactions.GOOD_BOT)!!
+
+            val turn = dao.pendingTurn(key)!!
+            assertEquals(Reactions.GOOD_BOT, turn.reactionEmoji)
+            assertEquals(3L, turn.reactionTargetSeq)
+            assertEquals(
+                "Reacted 👍 (good bot) to your message #3: \"Two things: the build is green.\"",
+                turn.text,
+            )
+            assertEquals(PendingStatus.QUEUED, turn.status)
+            assertEquals(listOf(key), scheduler.keys)
+            val item = repository.items.first().single()
+            assertEquals(Sender.REPLY, item.sender)
+            assertEquals(Reactions.GOOD_BOT, item.reaction)
+            assertEquals(PendingVisual.SENDING, item.reactionPending)
+        }
+
+    @Test
+    fun `a reaction turn sends the structured reaction on the wire and an ordinary message omits it`() =
+        runBlocking {
+            val bodies = mutableListOf<String>()
+            val handler: suspend MockRequestHandleScope.(HttpRequestData) -> HttpResponseData =
+                { request ->
+                    if (request.url.encodedPath.endsWith("/messages")) {
+                        bodies.add(bodyText(request.body))
+                        respond(
+                            content = """{"job_id":"mobile-1","cursor":0}""",
+                            status = HttpStatusCode.Accepted,
+                            headers = jsonHeaders(),
+                        )
+                    } else {
+                        respond(
+                            content = """{"events":[],"next_cursor":0}""",
+                            status = HttpStatusCode.OK,
+                            headers = jsonHeaders(),
+                        )
+                    }
+                }
+            val repository = seededRepository(configuredSettings(), handler)
+            dao.upsertMessages(listOf(MessageEntity(3, "reply", "hi", "t3")))
+
+            val textKey = repository.send("plain message")!!
+            repository.processPendingTurn(textKey)
+            val reactKey = repository.react(3, Reactions.CONFIRMED)!!
+            repository.processPendingTurn(reactKey)
+
+            assertEquals(2, bodies.size)
+            assertFalse(bodies[0].contains("reaction"))
+            assertTrue(bodies[1].contains("\"reaction\":{\"emoji\":\"✅\",\"target_seq\":3}"))
+            assertEquals(PendingStatus.SUBMITTED, dao.pendingTurn(reactKey)?.status)
+        }
+
+    @Test
+    fun `a synced reaction event becomes a badge on its target and never a bubble`() =
+        runBlocking {
+            val page =
+                """{"events":[
+                    {"seq":2,"type":"user","text":"hello","timestamp":"t2"},
+                    {"seq":3,"type":"reply","text":"hi back","timestamp":"t3"},
+                    {"seq":4,"type":"user","text":"Reacted 👍 (good bot) to your message #3: \"hi back\"",
+                     "timestamp":"t4","reaction":{"emoji":"👍","target_seq":3}}
+                ],"next_cursor":4}"""
+            val repository = seededRepository(configuredSettings(), scriptedHost(listOf(page)))
+
+            assertTrue(repository.sync())
+
+            val items = repository.items.first()
+            assertEquals(listOf(Sender.USER, Sender.REPLY), items.map { it.sender })
+            assertEquals(listOf("hello", "hi back"), items.map { it.text })
+            assertEquals("👍", items[1].reaction)
+            assertNull(items[1].reactionPending)
+            assertTrue(items[1].awaitingReply)
+            assertEquals(4L, dao.cursor())
+            // Tapping the emoji already on the reply queues nothing.
+            assertNull(repository.react(3, Reactions.GOOD_BOT))
+        }
+
+    @Test
+    fun `an echoed reaction with a disallowed emoji degrades to a plain message`() =
+        runBlocking {
+            val page =
+                """{"events":[
+                    {"seq":3,"type":"reply","text":"hi back","timestamp":"t3"},
+                    {"seq":4,"type":"user","text":"not a fixed reaction","timestamp":"t4",
+                     "reaction":{"emoji":"🔥","target_seq":3}}
+                ],"next_cursor":4}"""
+            val repository = seededRepository(configuredSettings(), scriptedHost(listOf(page)))
+
+            assertTrue(repository.sync())
+
+            val items = repository.items.first()
+            assertEquals(listOf(Sender.REPLY, Sender.USER), items.map { it.sender })
+            assertEquals("not a fixed reaction", items[1].text)
+            assertNull(items[0].reaction)
+        }
+
+    @Test
+    fun `a reaction to an older reply badges it without marking the newest reply as awaiting`() =
+        runBlocking {
+            val page =
+                """{"events":[
+                    {"seq":3,"type":"reply","text":"first reply","timestamp":"t3"},
+                    {"seq":5,"type":"reply","text":"second reply","timestamp":"t5"},
+                    {"seq":6,"type":"user","text":"Reacted ✅","timestamp":"t6",
+                     "reaction":{"emoji":"✅","target_seq":3}}
+                ],"next_cursor":6}"""
+            val repository = seededRepository(configuredSettings(), scriptedHost(listOf(page)))
+
+            assertTrue(repository.sync())
+
+            val items = repository.items.first()
+            assertEquals(listOf(3L, 5L), items.map { it.seq })
+            assertEquals("✅", items[0].reaction)
+            assertNull(items[1].reaction)
+            assertFalse(items[0].awaitingReply)
+            assertFalse(items[1].awaitingReply)
+        }
+
+    @Test
+    fun `a newer reaction replaces the earlier badge`() =
+        runBlocking {
+            val page =
+                """{"events":[
+                    {"seq":3,"type":"reply","text":"hi back","timestamp":"t3"},
+                    {"seq":4,"type":"user","text":"Reacted 👍","timestamp":"t4",
+                     "reaction":{"emoji":"👍","target_seq":3}},
+                    {"seq":5,"type":"user","text":"Reacted ✅","timestamp":"t5",
+                     "reaction":{"emoji":"✅","target_seq":3}}
+                ],"next_cursor":5}"""
+            val repository = seededRepository(configuredSettings(), scriptedHost(listOf(page)))
+
+            assertTrue(repository.sync())
+
+            val item = repository.items.first().single()
+            assertEquals("✅", item.reaction)
+        }
+
+    @Test
+    fun `the reaction echo clears the pending turn and settles the optimistic badge`() =
+        runBlocking {
+            val repository = seededRepository(configuredSettings(), scriptedHost(emptyList()))
+            dao.upsertMessages(listOf(MessageEntity(3, "reply", "hi back", "t3")))
+            val key = repository.react(3, Reactions.CONFIRMED)!!
+
+            val page =
+                """{"events":[
+                    {"seq":4,"type":"user","text":"Reacted ✅","timestamp":"t4","client_key":"$key",
+                     "reaction":{"emoji":"✅","target_seq":3}},
+                    {"seq":5,"type":"reply","text":"Anytime.","timestamp":"t5"}
+                ],"next_cursor":5}"""
+            val echoing = seededRepository(configuredSettings(), scriptedHost(listOf(page)))
+
+            assertTrue(echoing.sync())
+
+            assertNull(dao.pendingTurn(key))
+            val items = echoing.items.first()
+            assertEquals(listOf(Sender.REPLY, Sender.REPLY), items.map { it.sender })
+            val target = items.first { it.seq == 3L }
+            assertEquals(Reactions.CONFIRMED, target.reaction)
+            assertNull(target.reactionPending)
+            assertFalse(target.awaitingReply)
+        }
+
+    @Test
+    fun `a changed pick replaces a queued turn with a new key and repeats are no-ops`() =
+        runBlocking {
+            val repository = seededRepository(configuredSettings(), scriptedHost(emptyList()))
+            dao.upsertMessages(listOf(MessageEntity(3, "reply", "hi", "t3")))
+
+            val first = repository.react(3, Reactions.GOOD_BOT)!!
+            val second = repository.react(3, Reactions.BAD_BOT)!!
+
+            // A different pick while the first is still queued gets its own key; the queued
+            // turn is replaced rather than left alongside (WorkManager KEEP would not
+            // restart the worker for the same key).
+            assertTrue(second != first)
+            assertNull(dao.pendingTurn(first))
+            assertEquals(Reactions.BAD_BOT, dao.pendingTurn(second)?.reactionEmoji)
+            assertEquals(1, dao.pendingTurnsOnce().size)
+            assertEquals(2, scheduler.keys.size)
+            assertEquals(
+                Reactions.BAD_BOT,
+                repository.items
+                    .first()
+                    .single()
+                    .reaction,
+            )
+
+            // Same emoji while that turn is queued: no second turn.
+            assertNull(repository.react(3, Reactions.BAD_BOT))
+            assertEquals(2, scheduler.keys.size)
+
+            // Same emoji while it is submitted (echo not yet synced): still a no-op.
+            dao.updatePendingTurn(second, PendingStatus.SUBMITTED, "job-1", null)
+            assertNull(repository.react(3, Reactions.BAD_BOT))
+            // A different pick after submit needs a new turn (the first is already on the host).
+            val third = repository.react(3, Reactions.GOOD_BOT)!!
+            assertTrue(third != second)
+            assertEquals(2, dao.pendingTurnsOnce().size)
+        }
+
+    @Test
+    fun `invalid reactions and non-reply targets are rejected before queueing`() =
+        runBlocking {
+            val repository = seededRepository(configuredSettings(), scriptedHost(emptyList()))
+            dao.upsertMessages(
+                listOf(
+                    MessageEntity(2, "user", "hello", "t2"),
+                    MessageEntity(3, "reply", "hi", "t3"),
+                ),
+            )
+
+            assertNull(repository.react(3, "🔥"))
+            assertNull(repository.react(2, Reactions.GOOD_BOT))
+            assertNull(repository.react(99, Reactions.GOOD_BOT))
+            assertTrue(dao.pendingTurnsOnce().isEmpty())
+            assertTrue(scheduler.keys.isEmpty())
+        }
+
+    @Test
+    fun `a failed reaction shows as failed on its badge and retryFailed requeues it`() =
+        runBlocking {
+            val handler: suspend MockRequestHandleScope.(HttpRequestData) -> HttpResponseData =
+                { respond(content = "", status = HttpStatusCode.BadRequest) }
+            val repository = seededRepository(configuredSettings(), handler)
+            dao.upsertMessages(listOf(MessageEntity(3, "reply", "hi", "t3")))
+            val key = repository.react(3, Reactions.CONFUSED)!!
+
+            assertEquals(ThreadRepository.ProcessResult.PERMANENT, repository.processPendingTurn(key))
+            val item = repository.items.first().single()
+            assertEquals(Reactions.CONFUSED, item.reaction)
+            assertEquals(PendingVisual.FAILED, item.reactionPending)
+
+            // Tapping the same emoji again re-queues the failed turn under the same key.
+            assertEquals(key, repository.react(3, Reactions.CONFUSED))
+            assertEquals(PendingStatus.QUEUED, dao.pendingTurn(key)?.status)
+
+            dao.updatePendingTurn(key, PendingStatus.FAILED, null, "http 400")
+            repository.retryFailed()
+            assertEquals(PendingStatus.QUEUED, dao.pendingTurn(key)?.status)
         }
 }

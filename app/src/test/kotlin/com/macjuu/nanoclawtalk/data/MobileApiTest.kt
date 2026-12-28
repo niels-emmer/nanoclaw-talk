@@ -15,8 +15,8 @@ import io.ktor.http.content.TextContent
 import io.ktor.http.headersOf
 import io.ktor.serialization.kotlinx.json.json
 import kotlinx.coroutines.runBlocking
-import kotlinx.serialization.json.Json
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -25,7 +25,7 @@ class MobileApiTest {
         val client =
             HttpClient(MockEngine { request -> handler(request) }) {
                 expectSuccess = false
-                install(ContentNegotiation) { json(Json { ignoreUnknownKeys = true }) }
+                install(ContentNegotiation) { json(MobileApi.json) }
             }
         return MobileApi(client)
     }
@@ -180,6 +180,69 @@ class MobileApiTest {
 
             val failing = mockApi { respond(content = "", status = HttpStatusCode.InternalServerError) }
             assertEquals(ApiOutcome.HttpError(500), failing.events("https://h", "t", 0))
+        }
+
+    @Test
+    fun `submit omits reaction for ordinary messages and sends it for reactions`() =
+        runBlocking {
+            val bodies = mutableListOf<String>()
+            val api =
+                mockApi { request ->
+                    bodies.add(bodyText(request.body))
+                    respond(
+                        content = """{"job_id":"mobile-1","cursor":1}""",
+                        status = HttpStatusCode.Accepted,
+                        headers = jsonHeaders(),
+                    )
+                }
+
+            api.submit("https://host.example.ts.net/nanoclaw", "t", SubmitRequest("key-1", "hello", "t1"))
+            api.submit(
+                "https://host.example.ts.net/nanoclaw",
+                "t",
+                SubmitRequest("key-2", "Reacted 👍", "t2", ReactionDto("👍", 3)),
+            )
+
+            assertFalse(bodies[0].contains("reaction"))
+            assertTrue(bodies[1].contains("\"reaction\":{\"emoji\":\"👍\",\"target_seq\":3}"))
+        }
+
+    @Test
+    fun `events parse the reaction echo on a user event`() =
+        runBlocking {
+            val api =
+                mockApi {
+                    respond(
+                        content =
+                            """{"events":[{"seq":4,"type":"user","text":"Reacted ✅","timestamp":"t4",
+                               "client_key":"k","reaction":{"emoji":"✅","target_seq":3}}],
+                               "next_cursor":4}""",
+                        status = HttpStatusCode.OK,
+                        headers = jsonHeaders(),
+                    )
+                }
+
+            val outcome = api.events("https://host.example.ts.net/nanoclaw", "t", after = 3)
+
+            assertEquals(
+                ApiOutcome.Success(
+                    EventsResponse(
+                        events =
+                            listOf(
+                                EventDto(
+                                    4,
+                                    "user",
+                                    "Reacted ✅",
+                                    "t4",
+                                    clientKey = "k",
+                                    reaction = ReactionDto("✅", 3),
+                                ),
+                            ),
+                        nextCursor = 4,
+                    ),
+                ),
+                outcome,
+            )
         }
 
     @Test

@@ -51,6 +51,30 @@ class ConversationLogicTest {
     }
 
     @Test
+    fun `working is true while a reaction is being sent and after its echo until the reply arrives`() {
+        val sending =
+            listOf(
+                ChatItem("m-2", Sender.USER, "question"),
+                ChatItem("m-3", Sender.REPLY, "answer", reaction = "👍", reactionPending = PendingVisual.SENDING),
+            )
+        assertTrue(isWorking(sending))
+
+        val echoPending =
+            listOf(
+                ChatItem("m-2", Sender.USER, "question"),
+                ChatItem("m-3", Sender.REPLY, "answer", reaction = "👍", awaitingReply = true),
+            )
+        assertTrue(isWorking(echoPending))
+
+        val failed =
+            listOf(
+                ChatItem("m-2", Sender.USER, "question"),
+                ChatItem("m-3", Sender.REPLY, "answer", reaction = "👍", reactionPending = PendingVisual.FAILED),
+            )
+        assertFalse(isWorking(failed))
+    }
+
+    @Test
     fun `dictation is appended after existing draft text`() {
         assertEquals("hello", mergeDictation("", "hello"))
         assertEquals("hello world", mergeDictation("hello", "world"))
