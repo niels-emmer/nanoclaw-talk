@@ -119,6 +119,11 @@ The token is encrypted with a non-exportable Android Keystore key before it touc
 is excluded from Android backup. Tapping the ntfy notification ("… replied — tap to open")
 opens the app via `nanoclawtalk://open` and replays the event cursor.
 
+Settings also covers: **Notifications** (ntfy server/topic/credentials, sealed at rest, with
+a Test publish and Save), **Voice** (device text-to-speech status, speech rate 0.7×–1.5×,
+Speak replies policy — Always / not in silent mode or DND / Never — and a shortcut to the
+system TTS settings), and **Appearance** (System / Light / Dark theme).
+
 Host-side setup (nanoclaw `mobile` channel, `tailscale serve` route, ntfy user/topic):
 [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md#what-the-phone-needs-from-the-host-slice-1).
 

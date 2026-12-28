@@ -10,7 +10,9 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.unit.Density
 import com.github.takahirom.roborazzi.captureRoboImage
 import com.macjuu.nanoclawtalk.data.ChatItem
@@ -81,6 +83,7 @@ class ScreenshotsTest {
         name: String,
         dark: Boolean,
         fontScale: Float = 1f,
+        beforeCapture: () -> Unit = {},
         content: @Composable () -> Unit,
     ) {
         compose.setContent {
@@ -89,6 +92,8 @@ class ScreenshotsTest {
                 NanoClawTalkTheme(darkTheme = dark) { content() }
             }
         }
+        compose.waitForIdle()
+        beforeCapture()
         compose.waitForIdle()
         compose.onRoot().captureRoboImage(golden(name))
     }
@@ -136,7 +141,7 @@ class ScreenshotsTest {
 
     private fun populatedState(draft: String = ""): ConversationUiState =
         ConversationUiState(
-            hostLabel = "office-pc.tail8ccade.ts.net",
+            hostLabel = "your-host.tailnet.ts.net",
             items = populatedItems,
             draft = draft,
         )
@@ -238,10 +243,24 @@ class ScreenshotsTest {
 
     private val settingsState =
         SettingsUiState(
-            serverUrl = "https://office-pc.tail8ccade.ts.net/nanoclaw",
+            serverUrl = "https://your-host.tailnet.ts.net/nanoclaw",
             tokenInput = "",
             hasToken = true,
             testResult = null,
+            ntfy =
+                com.macjuu.nanoclawtalk.settings.NtfyUiState(
+                    serverUrl = "https://ntfy.macjuu.com",
+                    topic = "nanoclaw-example-topic",
+                    username = "ntfy-user",
+                    hasPassword = true,
+                ),
+            themeMode = com.macjuu.nanoclawtalk.settings.ThemeMode.SYSTEM,
+            ttsStatus =
+                com.macjuu.nanoclawtalk.voice.TtsStatus(
+                    available = true,
+                    engine = "Google Speech Services",
+                    englishVoice = true,
+                ),
         )
 
     private fun settings(state: SettingsUiState): @Composable () -> Unit =
@@ -255,7 +274,20 @@ class ScreenshotsTest {
                 onSave = {},
                 onTestConnection = {},
                 onOpenDiagnostics = {},
-                versionLabel = "0.5.0 (5)",
+                onNtfyServerUrlChange = {},
+                onNtfyTopicChange = {},
+                onNtfyUsernameChange = {},
+                onNtfyPasswordChange = {},
+                onNtfyTokenChange = {},
+                onNtfyTest = {},
+                onNtfySave = {},
+                onNtfyClearPassword = {},
+                onNtfyClearToken = {},
+                onThemeModeChange = {},
+                onSpeechRateChange = {},
+                onSpeakPolicyChange = {},
+                onOpenSystemTts = {},
+                versionLabel = "0.6.0 (6)",
             )
         }
 
@@ -264,6 +296,10 @@ class ScreenshotsTest {
 
     @Test
     fun settingsDark() = shoot("settings-dark", dark = true, content = settings(settingsState))
+
+    @Test
+    @Config(qualifiers = "w392dp-h2100dp-xhdpi")
+    fun settingsFullDark() = shoot("settings-full-dark", dark = true, content = settings(settingsState))
 
     @Test
     fun settingsTokenShownWithResultDark() =
@@ -276,14 +312,15 @@ class ScreenshotsTest {
                         tokenInput = "example-token-value",
                         tokenVisible = true,
                         testResult = com.macjuu.nanoclawtalk.settings.ConnectionTestResult.OK,
+                        themeMode = com.macjuu.nanoclawtalk.settings.ThemeMode.DARK,
                     ),
                 ),
         )
 
     private val diagnosticsSnapshot =
         DiagnosticsSnapshot(
-            appVersionName = "0.5.0",
-            appVersionCode = 5,
+            appVersionName = "0.6.0",
+            appVersionCode = 6,
             manufacturer = "samsung",
             model = "SM-S928B",
             androidRelease = "16",

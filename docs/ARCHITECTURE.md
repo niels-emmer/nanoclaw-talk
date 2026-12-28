@@ -36,7 +36,8 @@ component view.
 ### Components
 
 - **App (`:app`)** — single module. `settings/` owns the host URL and the sealed access
-  token. `diagnostics/` renders the app/device facts and the share-sheet report. `ui/` holds
+  token plus the appearance/voice preferences and the notification (ntfy) settings
+  (`SettingsRepository`, `NtfyApi`, `SettingsViewModel`/`SettingsScreen`). `diagnostics/` renders the app/device facts and the share-sheet report. `ui/` holds
   the root state switch, conversation screen and row/day helpers; `ui/theme` is the fixed
   "Technical" design system (slate/cyan palette, bundled Inter, monospace labels, 12 dp
   radii) and `ui/components` the shared component library. `di/` is the Hilt composition
@@ -150,6 +151,14 @@ URL.
   snackbar. Diagnostics: App/Voice/Report cards built from one formatter, Copy + Share.
   Splash screen and adaptive icon use the brand mark; Roborazzi goldens in
   `app/src/test/screenshots/` are verified by the normal test gate.
+- **Settings (Slice 6, v0.6.0)** — Connection card (host URL + sealed token, inline
+  validation, Test = events endpoint, Save → conversation + snackbar); Notifications card
+  (ntfy server/topic/username/password/token, secrets Keystore-sealed, Test publishes one
+  opaque notification through `NtfyApi` with bearer/Basic auth, Save, clear stored secret);
+  Voice card (`TtsProbe` engine status + English voice check, speech-rate slider applied by
+  `VoiceSpeaker`, Speak-replies policy — Always / Not in silent mode or DND / Never — read by
+  `ReplyAnnouncer`, system TTS settings shortcut); Appearance card (System / Light / Dark,
+  persisted and applied in `MainActivity`); About card.
 
 ## Utilities
 

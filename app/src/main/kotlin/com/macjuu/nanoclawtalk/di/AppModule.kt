@@ -14,6 +14,9 @@ import com.macjuu.nanoclawtalk.data.ThreadRepository
 import com.macjuu.nanoclawtalk.ptt.PttSendSink
 import com.macjuu.nanoclawtalk.settings.AndroidKeystoreCipher
 import com.macjuu.nanoclawtalk.settings.CredentialCipher
+import com.macjuu.nanoclawtalk.settings.NtfyApi
+import com.macjuu.nanoclawtalk.voice.AndroidTtsProbe
+import com.macjuu.nanoclawtalk.voice.TtsProbe
 import com.macjuu.nanoclawtalk.work.WorkManagerSendScheduler
 import dagger.Module
 import dagger.Provides
@@ -54,6 +57,16 @@ object AppModule {
     @Provides
     @Singleton
     fun provideMobileApi(httpClient: HttpClient): MobileApi = MobileApi(httpClient)
+
+    @Provides
+    @Singleton
+    fun provideNtfyApi(httpClient: HttpClient): NtfyApi = NtfyApi(httpClient)
+
+    @Provides
+    @Singleton
+    fun provideTtsProbe(
+        @ApplicationContext context: Context,
+    ): TtsProbe = AndroidTtsProbe(context)
 
     @Provides
     fun providePttSendSink(repository: ThreadRepository): PttSendSink = PttSendSink { text -> repository.send(text) }

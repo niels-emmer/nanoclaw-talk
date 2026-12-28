@@ -65,6 +65,12 @@ scripts/secret-scan.sh                            # scan tracked files for crede
 - **`spotlessApply` inside the container cannot fix your working tree** — use `scripts/android-build.sh fix`.
 - **A backticked Kotlin test name cannot contain `:`** (nor `. ; [ ] / < >`) — JVM identifier rules.
 - **Strings are externalised** — English default + Dutch (`values-nl`).
+- **Settings holds more than the host**: `SettingsRepository` also owns `theme_mode`
+  (System/Light/Dark, applied in `MainActivity`), `speech_rate` (0.7–1.5, applied by
+  `VoiceSpeaker`), `speak_policy` (ALWAYS/NOT_SILENT/NEVER, read by `ReplyAnnouncer`) and the
+  ntfy settings (server/topic/username; password and token sealed with the Keystore cipher).
+  `NtfyApi` only performs the Test publish — the ntfy app subscribes, the host publishes
+  completion pings. `AndroidTtsProbe` reports TTS engine availability for the Voice card.
 - **Theme is the fixed "Technical" brand palette** (D13): `ui/theme` tokens (`AppTheme.colors`
   for bubbles/code/status/orb), bundled Inter (OFL) for Latin, monospace labels; no Material
   You dynamic colour. Shared components live in `ui/components`; see `docs/DESIGN.md`.

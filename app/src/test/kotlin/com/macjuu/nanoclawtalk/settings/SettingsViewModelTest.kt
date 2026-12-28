@@ -2,6 +2,8 @@ package com.macjuu.nanoclawtalk.settings
 
 import com.macjuu.nanoclawtalk.data.ApiOutcome
 import com.macjuu.nanoclawtalk.data.MobileApi
+import com.macjuu.nanoclawtalk.voice.TtsProbe
+import com.macjuu.nanoclawtalk.voice.TtsStatus
 import io.ktor.client.engine.mock.respond
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
@@ -62,9 +64,24 @@ class SettingsViewModelTest {
                     headers = headersOf(HttpHeaders.ContentType, "application/json"),
                 )
             },
+        ntfyApi: NtfyApi =
+            mockNtfyApi {
+                respond(
+                    content = """{"id":"x"}""",
+                    status = HttpStatusCode.OK,
+                    headers = headersOf(HttpHeaders.ContentType, "application/json"),
+                )
+            },
+        ttsProbe: TtsProbe = fakeTtsProbe(),
+        repository: SettingsRepository? = null,
     ): SettingsViewModel {
-        val file = File(tempFolder.root, "settings-${UUID.randomUUID()}.preferences_pb")
-        return SettingsViewModel(testSettingsRepository(file, scope), api)
+        val repo =
+            repository
+                ?: testSettingsRepository(
+                    File(tempFolder.root, "settings-${UUID.randomUUID()}.preferences_pb"),
+                    scope,
+                )
+        return SettingsViewModel(repo, api, ntfyApi, ttsProbe)
     }
 
     @Test
@@ -250,5 +267,187 @@ class SettingsViewModelTest {
 
             model.onServerUrlChange("https://host2.test")
             assertNull(model.state.value.testResult)
+        }
+
+    @Test
+    fun `stored ntfy secrets are only reused for the stored server`() =
+        runBlocking {
+            val file = File(tempFolder.root, "settings-${UUID.randomUUID()}.preferences_pb")
+            val repo = testSettingsRepository(file, scope)
+            repo.saveNtfy("https://ntfy.example.com", "nanoclaw-topic", "user", "stored-pass", null)
+            val auths = mutableListOf<String?>()
+            val model =
+                viewModel(
+                    repository = repo,
+                    ntfyApi =
+                        mockNtfyApi { request ->
+                            auths += request.headers["Authorization"]
+                            respond(
+                                content = """{"id":"x"}""",
+                                status = HttpStatusCode.OK,
+                                headers = headersOf(HttpHeaders.ContentType, "application/json"),
+                            )
+                        },
+                )
+            withTimeout(2_000) { model.state.first { it.ntfy.topic == "nanoclaw-topic" } }
+
+            // Same server with blank fields: the stored username+password become Basic auth.
+            model.testNotification()
+            withTimeout(2_000) { model.state.first { it.ntfy.testResult == NtfyTestResult.SENT } }
+            assertTrue(auths.last()?.startsWith("Basic ") == true)
+
+            // A different server with blank credential fields must not receive stored secrets.
+            model.onNtfyServerUrlChange("https://other.example.com")
+            model.testNotification()
+            withTimeout(2_000) { model.state.first { it.ntfy.testResult == NtfyTestResult.SENT && !it.ntfy.testing } }
+            assertEquals(null, auths.last())
+        }
+
+    @Test
+    fun `clearing a field is not overwritten by a later settings emission`() =
+        runBlocking {
+            val file = File(tempFolder.root, "settings-${UUID.randomUUID()}.preferences_pb")
+            val repo = testSettingsRepository(file, scope)
+            repo.save("https://host.test", "tok")
+            val model = viewModel(repository = repo)
+            withTimeout(2_000) { model.state.first { it.serverUrl == "https://host.test" } }
+
+            model.onServerUrlChange("")
+            // Any later DataStore emission (e.g. a theme change) must leave the cleared field empty.
+            repo.setThemeMode(ThemeMode.DARK)
+            withTimeout(2_000) { model.state.first { it.themeMode == ThemeMode.DARK } }
+            assertEquals("", model.state.value.serverUrl)
+        }
+
+    @Test
+    fun `the tts probe result is exposed for the voice card`() =
+        runBlocking {
+            val model =
+                viewModel(
+                    ttsProbe = fakeTtsProbe(TtsStatus(available = false)),
+                )
+            val state = withTimeout(2_000) { model.state.first { it.ttsStatus != null } }
+            assertEquals(false, state.ttsStatus?.available)
+        }
+
+    @Test
+    fun `theme mode speech rate and speak policy persist`() =
+        runBlocking {
+            val repo =
+                testSettingsRepository(File(tempFolder.root, "settings-${UUID.randomUUID()}.preferences_pb"), scope)
+            val model = viewModel(repository = repo)
+
+            model.setThemeMode(ThemeMode.DARK)
+            model.setSpeechRate(1.25f)
+            model.setSpeakPolicy(SpeakPolicy.ALWAYS)
+
+            withTimeout(2_000) { repo.themeMode.first { it == ThemeMode.DARK } }
+            withTimeout(2_000) { repo.speechRate.first { it == 1.25f } }
+            withTimeout(2_000) { repo.speakPolicy.first { it == SpeakPolicy.ALWAYS } }
+            val state = model.state.value
+            assertEquals(ThemeMode.DARK, state.themeMode)
+            assertEquals(1.25f, state.speechRate)
+            assertEquals(SpeakPolicy.ALWAYS, state.speakPolicy)
+
+            // Clamped to the slider range.
+            model.setSpeechRate(9f)
+            assertEquals(SettingsRepository.SPEECH_RATE_MAX, model.state.value.speechRate)
+        }
+
+    @Test
+    fun `notification settings validate server and topic before saving or testing`() =
+        runBlocking {
+            val model = viewModel()
+            model.onNtfyServerUrlChange("http://ntfy.example.com")
+            model.onNtfyTopicChange("topic")
+            model.saveNotifications()
+            assertEquals(NtfyError.INVALID_SERVER, model.state.value.ntfy.error)
+
+            model.onNtfyServerUrlChange("https://ntfy.example.com")
+            model.onNtfyTopicChange("bad topic!")
+            model.testNotification()
+            assertEquals(NtfyError.INVALID_TOPIC, model.state.value.ntfy.error)
+            assertEquals(NtfyTestResult.SETUP, model.state.value.ntfy.testResult)
+        }
+
+    @Test
+    fun `saving notification settings seals the secrets and clears the inputs`() =
+        runBlocking<Unit> {
+            val file = File(tempFolder.root, "settings-${UUID.randomUUID()}.preferences_pb")
+            val repo = testSettingsRepository(file, scope)
+            val model = viewModel(repository = repo)
+            model.onNtfyServerUrlChange(" https://ntfy.example.com/ ")
+            model.onNtfyTopicChange(" nanoclaw-topic ")
+            model.onNtfyUsernameChange("user")
+            model.onNtfyPasswordChange("ntfy-pass")
+            model.onNtfyTokenChange("tk_token")
+            model.saveNotifications()
+
+            val state = withTimeout(2_000) { model.state.first { it.ntfy.saved } }.ntfy
+            assertEquals("https://ntfy.example.com", state.serverUrl)
+            assertEquals("nanoclaw-topic", state.topic)
+            assertEquals("", state.passwordInput)
+            assertEquals("", state.tokenInput)
+            assertTrue(state.hasPassword)
+            assertTrue(state.hasToken)
+            val stored = String(file.readBytes(), Charsets.ISO_8859_1)
+            assertFalse(stored.contains("ntfy-pass"))
+            assertFalse(stored.contains("tk_token"))
+
+            // Clearing the stored token and password updates the flags.
+            model.clearNtfyToken()
+            model.clearNtfyPassword()
+            val cleared = withTimeout(2_000) { model.state.first { !it.ntfy.hasToken && !it.ntfy.hasPassword } }
+            // Clearing a secret must not look like "saved" (which navigates away).
+            assertFalse(cleared.ntfy.saved)
+        }
+
+    @Test
+    fun `testing the notification maps the publish outcome and uses stored secrets when fields are blank`() =
+        runBlocking {
+            val file = File(tempFolder.root, "settings-${UUID.randomUUID()}.preferences_pb")
+            val repo = testSettingsRepository(file, scope)
+            repo.saveNtfy("https://ntfy.example.com", "nanoclaw-topic", "user", "stored-pass", null)
+            var auth = ""
+            var body = ""
+            val model =
+                viewModel(
+                    repository = repo,
+                    ntfyApi =
+                        mockNtfyApi { request ->
+                            auth = request.headers["Authorization"] ?: ""
+                            body = (request.body as io.ktor.http.content.TextContent).text
+                            respond(
+                                content = """{"id":"x"}""",
+                                status = HttpStatusCode.OK,
+                                headers = headersOf(HttpHeaders.ContentType, "application/json"),
+                            )
+                        },
+                )
+            // Flows seed the fields from stored settings; wait for that.
+            withTimeout(2_000) { model.state.first { it.ntfy.topic == "nanoclaw-topic" } }
+            model.testNotification()
+
+            val state = withTimeout(2_000) { model.state.first { it.ntfy.testResult != null } }
+            assertEquals(NtfyTestResult.SENT, state.ntfy.testResult)
+
+            val unauthorized =
+                viewModel(
+                    repository = repo,
+                    ntfyApi =
+                        mockNtfyApi {
+                            respond(
+                                content = """{"error":"unauthorized"}""",
+                                status = HttpStatusCode.Unauthorized,
+                                headers = headersOf(HttpHeaders.ContentType, "application/json"),
+                            )
+                        },
+                )
+            withTimeout(2_000) { unauthorized.state.first { it.ntfy.topic == "nanoclaw-topic" } }
+            unauthorized.testNotification()
+            assertEquals(
+                NtfyTestResult.UNAUTHORIZED,
+                withTimeout(2_000) { unauthorized.state.first { it.ntfy.testResult != null } }.ntfy.testResult,
+            )
         }
 }

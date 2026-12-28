@@ -2,6 +2,8 @@ package com.macjuu.nanoclawtalk.settings
 
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import com.macjuu.nanoclawtalk.data.MobileApi
+import com.macjuu.nanoclawtalk.voice.TtsProbe
+import com.macjuu.nanoclawtalk.voice.TtsStatus
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.MockRequestHandleScope
@@ -47,3 +49,19 @@ internal fun mockMobileApi(handler: suspend MockRequestHandleScope.(HttpRequestD
         }
     return MobileApi(client)
 }
+
+internal fun mockNtfyApi(handler: suspend MockRequestHandleScope.(HttpRequestData) -> HttpResponseData): NtfyApi {
+    val client =
+        HttpClient(MockEngine { request -> handler(request) }) {
+            expectSuccess = false
+            install(ContentNegotiation) { json(Json { ignoreUnknownKeys = true }) }
+        }
+    return NtfyApi(client)
+}
+
+internal fun fakeTtsProbe(
+    status: TtsStatus = TtsStatus(available = true, engine = "Test TTS", englishVoice = true),
+): TtsProbe =
+    TtsProbe {
+        status
+    }

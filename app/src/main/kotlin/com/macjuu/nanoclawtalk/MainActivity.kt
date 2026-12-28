@@ -8,10 +8,15 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.runtime.getValue
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.macjuu.nanoclawtalk.push.PushManager
 import com.macjuu.nanoclawtalk.push.TapToPlaySignal
+import com.macjuu.nanoclawtalk.settings.SettingsRepository
+import com.macjuu.nanoclawtalk.settings.ThemeMode
 import com.macjuu.nanoclawtalk.ui.DeepLinkBus
 import com.macjuu.nanoclawtalk.ui.NanoClawTalkRoot
 import com.macjuu.nanoclawtalk.ui.theme.NanoClawTalkTheme
@@ -29,13 +34,23 @@ class MainActivity : ComponentActivity() {
     @Inject
     lateinit var tapToPlaySignal: TapToPlaySignal
 
+    @Inject
+    lateinit var settingsRepository: SettingsRepository
+
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
         handleIntent(intent)
         requestNotificationPermissionIfNeeded()
         setContent {
-            NanoClawTalkTheme {
+            val themeMode by settingsRepository.themeMode.collectAsStateWithLifecycle(initialValue = ThemeMode.SYSTEM)
+            val darkTheme =
+                when (themeMode) {
+                    ThemeMode.SYSTEM -> isSystemInDarkTheme()
+                    ThemeMode.LIGHT -> false
+                    ThemeMode.DARK -> true
+                }
+            NanoClawTalkTheme(darkTheme = darkTheme) {
                 NanoClawTalkRoot(openConversationRequests = deepLinkBus.opens)
             }
         }
