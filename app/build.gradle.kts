@@ -47,8 +47,8 @@ android {
         applicationId = "com.macjuu.nanoclawtalk"
         minSdk = 31
         targetSdk = 36
-        versionCode = 9
-        versionName = "0.6.3"
+        versionCode = 10
+        versionName = "0.6.4"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         // Agreed device floor: arm64-v8a only. Enforced here so no dependency can quietly
         // reintroduce 32-bit or x86 native libraries.

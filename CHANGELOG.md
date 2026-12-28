@@ -6,6 +6,19 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.6.4] — 2026-12-28
+
+Settings fix from the v0.6.3 phone check.
+
+### Fixed
+
+- **Host-prefilled ntfy fields survive unrelated setting changes.** Changing the TTS engine
+  (or theme, speech rate, policy) writes to the same DataStore and re-emitted the stored ntfy
+  settings, which were blank locally and therefore wiped the host-prefilled server/topic
+  fields on the next Settings visit. The fields now keep a host-prefilled non-blank value
+  across emissions; user-touched fields (including an intentional clear) still keep what the
+  user entered.
+
 ## [0.6.3] — 2026-12-28
 
 Settings voice fix from the v0.6.2 phone check.
