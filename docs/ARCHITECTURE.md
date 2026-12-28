@@ -154,8 +154,11 @@ URL.
 - **Settings (Slice 6, v0.6.0)** — Connection card (host URL + sealed token, inline
   validation, Test = events endpoint, Save → conversation + snackbar); Notifications card
   (ntfy server/topic/username/password/token, secrets Keystore-sealed, Test publishes one
-  opaque notification through `NtfyApi` with bearer/Basic auth, Save, clear stored secret);
-  Voice card (`TtsProbe` engine status + English voice check, speech-rate slider applied by
+  opaque notification through `NtfyApi` with bearer/Basic auth, Save, clear stored secret;
+  prefilled from the host's `GET /webhook/mobile/notifications` — bearer-authed — without
+  overwriting local values, token kept masked until Save);
+  Voice card (`TtsProbe` follows the system default synth (`TTS_DEFAULT_SYNTH`) for engine
+  status + English voice check, speech-rate slider applied by
   `VoiceSpeaker`, Speak-replies policy — Always / Not in silent mode or DND / Never — read by
   `ReplyAnnouncer`, system TTS settings shortcut); Appearance card (System / Light / Dark,
   persisted and applied in `MainActivity`); About card.

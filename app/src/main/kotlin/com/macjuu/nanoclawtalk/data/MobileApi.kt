@@ -70,6 +70,20 @@ data class PushRegistrationResponse(
     val ok: Boolean = true,
 )
 
+/** The ntfy settings the host is configured with (GET /webhook/mobile/notifications). */
+@Serializable
+data class HostNtfyConfig(
+    val server: String? = null,
+    val topic: String? = null,
+    val token: String? = null,
+    val username: String? = null,
+)
+
+@Serializable
+data class NotificationsConfigResponse(
+    val ntfy: HostNtfyConfig? = null,
+)
+
 /** Result of one call to the host, with the failure kinds the UI treats differently. */
 sealed interface ApiOutcome<out T> {
     data class Success<T>(
@@ -136,6 +150,17 @@ class MobileApi(
                 header(HttpHeaders.Authorization, "Bearer $token")
                 contentType(ContentType.Application.Json)
                 setBody(PushRegistrationRequest(transport = "unifiedpush", endpoint = endpoint))
+            }
+        }
+
+    /** The host's current ntfy settings, used to prefill the Notifications card. */
+    suspend fun notificationsConfig(
+        baseUrl: String,
+        token: String,
+    ): ApiOutcome<NotificationsConfigResponse> =
+        execute {
+            http.get(baseUrl.trimEnd('/') + "/webhook/mobile/notifications") {
+                header(HttpHeaders.Authorization, "Bearer $token")
             }
         }
 

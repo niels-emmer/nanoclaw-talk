@@ -144,4 +144,5 @@
     <string name="settings_theme_system">Systeem</string>
     <string name="settings_theme_light">Licht</string>
     <string name="settings_theme_dark">Donker</string>
+    <string name="settings_ntfy_token_from_host">Geladen van je host — sla op om het op dit toestel te bewaren</string>
 </resources>
