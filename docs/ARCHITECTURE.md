@@ -1,9 +1,11 @@
 # Architecture
 
-> Status: **Slices 0–2, 4 and 5 built** (foundations; async transport + text chat; voice;
-> UI/design overhaul; hardware-key PTT + wake-and-speak). Sections marked *(Slice 3)* describe
-> work not in the code yet. Decisions and rejected alternatives are in
-> [`decision-log.md`](decision-log.md); the visual system is described in
+> Status: **all feature work through v0.6.4 is built** — foundations, async transport + text
+> chat, voice, UI/design overhaul, hardware-key PTT + wake-and-speak, and the settings polish
+> (ntfy prefill + test publish, voice controls incl. TTS engine picker, theme switcher). The
+> only open work item is the Slice 3 manual daily-driver soak
+> ([`hardening-checklist.md`](hardening-checklist.md)). Decisions and rejected alternatives
+> are in [`decision-log.md`](decision-log.md); the visual system is described in
 > [`DESIGN.md`](DESIGN.md).
 
 ## System shape
@@ -138,9 +140,9 @@ URL.
   the emoji as a small pill under the target bubble; a reaction event echoed by the host is
   stored as a reaction row in `messages` (v2 columns via `MIGRATION_1_2`) and rendered as the
   badge, never as a bubble. The newest reaction on a reply is the badge; the same emoji again
-  is a no-op; a failed reaction gets an error-outlined badge that taps to retry; an echoed reaction keeps "working…"
-  up until Marvin's reply arrives. Everything lives in `Reactions.kt` (allowlist, meanings,
-  text).
+  is a no-op; a failed reaction gets an error-outlined badge that taps to retry; an echoed
+  reaction keeps "working…" up until Marvin's reply arrives. Everything lives in
+  `Reactions.kt` (allowlist, meanings, text).
 - **Cursor sync** — the app stores `next_cursor`; on resume or notification tap it replays
   everything after it. Zero lost chunks, zero duplicate submissions.
 - **Follow-ups while busy** — messages queue on the host; the input never locks. Progress is
@@ -178,17 +180,19 @@ URL.
   snackbar. Diagnostics: App/Voice/Report cards built from one formatter, Copy + Share.
   Splash screen and adaptive icon use the brand mark; Roborazzi goldens in
   `app/src/test/screenshots/` are verified by the normal test gate.
-- **Settings (Slice 6, v0.6.0)** — Connection card (host URL + sealed token, inline
+- **Settings (v0.6.x)** — Connection card (host URL + sealed token, inline
   validation, Test = events endpoint, Save → conversation + snackbar); Notifications card
   (ntfy server/topic/username/password/token, secrets Keystore-sealed, Test publishes one
   opaque notification through `NtfyApi` with bearer/Basic auth, Save, clear stored secret;
   prefilled from the host's `GET /webhook/mobile/notifications` — bearer-authed — without
-  overwriting local values, token kept masked until Save);
+  overwriting local values and kept across unrelated preference writes, token masked until
+  Save);
   Voice card (`TtsProbe` lists installed engines, follows the system default synth unless the
   user picked an engine (`tts_engine` preference, applied by `VoiceSpeaker` with a one-shot
   fallback), reports engine status + English voice, speech-rate slider applied by
   `VoiceSpeaker`, Speak-replies policy — Always / Not in silent mode or DND / Never — read by
-  `ReplyAnnouncer`, system TTS settings shortcut); Appearance card (System / Light / Dark,
+  `ReplyAnnouncer`, TTS engine picker — System default or an installed engine, persisted as
+  `tts_engine` — system TTS settings shortcut); Appearance card (System / Light / Dark,
   persisted and applied in `MainActivity`); About card.
 
 ## Utilities
@@ -197,17 +201,22 @@ URL.
   job state (status events), not from the telemetry dashboard.
 - **No approval surface** in v1: OneCLI approval prompts are handled on the host's other
   channels.
+- **Landing page** — `site/` is a static GitHub Pages page (no build step, no CDN) deployed by
+  `.github/workflows/pages.yml` at <https://niels-emmer.github.io/nanoclaw-talk/>; its hero
+  download button points at the latest GitHub release. README structure/link checks run in
+  `.github/workflows/readme.yml` (`scripts/check-readme.sh`).
 
 ## Slices and gates
 
 | Slice | Scope | Gate |
 |---|---|---|
 | **0 — Foundations** (built) | Scaffold, toolchain image, CI, release workflow, settings, diagnostics placeholder | CI green; signed APK on GitHub Releases installs and launches on the S24 |
-| **1 — Transport + text chat** | `mobile` adapter + tailnet serve; Room queue, cursor sync, chat UI, retry, idempotency; ntfy user/topic/ACL + opaque publish; deep link | Mock endpoint sleeping 12 min, dropping TCP mid-flight, emitting a completion ping → zero duplicates, zero lost chunks; real text round trip; airplane-mode mid-turn resumes; notification tap lands on the reply; follow-up while busy queues |
+| **1 — Transport + text chat** (built) | `mobile` adapter + tailnet serve; Room queue, cursor sync, chat UI, retry, idempotency; ntfy user/topic/ACL + opaque publish; deep link | Mock endpoint sleeping 12 min, dropping TCP mid-flight, emitting a completion ping → zero duplicates, zero lost chunks; real text round trip; airplane-mode mid-turn resumes; notification tap lands on the reply; follow-up while busy queues |
 | **2 — Voice** (built) | Tap-to-talk + VAD auto-stop, mic FGS, on-device STT, editable transcript, TTS, playback FGS, release engines after turn | Real NL and EN voice round trips on the S24; mic FGS ends on stop; nothing held while waiting; latency/memory captured in Diagnostics and accepted |
 | **3 — Hardening → daily driver** | Airplane-mode and Wi-Fi↔5G toggles, force-stop mid-turn, 20 consecutive voice turns, reinstall restores history, 401/unreachable states | Two weeks daily driver with zero lost/duplicated turns; then retire the Tasker channel token |
 | **4 — UI/design overhaul** (built) | "Technical" design system, component library, screen rebuilds, splash/icon, a11y/i18n, Roborazzi goldens | Gate green with screenshot verify; S24 looks designed; v0.4.0 |
 | **5 — PTT + wake-and-speak** (built) | PTT activity + alias/shortcut/deep link; UnifiedPush via ntfy; single `ReplyAnnouncer`; host push route + publisher fallback; threat model | S24: hardware trigger → PTT → auto-send; locked phone reply spoken with no touch; no double-speak; silent/DND silent; tap-to-play; v0.5.0 |
+| **6 — Settings polish** (built) | Notifications card with host-prefilled ntfy settings and test publish; Voice card (TTS status, engine picker, speech rate, speak policy, system TTS settings); Appearance theme switcher; host notifications config route | Gate green with 22 goldens verified; S24 checks; v0.6.0–v0.6.4 |
 
 ## Trust boundaries
 

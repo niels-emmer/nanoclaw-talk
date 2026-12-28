@@ -353,6 +353,16 @@ class SettingsViewModelTest {
             assertTrue(state.ntfy.tokenFromHost)
             assertFalse(state.ntfy.hasToken)
 
+            // An unrelated settings write (e.g. changing the TTS engine) triggers a fresh
+            // DataStore emission; the host-prefilled ntfy fields must survive it.
+            model.setTtsEngine("com.google.android.tts")
+            withTimeout(2_000) { model.state.first { it.ttsEngine == "com.google.android.tts" } }
+            assertEquals("https://ntfy.host.test", model.state.value.ntfy.serverUrl)
+            assertEquals("host-topic", model.state.value.ntfy.topic)
+            assertEquals("host-user", model.state.value.ntfy.username)
+            assertEquals("tk_host_write", model.state.value.ntfy.tokenInput)
+            assertTrue(model.state.value.ntfy.tokenFromHost)
+
             // Typing a token clears the from-host hint; saving stores it.
             model.onNtfyTokenChange("tk_mine")
             assertFalse(model.state.value.ntfy.tokenFromHost)

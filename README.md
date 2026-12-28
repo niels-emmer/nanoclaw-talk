@@ -79,13 +79,13 @@ truth.
    in the phone browser (allow "install unknown apps" for the browser once).
 2. Prepare your NanoClaw host: the `mobile` channel adapter, a `tailscale serve` route, and an
    ntfy user/topic — follow
-   [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md#what-the-phone-needs-from-the-host-slice-1).
+   [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md#what-the-phone-needs-from-the-host).
 3. In the app: **Settings → Connection** — server URL (e.g.
    `https://your-host.tailnet.ts.net/nanoclaw`) and the host's `MOBILE_AUTH_TOKEN`; press
    **Test**, then **Save**.
-4. **Settings → Notifications** — ntfy server, topic and credentials; press **Test** to publish
-   a test notification, then **Save**. Make the ntfy app the UnifiedPush distributor and set its
-   battery to unrestricted.
+4. **Settings → Notifications** — the server, topic and publish token are prefilled from your
+   host; press **Test** to publish a test notification, then **Save** to store the token on the
+   device. Make the ntfy app the UnifiedPush distributor and set its battery to unrestricted.
 5. Optional: map **Talk** to a side-button gesture (Modes & Routines / Routines+ or RegiStar)
    for lock-screen push-to-talk.
 
@@ -131,8 +131,8 @@ later runs reuse it. Artefacts land where a normal Gradle build would put them
 | Setting | Where | Notes |
 |---|---|---|
 | Server URL + access token | Settings → Connection | HTTPS off loopback; token sealed with a Keystore AES-GCM key, excluded from backup; **Test** calls the events endpoint |
-| ntfy server, topic, username, password, access token | Settings → Notifications | Secrets sealed; **Test** publishes one opaque test notification via `NtfyApi` (bearer or Basic auth); clear-stored actions |
-| Text-to-speech status, speech rate, Speak replies | Settings → Voice | Engine/English-voice probe, 0.7×–1.5× rate, policy Always / Not in silent mode or DND / Never, system TTS settings shortcut |
+| ntfy server, topic, username, password, access token | Settings → Notifications | Prefilled from the host's `GET /webhook/mobile/notifications` (token masked until Save, local values never overwritten); secrets sealed; **Test** publishes one opaque notification via `NtfyApi` (bearer or Basic auth); clear-stored actions |
+| TTS engine, speech rate, Speak replies | Settings → Voice | Engine picker (System default + every installed TTS engine, used for probe and speech), 0.7×–1.5× rate, policy Always / Not in silent mode or DND / Never, system TTS settings shortcut |
 | Theme | Settings → Appearance | System / Light / Dark, persisted and applied on launch |
 
 ## Usage
