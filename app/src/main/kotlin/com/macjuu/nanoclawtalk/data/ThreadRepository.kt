@@ -26,6 +26,12 @@ data class ChatItem(
     val seq: Long? = null,
     /** Server timestamp (ISO-8601) for synced messages; null for a local pending turn. */
     val timestamp: String? = null,
+    /** Emoji shown as a badge on this bubble; null = no reaction. Reactions are never bubbles. */
+    val reaction: String? = null,
+    /** SENDING while the reaction turn is still queued/in flight; FAILED when it could not be sent. */
+    val reactionPending: PendingVisual? = null,
+    /** True on the last reply when the newest server event is a reaction: Marvin's reply is still due. */
+    val awaitingReply: Boolean = false,
 )
 
 sealed interface SyncStatus {
@@ -79,33 +85,62 @@ class ThreadRepository
         val items: Flow<List<ChatItem>> =
             combine(dao.messages(), dao.pendingTurns()) { messages, pending ->
                 val serverKeys = messages.mapNotNull { it.clientKey }.toSet()
+                // Latest confirmed reaction per target reply, from the echoed user events.
+                val confirmed =
+                    messages
+                        .filter { it.reactionEmoji != null && it.reactionTargetSeq != null }
+                        .groupBy { it.reactionTargetSeq!! }
+                        .mapValues { (_, rows) -> rows.maxBy { it.seq }.reactionEmoji!! }
+                // An un-submitted or in-flight reaction turn overlays its target until the echo lands.
+                val pendingReactions =
+                    pending
+                        .filter { it.reactionEmoji != null && it.reactionTargetSeq != null }
+                        .groupBy { it.reactionTargetSeq!! }
+                        .mapValues { (_, turns) -> turns.maxBy { it.createdAt } }
+                val newest = messages.maxByOrNull { it.seq }
+                val newestReplySeq = messages.filter { it.type == "reply" }.maxOfOrNull { it.seq }
+                // Thread-level "a reply is due": the newest event is a reaction to the newest
+                // reply. A reaction to an older reply (or an unanswered reaction) has no bubble
+                // to anchor the indicator to, so it does not set awaitingReply on another one.
+                val waitingOnReaction =
+                    newest != null &&
+                        newest.type == "user" &&
+                        newest.reactionEmoji != null &&
+                        newestReplySeq != null &&
+                        newest.reactionTargetSeq == newestReplySeq &&
+                        newest.seq > newestReplySeq
                 val fromServer =
-                    messages.map { message ->
-                        ChatItem(
-                            key = "m-${message.seq}",
-                            sender = if (message.type == "user") Sender.USER else Sender.REPLY,
-                            text = message.text,
-                            seq = message.seq,
-                            timestamp = message.timestamp,
-                        )
-                    }
+                    messages
+                        .filter { it.reactionEmoji == null }
+                        .map { message ->
+                            val overlay = pendingReactions[message.seq]
+                            ChatItem(
+                                key = "m-${message.seq}",
+                                sender = if (message.type == "user") Sender.USER else Sender.REPLY,
+                                text = message.text,
+                                seq = message.seq,
+                                timestamp = message.timestamp,
+                                reaction = overlay?.reactionEmoji ?: confirmed[message.seq],
+                                reactionPending = overlay?.let { visualFor(it.status) },
+                            )
+                        }
                 val fromPending =
                     pending
-                        .filter { it.idempotencyKey !in serverKeys }
+                        .filter { it.idempotencyKey !in serverKeys && it.reactionTargetSeq == null }
                         .map { turn ->
                             ChatItem(
                                 key = "p-${turn.idempotencyKey}",
                                 sender = Sender.USER,
                                 text = turn.text,
-                                pending =
-                                    if (turn.status == PendingStatus.FAILED) {
-                                        PendingVisual.FAILED
-                                    } else {
-                                        PendingVisual.SENDING
-                                    },
+                                pending = visualFor(turn.status),
                             )
                         }
-                fromServer + fromPending
+                val all = fromServer + fromPending
+                if (waitingOnReaction && all.lastOrNull()?.sender == Sender.REPLY) {
+                    all.dropLast(1) + all.last().copy(awaitingReply = true)
+                } else {
+                    all
+                }
             }
 
         /**
@@ -128,6 +163,57 @@ class ThreadRepository
             return key
         }
 
+        /**
+         * React to a reply with one of the fixed emoji. Queues a turn like [send]: the agent
+         * gets a readable text (with the reply it points at), the structured reaction rides on
+         * the wire for the host to echo back onto the bubble. Returns null when the emoji is
+         * not allowed, the target is not a cached reply, or the target already carries it.
+         */
+        suspend fun react(
+            targetSeq: Long,
+            emoji: String,
+        ): String? {
+            if (!Reactions.isValid(emoji)) return null
+            val target = dao.message(targetSeq) ?: return null
+            if (target.type != "reply" || target.seq <= 0) return null
+            // The newest reaction turn for this target (or the confirmed echo) decides:
+            //  - same emoji, not failed: nothing to send;
+            //  - same emoji, failed: retry it under its own key;
+            //  - different emoji: a failed turn's key is reused (it never reached the host);
+            //    a queued or submitted turn gets a fresh key, because WorkManager KEEP would
+            //    not restart a running worker for the same key and the idempotent host would
+            //    answer the old key with the old turn — the new pick would be lost.
+            val pending =
+                dao
+                    .pendingTurnsOnce()
+                    .filter { it.reactionTargetSeq == targetSeq }
+                    .maxByOrNull { it.createdAt }
+            val current = pending?.reactionEmoji ?: dao.latestReactionEvent(targetSeq)?.reactionEmoji
+            if (current == emoji) {
+                if (pending?.status != PendingStatus.FAILED) return null
+                dao.updatePendingTurn(pending.idempotencyKey, PendingStatus.QUEUED, null, null)
+                scheduler.enqueue(pending.idempotencyKey, replace = true)
+                return pending.idempotencyKey
+            }
+            val reuse = pending?.takeIf { it.status == PendingStatus.FAILED }
+            if (pending != null && reuse == null && pending.status == PendingStatus.QUEUED) {
+                dao.deletePendingTurn(pending.idempotencyKey)
+            }
+            val key = reuse?.idempotencyKey ?: UUID.randomUUID().toString()
+            dao.upsertPendingTurn(
+                PendingTurnEntity(
+                    idempotencyKey = key,
+                    text = Reactions.messageText(emoji, targetSeq, target.text),
+                    createdAt = reuse?.createdAt ?: Instant.now().toString(),
+                    status = PendingStatus.QUEUED,
+                    reactionEmoji = emoji,
+                    reactionTargetSeq = targetSeq,
+                ),
+            )
+            scheduler.enqueue(key, replace = reuse != null)
+            return key
+        }
+
         /** Attempt one pending turn. Called by the worker; returns whether WorkManager should retry. */
         suspend fun processPendingTurn(key: String): ProcessResult {
             val turn = dao.pendingTurn(key) ?: return ProcessResult.DONE
@@ -142,11 +228,15 @@ class ThreadRepository
                 _syncStatus.value = SyncStatus.NeedsSetup
                 return ProcessResult.PERMANENT
             }
+            val reaction =
+                turn.reactionEmoji?.let { emoji ->
+                    turn.reactionTargetSeq?.let { targetSeq -> ReactionDto(emoji, targetSeq) }
+                }
             val outcome =
                 api.submit(
                     settings.serverBaseUrl,
                     token,
-                    SubmitRequest(turn.idempotencyKey, turn.text, turn.createdAt),
+                    SubmitRequest(turn.idempotencyKey, turn.text, turn.createdAt, reaction),
                 )
             return when (outcome) {
                 is ApiOutcome.Success -> {
@@ -256,12 +346,21 @@ class ThreadRepository
                 events
                     .filter { it.type == "user" || it.type == "reply" }
                     .map { event ->
+                        // A reaction event is cached too (as a `user` row with the reaction
+                        // columns) so replay reconstructs the badge; the items flow keeps it
+                        // out of the bubble list. Re-validate the echoed emoji against the
+                        // fixed set so a misbehaving host cannot put arbitrary text on a
+                        // bubble; an invalid reaction degrades to a plain message.
+                        val reaction =
+                            event.reaction?.takeIf { Reactions.isValid(it.emoji) && it.targetSeq > 0 }
                         MessageEntity(
                             seq = event.seq,
                             type = event.type,
                             text = event.text,
                             timestamp = event.timestamp,
                             clientKey = event.clientKey,
+                            reactionEmoji = reaction?.emoji,
+                            reactionTargetSeq = reaction?.targetSeq,
                         )
                     }
             if (messages.isNotEmpty()) dao.upsertMessages(messages)
@@ -273,6 +372,9 @@ class ThreadRepository
                 .mapNotNull { it.clientKey }
                 .forEach { dao.deletePendingTurn(it) }
         }
+
+        private fun visualFor(status: String): PendingVisual =
+            if (status == PendingStatus.FAILED) PendingVisual.FAILED else PendingVisual.SENDING
 
         enum class ProcessResult { DONE, RETRY, PERMANENT }
 

@@ -5,10 +5,12 @@ import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTouchInput
 import com.macjuu.nanoclawtalk.data.ChatItem
 import com.macjuu.nanoclawtalk.data.PendingVisual
 import com.macjuu.nanoclawtalk.data.Sender
@@ -46,6 +48,7 @@ class ConversationScreenTest {
         onOpenSettings: () -> Unit = {},
         onOpenDiagnostics: () -> Unit = {},
         onRetry: () -> Unit = {},
+        onReact: (Long, String) -> Unit = { _, _ -> },
     ) {
         compose.setContent {
             NanoClawTalkTheme(darkTheme = false) {
@@ -57,6 +60,7 @@ class ConversationScreenTest {
                     onSend = onSend,
                     onOrbClick = onOrbClick,
                     onRetry = onRetry,
+                    onReact = onReact,
                 )
             }
         }
@@ -207,6 +211,75 @@ class ConversationScreenTest {
 
         compose.onNodeWithText("Not sent.").assertIsDisplayed()
         compose.onNodeWithText("Retry").performClick()
+        compose.waitForIdle()
+        assertTrue(retried)
+    }
+
+    @Test
+    fun `long-pressing a reply opens the reaction bar and picking an emoji reports it`() {
+        var reacted: Pair<Long, String>? = null
+        show(
+            ConversationUiState(
+                hostLabel = "host.test",
+                items = listOf(ChatItem("m-3", Sender.REPLY, "hi there", seq = 3)),
+            ),
+            onReact = { seq, emoji -> reacted = seq to emoji },
+        )
+
+        compose.onNodeWithContentDescription("👍 Good bot").assertDoesNotExist()
+        compose.onNodeWithText("hi there").performTouchInput { longClick() }
+        compose.waitForIdle()
+        compose.onNodeWithContentDescription("👍 Good bot").assertIsDisplayed().performClick()
+        compose.waitForIdle()
+
+        assertEquals(3L to "👍", reacted)
+        compose.onNodeWithContentDescription("👍 Good bot").assertDoesNotExist()
+    }
+
+    @Test
+    fun `long-pressing a user bubble does not open the reaction bar`() {
+        show(
+            ConversationUiState(
+                hostLabel = "host.test",
+                items =
+                    listOf(
+                        ChatItem("m-2", Sender.USER, "hello", seq = 2),
+                        ChatItem("m-3", Sender.REPLY, "hi there", seq = 3),
+                    ),
+            ),
+        )
+
+        compose.onNodeWithText("hello").performTouchInput { longClick() }
+        compose.waitForIdle()
+
+        compose.onNodeWithContentDescription("👍 Good bot").assertDoesNotExist()
+    }
+
+    @Test
+    fun `a settled reaction renders a badge and a failed reaction retries on tap`() {
+        var retried = false
+        show(
+            ConversationUiState(
+                hostLabel = "host.test",
+                items =
+                    listOf(
+                        ChatItem("m-2", Sender.REPLY, "first reply", seq = 2, reaction = "✅"),
+                        ChatItem(
+                            "m-3",
+                            Sender.REPLY,
+                            "second reply",
+                            seq = 3,
+                            reaction = "👍",
+                            reactionPending = PendingVisual.FAILED,
+                        ),
+                    ),
+                hasFailed = true,
+            ),
+            onRetry = { retried = true },
+        )
+
+        compose.onNodeWithContentDescription("Reacted ✅").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Reaction not sent — tap to retry").performClick()
         compose.waitForIdle()
         assertTrue(retried)
     }

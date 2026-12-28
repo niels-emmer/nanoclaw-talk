@@ -220,3 +220,33 @@ bound). System default stays the initial value (null preference).
 
 *Rejected:* only reading `TTS_DEFAULT_SYNTH` (unreliable on One UI); replacing the system
 settings shortcut (it stays for engine preferences/language/voice data).
+
+## D18 — Message reactions: four fixed emoji, sent as a hidden text turn + echoed field (2026-12-28)
+
+Feature request: long-press a reply from Marvin to react with a fixed set — 👍 good bot,
+👎 bad bot, ✅ agree / confirm, ❓ I do not understand — as a one-tap response, shown as an
+emoji badge on the bubble, with the equivalent text sent to the agent hidden from the chat.
+Design: a reaction is an ordinary user turn. The app sends a readable text for the agent
+(`Reacted 👍 (good bot) to your message #142: "<160-char excerpt>"`) plus an optional structured
+`reaction: { emoji, target_seq }` on `POST /webhook/mobile/messages`; the host validates the
+object (fixed allowlist, positive integer target), stores it on the inbound row and echoes it
+on the `user` event. The app caches the echoed event as a `messages` row with reaction columns
+(Room v2, `MIGRATION_1_2`) and renders the latest reaction per target as a pill under the
+bubble instead of a bubble, so history replay/reinstall reconstructs it. The reaction turn
+rides the existing pending-turn queue (retry/idempotency, WorkManager) and counts as a sent
+turn for `sentSinceLaunch`; an echoed reaction keeps the working indicator up until the reply
+arrives (`ChatItem.awaitingReply`). Long-press on a **user** bubble still copies; on an **agent**
+bubble it toggles the reaction bar (4 emoji + Copy, exposed as TalkBack custom actions). Same
+emoji again is a no-op; a different pick replaces an un-submitted turn under the same key, or
+queues a new one after submit. A failed reaction gets an error outline on its badge and taps to retry
+(`retryFailed`).
+
+*Rejected:* app-only text markers without a host echo (a reinstall would resurface reactions as
+plain user bubbles, and the contract would live only in the app); free-form emoji reactions
+(the four meanings are the contract Marvin can rely on); metadata-only reactions that do not
+trigger an agent turn (the point is a one-tap reply to Marvin).
+
+*Deferred:* photo/vision messages — feasible (the host's attachment staging and the
+multimodal `opencode/deepseek-v4.1-flash` model exist) but needs a host upload route, the
+`OPENCODE_MODEL_INPUT_MODALITIES=image` flag, agent-runner wiring and an attachment download
+route; tracked for the next slice.

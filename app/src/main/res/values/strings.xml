@@ -65,6 +65,12 @@
     <string name="status_offline">Offline</string>
     <string name="status_setup">Set up</string>
     <string name="conversation_copy">Copy</string>
+    <string name="reaction_good_bot">👍 Good bot</string>
+    <string name="reaction_bad_bot">👎 Bad bot</string>
+    <string name="reaction_confirmed">✅ Agree / confirm</string>
+    <string name="reaction_confused">❓ Don’t understand</string>
+    <string name="reaction_badge">Reacted %1$s</string>
+    <string name="reaction_not_sent">Reaction not sent — tap to retry</string>
     <string name="conversation_empty_hint_type">Type a message below</string>
     <string name="conversation_empty_hint_voice">Or tap the mic to talk</string>
     <string name="conversation_scroll_to_bottom">Scroll to latest</string>

@@ -47,6 +47,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.macjuu.nanoclawtalk.R
+import com.macjuu.nanoclawtalk.data.Sender
 import com.macjuu.nanoclawtalk.data.SyncStatus
 import com.macjuu.nanoclawtalk.data.ThreadRepository
 import com.macjuu.nanoclawtalk.ui.components.AppTopBar
@@ -127,6 +128,7 @@ fun ConversationScreen(
         onSend = viewModel::send,
         onOrbClick = onOrbClick,
         onRetry = viewModel::retryFailed,
+        onReact = viewModel::react,
     )
 }
 
@@ -139,6 +141,7 @@ internal fun ConversationScreenContent(
     onSend: () -> Unit,
     onOrbClick: () -> Unit,
     onRetry: () -> Unit,
+    onReact: (Long, String) -> Unit = { _, _ -> },
     today: LocalDate = LocalDate.now(),
     zone: ZoneId = ZoneId.systemDefault(),
 ) {
@@ -182,7 +185,7 @@ internal fun ConversationScreenContent(
                 if (state.items.isEmpty()) {
                     EmptyState(modifier = Modifier.align(Alignment.Center))
                 } else {
-                    MessageList(rows = rows, working = state.working, onRetry = onRetry)
+                    MessageList(rows = rows, working = state.working, onRetry = onRetry, onReact = onReact)
                 }
             }
             ConversationCards(
@@ -208,6 +211,7 @@ private fun MessageList(
     rows: List<ChatRow>,
     working: Boolean,
     onRetry: () -> Unit,
+    onReact: (Long, String) -> Unit,
 ) {
     val listState = rememberLazyListState()
     val total = rows.size + if (working) 1 else 0
@@ -229,11 +233,16 @@ private fun MessageList(
                     }
 
                     is ChatRow.Message -> {
+                        val item = row.item
                         MessageBubble(
-                            item = row.item,
+                            item = item,
                             onRetry = onRetry,
                             timestampLabel = row.timeLabel,
                             modifier = Modifier.animateItem(),
+                            onReact = { emoji ->
+                                val seq = item.seq
+                                if (seq != null && item.sender == Sender.REPLY) onReact(seq, emoji)
+                            },
                         )
                     }
                 }

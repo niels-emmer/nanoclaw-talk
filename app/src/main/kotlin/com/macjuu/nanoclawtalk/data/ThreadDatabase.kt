@@ -8,9 +8,15 @@ import androidx.room.OnConflictStrategy
 import androidx.room.PrimaryKey
 import androidx.room.Query
 import androidx.room.RoomDatabase
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
 import kotlinx.coroutines.flow.Flow
 
-/** A message that exists on the server, keyed by the session's monotonic seq. */
+/**
+ * A message that exists on the server, keyed by the session's monotonic seq. A `user` event
+ * that was a reaction is stored too, with [reactionEmoji] and [reactionTargetSeq] set; the
+ * conversation renders it as a badge on the target instead of a bubble.
+ */
 @Entity(tableName = "messages")
 data class MessageEntity(
     @PrimaryKey val seq: Long,
@@ -18,9 +24,14 @@ data class MessageEntity(
     val text: String,
     val timestamp: String,
     val clientKey: String? = null,
+    val reactionEmoji: String? = null,
+    val reactionTargetSeq: Long? = null,
 )
 
-/** A turn the user sent (or is about to send), kept until the server's user event replaces it. */
+/**
+ * A turn the user sent (or is about to send), kept until the server's user event replaces it.
+ * A reaction turn carries the emoji and target seq; it is not shown as a bubble.
+ */
 @Entity(tableName = "pending_turns")
 data class PendingTurnEntity(
     @PrimaryKey val idempotencyKey: String,
@@ -29,6 +40,8 @@ data class PendingTurnEntity(
     val status: String,
     val jobId: String? = null,
     val error: String? = null,
+    val reactionEmoji: String? = null,
+    val reactionTargetSeq: Long? = null,
 )
 
 /** Single-row cursor of the last event seq applied to the local thread. */
@@ -67,6 +80,12 @@ interface ThreadDao {
     @Query("SELECT * FROM pending_turns WHERE idempotencyKey = :key")
     suspend fun pendingTurn(key: String): PendingTurnEntity?
 
+    @Query("SELECT * FROM messages WHERE seq = :seq LIMIT 1")
+    suspend fun message(seq: Long): MessageEntity?
+
+    @Query("SELECT * FROM messages WHERE reactionTargetSeq = :targetSeq ORDER BY seq DESC LIMIT 1")
+    suspend fun latestReactionEvent(targetSeq: Long): MessageEntity?
+
     @Query("SELECT * FROM pending_turns ORDER BY createdAt ASC")
     suspend fun pendingTurnsOnce(): List<PendingTurnEntity>
 
@@ -93,9 +112,22 @@ interface ThreadDao {
 
 @Database(
     entities = [MessageEntity::class, PendingTurnEntity::class, SyncStateEntity::class],
-    version = 1,
+    version = 2,
     exportSchema = false,
 )
 abstract class ThreadDatabase : RoomDatabase() {
     abstract fun threadDao(): ThreadDao
+
+    companion object {
+        /** v2 adds the reaction columns; existing rows keep null (no reaction). */
+        val MIGRATION_1_2: Migration =
+            object : Migration(1, 2) {
+                override fun migrate(db: SupportSQLiteDatabase) {
+                    db.execSQL("ALTER TABLE messages ADD COLUMN reactionEmoji TEXT")
+                    db.execSQL("ALTER TABLE messages ADD COLUMN reactionTargetSeq INTEGER")
+                    db.execSQL("ALTER TABLE pending_turns ADD COLUMN reactionEmoji TEXT")
+                    db.execSQL("ALTER TABLE pending_turns ADD COLUMN reactionTargetSeq INTEGER")
+                }
+            }
+    }
 }
