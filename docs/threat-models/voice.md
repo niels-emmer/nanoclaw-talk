@@ -1,8 +1,9 @@
-# Threat model — Slice 2 (voice)
+# Threat model — voice
 
-Date: 2026-12-27. Scope: microphone capture, on-device speech recognition, text-to-speech
-playback, the two foreground-service types, and the diagnostics added for them.
-Companions: [`slice-0.md`](slice-0.md) and [`slice-1.md`](slice-1.md).
+Scope: microphone capture, on-device speech recognition, text-to-speech playback, the two
+foreground-service types, and the voice diagnostics built for them.
+Companions: [`storage-and-build.md`](storage-and-build.md),
+[`transport.md`](transport.md), [`push-and-ptt.md`](push-and-ptt.md).
 
 ## Assets
 
@@ -17,7 +18,7 @@ Companions: [`slice-0.md`](slice-0.md) and [`slice-1.md`](slice-1.md).
 
 | # | Boundary | Threat | Status |
 |---|---|---|---|
-| 1 | Microphone → app | Audio leaving the device (cloud recognizer, recordings stored) | **Mitigated**: `SpeechRecognizer.createOnDeviceSpeechRecognizer` only (never the default/network recognizer); no audio is recorded, written to disk or sent; the host receives text only, over the Slice 1 transport. |
+| 1 | Microphone → app | Audio leaving the device (cloud recognizer, recordings stored) | **Mitigated**: `SpeechRecognizer.createOnDeviceSpeechRecognizer` only (never the default/network recognizer); no audio is recorded, written to disk or sent; the host receives text only, over the tailnet transport. |
 | 2 | Microphone capture | Recording without the user's knowledge or after they left | **Mitigated**: `RECORD_AUDIO` is requested on the first Talk tap (no launch-time prompt); listening ends automatically on silence (VAD), on a second tap, on error, or when the screen pauses/destroys (`onPaused` → `cancel`). |
 | 3 | Foreground service | Holding `microphone`/`mediaPlayback` beyond the work (battery, Android 15 caps, mic privacy indicator stuck on) | **Mitigated**: `VoiceService` starts `microphone` only between `start()` and the recognizer's result/error/cancel, and `mediaPlayback` only for the utterance; each stop path removes the notification and stops the service when both are inactive. Nothing runs while waiting for the agent. |
 | 4 | TTS output | Speaking content the user did not expect (history, background replies) | **Mitigated**: auto-speak only fires for replies that arrive while the conversation is resumed; the first items emission is a baseline; pausing marks further replies silent. |
@@ -26,7 +27,7 @@ Companions: [`slice-0.md`](slice-0.md) and [`slice-1.md`](slice-1.md).
 | 7 | Diagnostics | Voice measurements leaking content | **Mitigated**: the metrics are numbers/flags only (no text); held in-process and shared only through the user-initiated share sheet. |
 | 8 | Bluetooth/audio route | Route switch clipping speech, or assistant audio ducking wrongly | **Mitigated (design)**: `USAGE_ASSISTANT` audio attributes and a 250 ms lead-in silence before the reply. |
 
-## Accepted risks (Slice 2)
+## Accepted risks
 
 - **The on-device recognizer and the system TTS engine are Google/OEM services.** "On-device"
   is enforced by the OS API (`createOnDeviceSpeechRecognizer`), not verifiable by the app; an
@@ -34,14 +35,9 @@ Companions: [`slice-0.md`](slice-0.md) and [`slice-1.md`](slice-1.md).
   rests on the platform promise.
 - **STT language follows the device locale.** One recognizer session uses the default
   language (Dutch or English depending on the phone's settings); there is no per-utterance
-  language picker in Slice 2.
+  language picker.
 - **Speech is audible nearby.** Playback uses the phone's active audio route (speaker or
   Bluetooth); echo/Bluetooth privacy is the user's environment.
 - **No independent security review**; this model and the subagent reviews are the record.
 
-## Required before Slice 3 (hardening) lands
-
-- Airplane-mode / Wi-Fi↔5G / force-stop / 20-turn soak checks on the S24, including the
-  Android privacy indicator going dark after each voice turn.
-- Reinstall restores the thread from the server (cursor 0) and the token must be re-entered.
-- Re-run this model if any voice path starts talking to a network service.
+Manual device checks for this model live in [`../VERIFICATION.md`](../VERIFICATION.md) §2.

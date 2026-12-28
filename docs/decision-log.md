@@ -129,7 +129,7 @@ a short manual checklist per slice on the S24, and Play pre-launch reports if Pl
 *Rejected:* Gemini's `adb logcat` / `dumpsys meminfo` / `am compat` gates — unavailable
 without developer options.
 
-## D13 — Slice 4 design direction: Technical, fixed brand palette, Inter, library Markdown (2026-12-27)
+## D13 — Design direction: Technical, fixed brand palette, Inter, library Markdown (2026-12-27)
 
 Chosen from three Roborazzi concept directions (A Quiet & tactile, B Technical, C Material You
 Expressive): **B. Technical** — 12 dp radii, monospace labels/timestamps/code, dark-first slate
@@ -144,7 +144,7 @@ the copy button; `SpeechSanitizer` and the read-aloud path are untouched.
 (device-dependent identity); system-only type; an in-house Markdown parser (dependency avoided but
 more edge-case surface to own).
 
-## D14 — Slice 5: UnifiedPush via ntfy, PTT from the lock screen, silent/DND rule, Good Lock trigger (2026-12-27)
+## D14 — UnifiedPush via ntfy, PTT from the lock screen, silent/DND rule, Good Lock trigger (2026-12-27)
 
 The timeboxed S24 spike was **green**: with the app swiped from Recents and the screen locked,
 an opaque UnifiedPush push (connector 3.3.6, distributor = ntfy 1.21.1+) let the app legally
@@ -159,7 +159,7 @@ The S24 trigger is **Good Lock Routines+/RegiStar**, so the app exposes `PttActi
 two launcher entries are deliberate. Push facts: host stores the endpoint in
 `data/mobile-push.json` (0600, host allow-list), publishes an opaque `reply` body with the
 ntfy token and falls back to the plain-topic ping; `last_spoken_seq` lives in a backup-excluded
-DataStore (plaintext endpoint accepted as low-value, see slice-5 threat model).
+DataStore (plaintext endpoint accepted as low-value, see the push-and-ptt threat model).
 
 *Rejected:* FCM high-priority (needs Firebase + google-services + a service account; keep as
 documented fallback only); PTT unlocked-only (verified lockscreen-capable); a changing ptt
@@ -249,7 +249,7 @@ trigger an agent turn (the point is a one-tap reply to Marvin).
 *Deferred:* photo/vision messages — feasible (the host's attachment staging and the
 multimodal `opencode/deepseek-v4.1-flash` model exist) but needs a host upload route, the
 `OPENCODE_MODEL_INPUT_MODALITIES=image` flag, agent-runner wiring and an attachment download
-route; tracked for the next slice.
+route; tracked for the next slice — delivered as D19.
 
 ## D19 — Photos for Marvin: camera capture, attachment upload, host echo + attachment fetch (2026-12-28)
 

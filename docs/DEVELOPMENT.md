@@ -2,9 +2,10 @@
 
 ## The container is the build
 
-This machine has **no JDK, no Gradle and no Android SDK**, and the phone has **no adb**
-(developer options would trip the user's banking apps). The Docker image is the single
-build entrypoint — local iteration, CI and release all use it:
+The project builds in a pinned Docker image (linux/amd64, JDK 21, Android SDK 37), so
+local machines, CI and releases use the same toolchain. There is no emulator step and no
+adb: verification is the JVM/Robolectric/Roborazzi suite plus the device checklist in
+[`VERIFICATION.md`](VERIFICATION.md). The Docker image is the single build entrypoint:
 
 ```bash
 scripts/android-build.sh :app:assembleDebug          # assemble
@@ -51,10 +52,16 @@ are warm. Artefacts land on the host where a normal Gradle build would put them
 app/src/main/kotlin/com/macjuu/nanoclawtalk/
   NanoClawTalkApplication.kt   @HiltAndroidApp
   MainActivity.kt              edge-to-edge, sets NanoClawTalkTheme { NanoClawTalkRoot() }
-  di/AppModule.kt              DataStore + CredentialCipher providers
-  settings/                    repository, cipher, URL validator, view model, screen
+  di/AppModule.kt              DataStore, cipher, Room, HTTP client, photo compressor, scheduler
+  settings/                    repository, cipher, URL validator, ntfy API, view model, screen
+  data/                        MobileApi, Room database/DAO, ThreadRepository, Reactions,
+                               PhotoCompressor, AttachmentFiles
+  work/                        SendTurnWorker + WorkManager scheduler
+  voice/                       SpeechRecognizer, TextToSpeech, VoiceService, sanitizer, probe
+  push/                        UnifiedPush registration, reply announcer/notifier, tap-to-play
+  ptt/                         PTT activity, view model, overlay screen
   diagnostics/                 snapshot, sectioned formatter, screen
-  ui/                          root state switch, conversation screen, rows/day helpers
+  ui/                          root state switch, conversation screen, view model, rows/day helpers
   ui/theme/                    Color, Type (Inter), Shape, Spacing, Theme tokens
   ui/components/               BrandMark, StatusPill, AppTopBar, ScreenTopBar, MessageBubble,
                                MarkdownText, TypingDots, MicOrb, Composer, EmptyState,
@@ -64,8 +71,7 @@ app/src/test/screenshots/      committed screenshot goldens (verified by the gat
 site/                          static GitHub Pages landing page (deployed by pages.yml)
 ```
 
-The app is one module on purpose. Split modules when a slice earns it (likely Room/data at
-Slice 1), not before.
+The app is one module on purpose; split it only when a real need appears.
 
 ## Code conventions
 
@@ -98,7 +104,7 @@ Slice 1), not before.
 
 Add to `gradle/libs.versions.toml` first (with a one-line reason if non-obvious), then to
 `app/build.gradle.kts`. Pinned versions only — no dynamic versions, no `latest`. Ktor
-(client + OkHttp engine), Room (KSP) and WorkManager arrived with Slice 1.
+(client + OkHttp engine), Room (KSP) and WorkManager are in the catalog.
 
 **Robolectric's android-all jar**: it is fetched at test time, and Maven Central
 rate-limits the container egress IP with HTTP 429 (the failure is a Robolectric
@@ -114,4 +120,4 @@ cause — do not disable the system property.
 `NANOCLAWTALK_KEY_PASSWORD` (defaults to the store password) and `NANOCLAWTALK_KEY_ALIAS`
 (default `nanoclawtalk`). With none set, `assembleRelease` produces an **unsigned** APK —
 by design; a missing key is never replaced by the debug key. Full procedure:
-[`DEPLOYMENT.md`](DEPLOYMENT.md).
+[`RELEASING.md`](RELEASING.md).

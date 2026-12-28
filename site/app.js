@@ -4,7 +4,9 @@
   // --- Hero screenshot rotator (progressive enhancement; first image works without JS) ----
   const frames = [
     { src: "assets/hero-conversation.png", label: "conversation", alt: "Conversation screen in dark mode", bg: "#0d1117" },
-    { src: "assets/hero-ptt.png", label: "ptt overlay", alt: "Push-to-talk overlay listening for speech", bg: "#06080b" },
+    { src: "assets/hero-photo.png", label: "photo", alt: "A photo sent to the agent, shown as a bubble with a caption", bg: "#0d1117" },
+    { src: "assets/hero-reactions.png", label: "reactions", alt: "Long-press reaction bar on an agent reply", bg: "#0d1117" },
+    { src: "assets/hero-ptt.png", label: "push-to-talk", alt: "Push-to-talk overlay listening for speech", bg: "#06080b" },
     { src: "assets/hero-settings.png", label: "settings", alt: "Settings screen with connection, notifications, voice and appearance cards", bg: "#0d1117" },
     { src: "assets/hero-diagnostics.png", label: "diagnostics", alt: "Diagnostics screen with app, voice and push wake cards", bg: "#0d1117" },
   ];

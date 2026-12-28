@@ -114,7 +114,7 @@ Settings polish (feedback on v0.5.0).
 
 ## [0.5.0] — 2026-12-27
 
-Slice 5 — hardware-key PTT + UnifiedPush wake-and-speak.
+Hardware-key PTT + UnifiedPush wake-and-speak.
 
 ### Added
 
@@ -138,7 +138,7 @@ Slice 5 — hardware-key PTT + UnifiedPush wake-and-speak.
   reply on resume. Former hard `SpeechSanitizer` behaviour unchanged.
 - **Diagnostics**: Push wake card (distributor, registration, endpoint sent, last wake /
   sync / speech outcome) — content-free, never the endpoint URL.
-- PTT overlay screenshots in the Roborazzi matrix (20 goldens); `docs/threat-models/slice-5.md`;
+- PTT overlay screenshots in the Roborazzi matrix (20 goldens); `docs/threat-models/push-and-ptt.md`;
   DEPLOYMENT notes for ntfy as UnifiedPush distributor (battery exemption, force-stop
   limitation) and the S24 trigger setup (Good Lock Routines+/RegiStar).
 
@@ -152,7 +152,7 @@ Slice 5 — hardware-key PTT + UnifiedPush wake-and-speak.
 
 ## [0.4.0] — 2026-12-27
 
-Slice 4 — UI/design overhaul ("Technical" direction, D13).
+UI/design overhaul ("Technical" direction, D13).
 
 ### Added
 
@@ -173,7 +173,7 @@ Slice 4 — UI/design overhaul ("Technical" direction, D13).
   **Test connection** (calls the host events endpoint and reports ok / unauthorized /
   unreachable); Save returns to the conversation with a snackbar; version + Diagnostics link.
 - Diagnostics rebuild: App / Voice / Report cards from one formatter, monospace report block,
-  Copy (with snackbar) and Share; the Slice 2 numbers are unchanged.
+  Copy (with snackbar) and Share.
 - Splash screen (brand mark on the slate brand colour) and refined adaptive icon (cyan `//`
   foreground, slate background, monochrome layer).
 - Cross-fade between screens; BackHandler and `nanoclawtalk://open` preserved.
@@ -192,7 +192,7 @@ Slice 4 — UI/design overhaul ("Technical" direction, D13).
 
 ## [0.3.0] — 2026-12-27
 
-Slice 2 — voice.
+Voice.
 
 ### Added
 
@@ -213,7 +213,7 @@ Slice 2 — voice.
 
 ## [0.2.0] — 2026-12-27
 
-Slice 1 — async transport + text chat.
+Async transport + text chat.
 
 ### Added
 
@@ -246,7 +246,7 @@ Slice 1 — async transport + text chat.
 
 ## [0.1.0] — 2026-12-27
 
-Slice 0 — foundations.
+Foundations.
 
 ### Added
 
@@ -261,5 +261,5 @@ Slice 0 — foundations.
 - CI (`test spotlessCheck lint` + secret scan), Dependabot, and a tag-driven release
   workflow that builds a signed APK and attaches it (plus SHA-256) to a GitHub Release.
 - Release keystore creation script, secret-scan script and pre-commit hook.
-- Docs: architecture and slice plan, development guide, deployment/signing runbook,
-  decision log, Slice 0 threat model.
+- Docs: architecture, development guide, deployment/signing runbook, decision log,
+  threat models.

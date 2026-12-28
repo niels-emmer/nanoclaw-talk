@@ -36,7 +36,7 @@
     },
     {
       "id": "agent",
-      "label": "agent group \"Marvin\"",
+      "label": "your agent group",
       "note": "session_mode: shared · own thread",
       "color": "green",
       "x": 1260,
