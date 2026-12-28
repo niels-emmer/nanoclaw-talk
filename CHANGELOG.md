@@ -6,6 +6,8 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.6.5] — 2026-12-28
+
 ### Added
 
 - **Reactions on replies.** Long-press a message from your agent to pick one of four fixed
