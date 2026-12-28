@@ -3,13 +3,14 @@
 
   // --- Hero screenshot rotator (progressive enhancement; first image works without JS) ----
   const frames = [
-    { src: "assets/hero-conversation.png", label: "conversation", alt: "Conversation screen in dark mode" },
-    { src: "assets/hero-ptt.png", label: "ptt overlay", alt: "Push-to-talk overlay listening for speech" },
-    { src: "assets/hero-settings.png", label: "settings", alt: "Settings screen with connection, notifications, voice and appearance cards" },
-    { src: "assets/hero-diagnostics.png", label: "diagnostics", alt: "Diagnostics screen with app, voice and push wake cards" },
+    { src: "assets/hero-conversation.png", label: "conversation", alt: "Conversation screen in dark mode", bg: "#0d1117" },
+    { src: "assets/hero-ptt.png", label: "ptt overlay", alt: "Push-to-talk overlay listening for speech", bg: "#06080b" },
+    { src: "assets/hero-settings.png", label: "settings", alt: "Settings screen with connection, notifications, voice and appearance cards", bg: "#0d1117" },
+    { src: "assets/hero-diagnostics.png", label: "diagnostics", alt: "Diagnostics screen with app, voice and push wake cards", bg: "#0d1117" },
   ];
   const img = document.getElementById("rotator-img");
   const label = document.getElementById("rotator-label");
+  const statusBand = document.querySelector(".phone-status");
   const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
   if (img && label) {
@@ -21,6 +22,7 @@
     img.src = frames[0].src;
     img.alt = frames[0].alt;
     label.textContent = frames[0].label;
+    if (statusBand) statusBand.style.background = frames[0].bg;
     img.classList.add("active");
 
     if (!reduceMotion && frames.length > 1) {
@@ -35,6 +37,7 @@
           img.src = next.src;
           img.alt = next.alt;
           label.textContent = next.label;
+          if (statusBand) statusBand.style.background = next.bg;
           img.classList.add("active");
         }, 260);
       };
