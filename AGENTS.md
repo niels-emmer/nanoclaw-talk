@@ -73,7 +73,8 @@ bash scripts/check-readme.sh README.md            # README structure/link/placeh
   `NtfyApi` only performs the Test publish — the ntfy app subscribes, the host publishes
   completion pings. The Notifications fields are prefilled from the host's bearer-authed
   `GET /webhook/mobile/notifications` (server/topic/publish token/username; masked token with a
-  from-host hint; local or typed values are never overwritten). `AndroidTtsProbe` lists the
+  from-host hint; local or typed values are never overwritten, and a host-prefilled non-blank
+  value survives later DataStore emissions such as a TTS-engine change). `AndroidTtsProbe` lists the
   installed TTS engines and probes the user-picked engine (`tts_engine` pref) or the system
   default `TTS_DEFAULT_SYNTH`; `VoiceSpeaker` binds the same choice (fallback once to the
   default constructor if binding fails). One UI may resolve the "system default" to Google's

@@ -99,9 +99,27 @@ class SettingsViewModel
                         current.copy(
                             ntfy =
                                 ntfy.copy(
-                                    serverUrl = if (ntfyServerTouched) ntfy.serverUrl else stored.serverUrl,
-                                    topic = if (ntfyTopicTouched) ntfy.topic else stored.topic,
-                                    username = if (ntfyUsernameTouched) ntfy.username else stored.username,
+                                    // A touched field keeps what the user typed (even empty); a
+                                    // host-prefilled value (non-blank, not stored) is also kept so
+                                    // an unrelated DataStore write cannot wipe it back to blank.
+                                    serverUrl =
+                                        if (ntfyServerTouched || ntfy.serverUrl.isNotBlank()) {
+                                            ntfy.serverUrl
+                                        } else {
+                                            stored.serverUrl
+                                        },
+                                    topic =
+                                        if (ntfyTopicTouched || ntfy.topic.isNotBlank()) {
+                                            ntfy.topic
+                                        } else {
+                                            stored.topic
+                                        },
+                                    username =
+                                        if (ntfyUsernameTouched || ntfy.username.isNotBlank()) {
+                                            ntfy.username
+                                        } else {
+                                            stored.username
+                                        },
                                     hasPassword = stored.hasPassword,
                                     hasToken = stored.hasToken,
                                 ),
