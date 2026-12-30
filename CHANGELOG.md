@@ -6,6 +6,18 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.1.1] — 2026-12-30
+
+### Fixed
+
+- **A turn stuck on "sending" while the reply arrived.** The status pill stayed on
+  "working" although Marvin's reply rendered and was spoken. The host allocated the user
+  echo's seq below the app's cursor, so `events?after=<cursor>` never returned it and the
+  pending row could never clear (host fix: `nextEvenSeq` allocates above both session
+  tables). The app now recovers on its own: when a sync is caught up but a submitted turn
+  is still pending, it replays the history from cursor 0 once (idempotent, cursor never
+  moves backwards) and clears the row — including rows already stuck after updating (D22).
+
 ## [1.1.0] — 2026-12-30 — public access option
 
 Public access option: take the Tailscale VPN out of the way when Android Auto needs it.
