@@ -43,6 +43,8 @@ data class NtfyUiState(
 
 data class SettingsUiState(
     val serverUrl: String = "",
+    val publicUrl: String = "",
+    val connectionMode: ConnectionMode = ConnectionMode.TAILSCALE,
     val tokenInput: String = "",
     val hasToken: Boolean = false,
     val saving: Boolean = false,
@@ -75,6 +77,8 @@ class SettingsViewModel
         // Fields the user has edited are never re-seeded from storage (so clearing a field to
         // empty is not undone by the next DataStore emission).
         private var serverUrlTouched = false
+        private var publicUrlTouched = false
+        private var connectionModeTouched = false
         private var ntfyServerTouched = false
         private var ntfyTopicTouched = false
         private var ntfyUsernameTouched = false
@@ -87,6 +91,9 @@ class SettingsViewModel
                     _state.update { current ->
                         current.copy(
                             serverUrl = if (serverUrlTouched) current.serverUrl else stored.serverBaseUrl,
+                            publicUrl = if (publicUrlTouched) current.publicUrl else stored.publicBaseUrl,
+                            connectionMode =
+                                if (connectionModeTouched) current.connectionMode else stored.connectionMode,
                             hasToken = stored.hasToken,
                         )
                     }
@@ -165,6 +172,20 @@ class SettingsViewModel
             _state.update { it.copy(serverUrl = value, saved = false, error = null, testResult = null) }
         }
 
+        fun onPublicUrlChange(value: String) {
+            publicUrlTouched = true
+            _state.update { it.copy(publicUrl = value, saved = false, error = null, testResult = null) }
+        }
+
+        fun onConnectionModeChange(mode: ConnectionMode) {
+            connectionModeTouched = true
+            _state.update { it.copy(connectionMode = mode, saved = false, error = null, testResult = null) }
+        }
+
+        /** The URL of the method currently selected in the card. */
+        private fun selectedUrl(state: SettingsUiState): String =
+            if (state.connectionMode == ConnectionMode.PUBLIC) state.publicUrl else state.serverUrl
+
         fun onTokenChange(value: String) {
             _state.update { it.copy(tokenInput = value, saved = false, error = null, testResult = null) }
         }
@@ -185,8 +206,13 @@ class SettingsViewModel
         fun save() {
             val current = _state.value
             if (current.saving) return
-            val url =
-                when (val result = ServerUrlValidator.validate(current.serverUrl)) {
+            val usePublic = current.connectionMode == ConnectionMode.PUBLIC
+            // The selected method's URL is required and validated. The other slot keeps its
+            // stored value unless the text left in it is a valid URL (or deliberately blank) —
+            // unfinished text in the inactive field must not block saving the selected method
+            // or overwrite the stored URL with it.
+            val selected =
+                when (val result = ServerUrlValidator.validate(selectedUrl(current))) {
                     is ServerUrlValidator.Result.Invalid -> {
                         _state.update { it.copy(error = result.reason.toSettingsError(), saved = false) }
                         return
@@ -200,10 +226,20 @@ class SettingsViewModel
             val typedToken = current.tokenInput.isNotBlank()
             viewModelScope.launch {
                 try {
-                    repository.save(url, token = current.tokenInput)
+                    val stored = repository.settings.first()
+                    val other = unusedSlotValue(if (usePublic) current.serverUrl else current.publicUrl)
+                    val serverUrl = if (usePublic) other ?: stored.serverBaseUrl else selected
+                    val publicUrl = if (usePublic) selected else other ?: stored.publicBaseUrl
+                    repository.save(
+                        serverBaseUrl = serverUrl,
+                        token = current.tokenInput,
+                        publicBaseUrl = publicUrl,
+                        connectionMode = current.connectionMode,
+                    )
                     _state.update {
                         it.copy(
-                            serverUrl = url,
+                            serverUrl = serverUrl,
+                            publicUrl = publicUrl,
                             tokenInput = "",
                             hasToken = current.hasToken || typedToken,
                             saving = false,
@@ -222,14 +258,34 @@ class SettingsViewModel
         }
 
         /**
+         * The value to store for the URL slot the user is not saving: "" when cleared, the
+         * normalised URL when valid, or null to leave the stored value untouched.
+         */
+        private fun unusedSlotValue(raw: String): String? {
+            if (raw.isBlank()) return ""
+            return when (val result = ServerUrlValidator.validate(raw)) {
+                is ServerUrlValidator.Result.Valid -> result.url
+                is ServerUrlValidator.Result.Invalid -> null
+            }
+        }
+
+        /** A stored URL in the validator's normal form, so the token guard compares like with like. */
+        private fun canonical(raw: String): String =
+            when (val result = ServerUrlValidator.validate(raw)) {
+                is ServerUrlValidator.Result.Valid -> result.url
+                is ServerUrlValidator.Result.Invalid -> raw
+            }
+
+        /**
          * Calls the host's events endpoint with the URL and token on screen (or the stored token
-         * when the field is blank) and reports what the host answered.
+         * when the field is blank) and reports what the host answered. The selected connection
+         * method decides which URL is tested.
          */
         fun testConnection() {
             val current = _state.value
             if (current.testing) return
             val url =
-                when (val result = ServerUrlValidator.validate(current.serverUrl)) {
+                when (val result = ServerUrlValidator.validate(selectedUrl(current))) {
                     is ServerUrlValidator.Result.Invalid -> {
                         _state.update { it.copy(testResult = ConnectionTestResult.SETUP, error = null) }
                         return
@@ -243,10 +299,15 @@ class SettingsViewModel
             viewModelScope.launch {
                 val stored = repository.settings.first()
                 // The stored token may only be sent to the host it was saved for; a different
-                // URL on screen must bring its own token.
+                // URL on screen must bring its own token. Either saved URL of the same host
+                // (tailnet or public) is allowed.
                 val token =
                     current.tokenInput.takeIf { it.isNotBlank() }
-                        ?: if (url == stored.serverBaseUrl) repository.token() else null
+                        ?: if (url == canonical(stored.serverBaseUrl) || url == canonical(stored.publicBaseUrl)) {
+                            repository.token()
+                        } else {
+                            null
+                        }
                 if (token.isNullOrBlank()) {
                     _state.update { it.copy(testing = false, testResult = ConnectionTestResult.SETUP) }
                     return@launch
@@ -442,11 +503,12 @@ class SettingsViewModel
             viewModelScope.launch {
                 val stored = repository.settings.first()
                 val token = repository.token()
-                if (stored.serverBaseUrl.isBlank() || token.isNullOrBlank()) {
+                val baseUrl = stored.activeBaseUrl
+                if (baseUrl.isBlank() || token.isNullOrBlank()) {
                     hostNtfyRequested = false
                     return@launch
                 }
-                when (val outcome = api.notificationsConfig(stored.serverBaseUrl, token)) {
+                when (val outcome = api.notificationsConfig(baseUrl, token)) {
                     is ApiOutcome.Success -> {
                         val config = outcome.value.ntfy ?: return@launch
                         updateNtfy { current ->

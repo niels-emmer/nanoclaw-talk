@@ -142,7 +142,7 @@ class ConversationViewModel
                         },
                     draft = slice.draft,
                     voice = slice.voice,
-                    hostLabel = hostLabelFor(settings.serverBaseUrl),
+                    hostLabel = hostLabelFor(settings.activeBaseUrl),
                     speaking = voiceMetrics.playbackActive,
                 )
             }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), ConversationUiState())

@@ -33,6 +33,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -92,6 +93,8 @@ fun SettingsScreen(
             onBack()
         },
         onServerUrlChange = viewModel::onServerUrlChange,
+        onPublicUrlChange = viewModel::onPublicUrlChange,
+        onConnectionModeChange = viewModel::onConnectionModeChange,
         onTokenChange = viewModel::onTokenChange,
         onToggleTokenVisibility = viewModel::toggleTokenVisibility,
         onSave = viewModel::save,
@@ -119,6 +122,8 @@ internal fun SettingsScreenContent(
     state: SettingsUiState,
     onBack: () -> Unit,
     onServerUrlChange: (String) -> Unit,
+    onPublicUrlChange: (String) -> Unit,
+    onConnectionModeChange: (ConnectionMode) -> Unit,
     onTokenChange: (String) -> Unit,
     onToggleTokenVisibility: () -> Unit,
     onSave: () -> Unit,
@@ -177,6 +182,8 @@ internal fun SettingsScreenContent(
                 fieldShape = fieldShape,
                 fieldColors = fieldColors,
                 onServerUrlChange = onServerUrlChange,
+                onPublicUrlChange = onPublicUrlChange,
+                onConnectionModeChange = onConnectionModeChange,
                 onTokenChange = onTokenChange,
                 onToggleTokenVisibility = onToggleTokenVisibility,
                 onSave = onSave,
@@ -218,38 +225,90 @@ private fun ConnectionCard(
     fieldShape: androidx.compose.foundation.shape.RoundedCornerShape,
     fieldColors: androidx.compose.material3.TextFieldColors,
     onServerUrlChange: (String) -> Unit,
+    onPublicUrlChange: (String) -> Unit,
+    onConnectionModeChange: (ConnectionMode) -> Unit,
     onTokenChange: (String) -> Unit,
     onToggleTokenVisibility: () -> Unit,
     onSave: () -> Unit,
     onTestConnection: () -> Unit,
 ) {
     val colors = AppTheme.colors
+    val usePublic = state.connectionMode == ConnectionMode.PUBLIC
     SectionCard(title = stringResource(R.string.settings_section_connection)) {
         Column(
             modifier = Modifier.padding(horizontal = Spacing.lg, vertical = Spacing.sm),
             verticalArrangement = Arrangement.spacedBy(Spacing.sm),
         ) {
-            OutlinedTextField(
-                value = state.serverUrl,
-                onValueChange = onServerUrlChange,
-                label = { Text(stringResource(R.string.settings_server_url_label)) },
-                placeholder = { Text(stringResource(R.string.settings_server_url_hint)) },
-                singleLine = true,
-                isError = state.error != null,
-                supportingText =
-                    state.error?.let { error ->
-                        {
-                            Text(
-                                text = stringResource(error.messageRes()),
-                                color = MaterialTheme.colorScheme.error,
-                            )
-                        }
-                    },
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
-                shape = fieldShape,
-                colors = fieldColors,
-                modifier = Modifier.fillMaxWidth(),
+            Text(
+                text = stringResource(R.string.settings_connection_method_label).uppercase(),
+                style = MonoLabel,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                FilterChip(
+                    selected = !usePublic,
+                    onClick = { onConnectionModeChange(ConnectionMode.TAILSCALE) },
+                    label = { Text(stringResource(R.string.settings_connection_tailscale)) },
+                    modifier = Modifier.testTag("connection_mode_tailscale"),
+                )
+                FilterChip(
+                    selected = usePublic,
+                    onClick = { onConnectionModeChange(ConnectionMode.PUBLIC) },
+                    label = { Text(stringResource(R.string.settings_connection_public)) },
+                    modifier = Modifier.testTag("connection_mode_public"),
+                )
+            }
+            // A key on the method resets the field's IME/cursor state when the method (and
+            // therefore the URL in the field) switches, instead of carrying it to the other URL.
+            key(usePublic) {
+                OutlinedTextField(
+                    value = if (usePublic) state.publicUrl else state.serverUrl,
+                    onValueChange = if (usePublic) onPublicUrlChange else onServerUrlChange,
+                    label = {
+                        Text(
+                            stringResource(
+                                if (usePublic) {
+                                    R.string.settings_public_url_label
+                                } else {
+                                    R.string.settings_server_url_label
+                                },
+                            ),
+                        )
+                    },
+                    placeholder = {
+                        Text(
+                            stringResource(
+                                if (usePublic) R.string.settings_public_url_hint else R.string.settings_server_url_hint,
+                            ),
+                        )
+                    },
+                    singleLine = true,
+                    isError = state.error != null,
+                    supportingText =
+                        state.error?.let { error ->
+                            {
+                                Text(
+                                    text = stringResource(error.messageRes()),
+                                    color = MaterialTheme.colorScheme.error,
+                                )
+                            }
+                        },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
+                    shape = fieldShape,
+                    colors = fieldColors,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+            if (usePublic) {
+                Text(
+                    text = stringResource(R.string.settings_public_note),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
             OutlinedTextField(
                 value = state.tokenInput,
                 onValueChange = onTokenChange,

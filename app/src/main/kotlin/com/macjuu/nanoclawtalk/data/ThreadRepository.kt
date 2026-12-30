@@ -294,7 +294,7 @@ class ThreadRepository
             }
             val settings = settingsRepository.settings.first()
             val token = settingsRepository.token()
-            if (settings.serverBaseUrl.isBlank() || token.isNullOrBlank()) {
+            if (settings.activeBaseUrl.isBlank() || token.isNullOrBlank()) {
                 dao.updatePendingTurn(key, PendingStatus.FAILED, null, ERROR_SETUP)
                 _syncStatus.value = SyncStatus.NeedsSetup
                 return ProcessResult.PERMANENT
@@ -325,7 +325,7 @@ class ThreadRepository
             }
             val outcome =
                 api.submit(
-                    settings.serverBaseUrl,
+                    settings.activeBaseUrl,
                     token,
                     SubmitRequest(turn.idempotencyKey, turn.text, turn.createdAt, reaction, uploads),
                 )
@@ -372,14 +372,14 @@ class ThreadRepository
         suspend fun sync(): Boolean {
             val settings = settingsRepository.settings.first()
             val token = settingsRepository.token()
-            if (settings.serverBaseUrl.isBlank() || token.isNullOrBlank()) {
+            if (settings.activeBaseUrl.isBlank() || token.isNullOrBlank()) {
                 _syncStatus.value = SyncStatus.NeedsSetup
                 return false
             }
             _syncStatus.value = SyncStatus.Syncing
             var cursor = dao.cursor() ?: 0L
             repeat(MAX_PAGES_PER_SYNC) {
-                when (val outcome = api.events(settings.serverBaseUrl, token, cursor)) {
+                when (val outcome = api.events(settings.activeBaseUrl, token, cursor)) {
                     is ApiOutcome.Success -> {
                         val page = outcome.value
                         applyEvents(page.events)
@@ -503,8 +503,8 @@ class ThreadRepository
                     if (cached.isFile && cached.length() > 0) return cached
                     val settings = settingsRepository.settings.first()
                     val token = settingsRepository.token()
-                    if (settings.serverBaseUrl.isBlank() || token.isNullOrBlank()) return null
-                    val outcome = api.attachment(settings.serverBaseUrl, token, image.messageSeq, image.name)
+                    if (settings.activeBaseUrl.isBlank() || token.isNullOrBlank()) return null
+                    val outcome = api.attachment(settings.activeBaseUrl, token, image.messageSeq, image.name)
                     if (outcome !is ApiOutcome.Success) return null
                     val bytes = outcome.value
                     // Do not trust the host's bytes blindly: cap the size and require a

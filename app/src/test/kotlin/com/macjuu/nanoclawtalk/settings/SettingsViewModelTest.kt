@@ -211,6 +211,119 @@ class SettingsViewModelTest {
         }
 
     @Test
+    fun `selecting public mode saves and tests the public url`() =
+        runBlocking {
+            var path = ""
+            val repo =
+                testSettingsRepository(
+                    File(tempFolder.root, "settings-${UUID.randomUUID()}.preferences_pb"),
+                    scope,
+                )
+            val model =
+                viewModel(
+                    repository = repo,
+                    api =
+                        mockMobileApi { request ->
+                            path = request.url.encodedPath
+                            respond(
+                                content = """{"events":[],"next_cursor":0}""",
+                                status = HttpStatusCode.OK,
+                                headers = headersOf(HttpHeaders.ContentType, "application/json"),
+                            )
+                        },
+                )
+            model.onServerUrlChange("https://host.example.ts.net/nanoclaw")
+            model.onPublicUrlChange(" https://host.example.com ")
+            model.onConnectionModeChange(ConnectionMode.PUBLIC)
+            model.onTokenChange("secret-token")
+            model.save()
+
+            withTimeout(2_000) { model.state.first { it.saved } }
+            val stored = repo.settings.first()
+            assertEquals(ConnectionMode.PUBLIC, stored.connectionMode)
+            assertEquals("https://host.example.ts.net/nanoclaw", stored.serverBaseUrl)
+            assertEquals("https://host.example.com", stored.publicBaseUrl)
+            assertEquals("https://host.example.com", stored.activeBaseUrl)
+
+            model.testConnection()
+            val state = withTimeout(2_000) { model.state.first { it.testResult != null } }
+            assertEquals(ConnectionTestResult.OK, state.testResult)
+            assertEquals("/webhook/mobile/events", path)
+        }
+
+    @Test
+    fun `public mode requires a valid public url`() =
+        runBlocking<Unit> {
+            val model = viewModel()
+            model.onServerUrlChange("https://host.example.ts.net")
+            model.onConnectionModeChange(ConnectionMode.PUBLIC)
+            model.save()
+            assertEquals(SettingsError.EMPTY_URL, model.state.value.error)
+
+            model.onPublicUrlChange("http://host.example.com")
+            model.save()
+            assertEquals(SettingsError.CLEARTEXT_URL, model.state.value.error)
+            assertFalse(model.state.value.saved)
+        }
+
+    @Test
+    fun `an invalid unused url does not block saving the selected method`() =
+        runBlocking {
+            val repo =
+                testSettingsRepository(
+                    File(tempFolder.root, "settings-${UUID.randomUUID()}.preferences_pb"),
+                    scope,
+                )
+            repo.save(
+                serverBaseUrl = "https://host.example.ts.net/nanoclaw",
+                token = "secret-token",
+                publicBaseUrl = "https://host.example.com",
+                connectionMode = ConnectionMode.TAILSCALE,
+            )
+            val model = viewModel(repository = repo)
+            withTimeout(2_000) { model.state.first { it.serverUrl == "https://host.example.ts.net/nanoclaw" } }
+
+            // Half-typed public URL, then save the valid Tailscale method: the stored public URL
+            // must be kept, not overwritten with the invalid text, and the save must succeed.
+            model.onConnectionModeChange(ConnectionMode.PUBLIC)
+            model.onPublicUrlChange("http://not-https.example.com")
+            model.onConnectionModeChange(ConnectionMode.TAILSCALE)
+            model.onServerUrlChange("https://host.example.ts.net/nanoclaw")
+            model.save()
+
+            withTimeout(2_000) { model.state.first { it.saved } }
+            val stored = repo.settings.first()
+            assertEquals("https://host.example.com", stored.publicBaseUrl)
+            assertEquals("https://host.example.ts.net/nanoclaw", stored.serverBaseUrl)
+            assertEquals(ConnectionMode.TAILSCALE, stored.connectionMode)
+        }
+
+    @Test
+    fun `the stored token is reused for the saved public url`() =
+        runBlocking {
+            val repo =
+                testSettingsRepository(
+                    File(tempFolder.root, "settings-${UUID.randomUUID()}.preferences_pb"),
+                    scope,
+                )
+            repo.save(
+                serverBaseUrl = "https://host.example.ts.net/nanoclaw",
+                token = "secret-token",
+                publicBaseUrl = "https://host.example.com",
+                connectionMode = ConnectionMode.TAILSCALE,
+            )
+            val model = viewModel(repository = repo)
+            withTimeout(2_000) { model.state.first { it.serverUrl == "https://host.example.ts.net/nanoclaw" } }
+
+            model.onConnectionModeChange(ConnectionMode.PUBLIC)
+            model.testConnection()
+            assertEquals(
+                ConnectionTestResult.OK,
+                withTimeout(2_000) { model.state.first { it.testResult != null } }.testResult,
+            )
+        }
+
+    @Test
     fun `the stored token is only used for the saved host`() =
         runBlocking {
             var calls = 0
@@ -309,7 +422,7 @@ class SettingsViewModelTest {
         runBlocking {
             val file = File(tempFolder.root, "settings-${UUID.randomUUID()}.preferences_pb")
             val repo = testSettingsRepository(file, scope)
-            repo.save("https://host.test", "tok")
+            repo.save("https://host.test", "tok", "", ConnectionMode.TAILSCALE)
             val model = viewModel(repository = repo)
             withTimeout(2_000) { model.state.first { it.serverUrl == "https://host.test" } }
 
@@ -344,7 +457,7 @@ class SettingsViewModelTest {
 
             val file = File(tempFolder.root, "settings-${UUID.randomUUID()}.preferences_pb")
             val repo = testSettingsRepository(file, scope)
-            repo.save("https://host.test", "host-token")
+            repo.save("https://host.test", "host-token", "", ConnectionMode.TAILSCALE)
             val model = viewModel(api = hostApi(), repository = repo)
 
             val state = withTimeout(2_000) { model.state.first { it.ntfy.topic == "host-topic" } }
@@ -371,7 +484,7 @@ class SettingsViewModelTest {
             // Local stored ntfy values are never overwritten by the host config.
             val other = File(tempFolder.root, "settings-${UUID.randomUUID()}.preferences_pb")
             val otherRepo = testSettingsRepository(other, scope)
-            otherRepo.save("https://host.test", "host-token")
+            otherRepo.save("https://host.test", "host-token", "", ConnectionMode.TAILSCALE)
             otherRepo.saveNtfy("https://ntfy.local.test", "local-topic", "local-user", null, "tk_local")
             val second = viewModel(api = hostApi(), repository = otherRepo)
             withTimeout(2_000) { second.state.first { it.ntfy.topic == "local-topic" } }
@@ -405,7 +518,7 @@ class SettingsViewModelTest {
                 }
             val file = File(tempFolder.root, "settings-${UUID.randomUUID()}.preferences_pb")
             val repo = testSettingsRepository(file, scope)
-            repo.save("https://host.test", "host-token")
+            repo.save("https://host.test", "host-token", "", ConnectionMode.TAILSCALE)
             val model = viewModel(api = api, repository = repo)
             withTimeout(2_000) { model.state.first { it.serverUrl == "https://host.test" } }
 

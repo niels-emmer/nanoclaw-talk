@@ -48,7 +48,7 @@ class SettingsRepositoryTest {
         runTest {
             val file = newFile()
             val repository = testSettingsRepository(file, scope)
-            repository.save("https://host.example.ts.net", "super-secret-token")
+            repository.save("https://host.example.ts.net", "super-secret-token", "", ConnectionMode.TAILSCALE)
 
             assertEquals("super-secret-token", repository.token())
             assertTrue(repository.settings.first().hasToken)
@@ -57,11 +57,49 @@ class SettingsRepositoryTest {
         }
 
     @Test
+    fun `connection mode selects the active base url and defaults to tailscale`() =
+        runTest {
+            val repository = testSettingsRepository(newFile(), scope)
+            assertEquals(ConnectionMode.TAILSCALE, repository.settings.first().connectionMode)
+            assertEquals("", repository.settings.first().activeBaseUrl)
+
+            repository.save(
+                serverBaseUrl = "https://host.tailnet.ts.net/nanoclaw",
+                token = "tok",
+                publicBaseUrl = "https://host.example.com",
+                connectionMode = ConnectionMode.TAILSCALE,
+            )
+            assertEquals("https://host.tailnet.ts.net/nanoclaw", repository.settings.first().activeBaseUrl)
+
+            repository.save(
+                serverBaseUrl = "https://host.tailnet.ts.net/nanoclaw",
+                token = null,
+                publicBaseUrl = "https://host.example.com",
+                connectionMode = ConnectionMode.PUBLIC,
+            )
+            val stored = repository.settings.first()
+            assertEquals("https://host.example.com", stored.activeBaseUrl)
+            assertEquals("https://host.tailnet.ts.net/nanoclaw", stored.serverBaseUrl)
+            assertEquals("tok", repository.token())
+        }
+
+    @Test
+    fun `public mode without a public url reads as setup`() =
+        runTest {
+            val repository = testSettingsRepository(newFile(), scope)
+            repository.save("https://host.example.ts.net", "tok", "", ConnectionMode.PUBLIC)
+            val stored = repository.settings.first()
+            assertEquals(ConnectionMode.PUBLIC, stored.connectionMode)
+            assertEquals("", stored.activeBaseUrl)
+            assertEquals("https://host.example.ts.net", stored.serverBaseUrl)
+        }
+
+    @Test
     fun `a blank token leaves the stored token alone`() =
         runTest {
             val repository = testSettingsRepository(newFile(), scope)
-            repository.save("https://host.example.ts.net", "first-token")
-            repository.save("https://other.example.ts.net", "   ")
+            repository.save("https://host.example.ts.net", "first-token", "", ConnectionMode.TAILSCALE)
+            repository.save("https://other.example.ts.net", "   ", "", ConnectionMode.TAILSCALE)
 
             assertEquals("first-token", repository.token())
             assertEquals("https://other.example.ts.net", repository.settings.first().serverBaseUrl)
@@ -79,7 +117,7 @@ class SettingsRepositoryTest {
     fun `an unreadable ciphertext yields no token instead of failing`() =
         runTest {
             val repository = testSettingsRepository(newFile(), scope, cipher = FixedCipher("not-a-real-ciphertext"))
-            repository.save("https://host.example.ts.net", "token")
+            repository.save("https://host.example.ts.net", "token", "", ConnectionMode.TAILSCALE)
             assertTrue(repository.settings.first().hasToken)
             assertNull(repository.token())
         }

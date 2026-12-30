@@ -1,6 +1,7 @@
 package com.macjuu.nanoclawtalk.settings
 
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -8,6 +9,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextReplacement
 import com.macjuu.nanoclawtalk.ui.theme.NanoClawTalkTheme
 import com.macjuu.nanoclawtalk.voice.TtsEngineOption
 import com.macjuu.nanoclawtalk.voice.TtsStatus
@@ -51,6 +53,8 @@ class SettingsScreenTest {
                 ttsEngines = defaultEngines,
             ),
         onServerUrlChange: (String) -> Unit = {},
+        onPublicUrlChange: (String) -> Unit = {},
+        onConnectionModeChange: (ConnectionMode) -> Unit = {},
         onTokenChange: (String) -> Unit = {},
         onToggleTokenVisibility: () -> Unit = {},
         onSave: () -> Unit = {},
@@ -78,6 +82,8 @@ class SettingsScreenTest {
                     state = state,
                     onBack = onBack,
                     onServerUrlChange = onServerUrlChange,
+                    onPublicUrlChange = onPublicUrlChange,
+                    onConnectionModeChange = onConnectionModeChange,
                     onTokenChange = onTokenChange,
                     onToggleTokenVisibility = onToggleTokenVisibility,
                     onSave = onSave,
@@ -117,6 +123,43 @@ class SettingsScreenTest {
         compose.onNodeWithText("Open diagnostics").performScrollTo().performClick()
         compose.waitForIdle()
         assertTrue(diagnostics)
+    }
+
+    @Test
+    fun `connection method defaults to tailscale and the public chip invokes the callback`() {
+        var mode: ConnectionMode? = null
+        show(onConnectionModeChange = { mode = it })
+
+        compose.onNodeWithTag("connection_mode_tailscale").assertIsSelected()
+        compose.onNodeWithTag("connection_mode_public").performClick()
+        compose.waitForIdle()
+        assertEquals(ConnectionMode.PUBLIC, mode)
+    }
+
+    @Test
+    fun `public mode shows the public url field, its note and edits that field`() {
+        var url = ""
+        show(
+            state =
+                SettingsUiState(
+                    serverUrl = "https://host.test",
+                    publicUrl = "https://public.test",
+                    connectionMode = ConnectionMode.PUBLIC,
+                ),
+            onPublicUrlChange = { url = it },
+        )
+
+        compose.onNodeWithTag("connection_mode_public").assertIsSelected()
+        compose.onNodeWithText("Public URL").assertIsDisplayed()
+        compose
+            .onNodeWithText(
+                "Reachable from the internet without Tailscale — secured by HTTPS and your access " +
+                    "token. Use it when Tailscale has to be off (for example with Android Auto). " +
+                    "Both methods use the same access token.",
+            ).assertIsDisplayed()
+        compose.onNodeWithText("https://public.test").performTextReplacement("https://other.test")
+        compose.waitForIdle()
+        assertEquals("https://other.test", url)
     }
 
     @Test

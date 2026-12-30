@@ -22,7 +22,7 @@ component view.
 │   ThreadRepository ── Room queue/cache + cursor sync + photo turn queue │
 │   VoiceRecorder / VoiceSpeaker ── on-device STT + TextToSpeech          │
 └───────────────┬───────────────────────────────────────┬─────────────────┘
-                │ HTTPS over Tailscale (bearer token)   │ ntfy app (deep link)
+                │ HTTPS: tailnet or public (bearer)     │ ntfy app (deep link)
                 ▼                                       ▼
 ┌──── your host: nanoclaw fork ─────┐       ┌── your ntfy server ──────────┐
 │ src/channels/mobile.ts            │       │ protected topic              │
@@ -37,8 +37,9 @@ component view.
 
 ### Components
 
-- **App (`:app`)** — single module. `settings/` owns the host URL and the sealed access
-  token plus the appearance/voice preferences and the notification (ntfy) settings
+- **App (`:app`)** — single module. `settings/` owns the two host URLs and the selected
+  connection method, the sealed access token, the appearance/voice preferences and the
+  notification (ntfy) settings
   (`SettingsRepository`, `NtfyApi`, `SettingsViewModel`/`SettingsScreen`). `diagnostics/` renders the app/device facts and the share-sheet report. `ui/` holds
   the root state switch, conversation screen and row/day helpers; `ui/theme` is the fixed
   "Technical" design system (slate/cyan palette, bundled Inter, monospace labels, 12 dp
@@ -47,13 +48,15 @@ component view.
 - **Host channel adapter** — a native channel in the nanoclaw fork, built on the same
   `registerChannelAdapter` / `registerWebhookHandler` path as the existing `tasker`
   channel. It is wired to the agent's existing agent group with `session_mode: shared`:
-  same memory, workspace and personality, its own thread. Exposed tailnet-only through
-  the existing `tailscale serve` on the host.
+  same memory, workspace and personality, its own thread. Exposed through the existing
+  `tailscale serve` on the host (the default connection method), or optionally through a public
+  HTTPS proxy host restricted by a path whitelist.
 - **ntfy** — your own ntfy server. The host publishes an **opaque** ping when a turn
   completes, with the app's deep link as the click URL. A dedicated ntfy user owns the
   topic; anonymous access to it is denied.
 - **The phone** — the ntfy Android app shows the notification. Tapping it opens NanoClaw
-  Talk, which replays the event cursor over Tailscale and renders (and speaks) the reply.
+  Talk, which replays the event cursor over the selected connection method and renders (and
+  speaks) the reply.
   The ntfy app also acts as the **UnifiedPush distributor**: the app registers, uploads
   its endpoint to the host and receives an opaque push (via the distributor's
   raise-to-foreground window) that wakes the app to sync and speak while the phone is
@@ -71,8 +74,10 @@ component view.
 
 ## Transport contract
 
-All endpoints require `Authorization: Bearer <MOBILE_AUTH_TOKEN>` and HTTPS (tailnet).
-The token is a separate env var on the host from `TASKER_WEBHOOK_TOKEN`.
+All endpoints require `Authorization: Bearer <MOBILE_AUTH_TOKEN>` and HTTPS. The app reaches
+them over one of two **connection methods**: Tailscale (the tailnet URL, default) or Public
+HTTPS (the public URL, explicit opt-in — D21). The token is one env var on the host, separate
+from the retired Tasker channel's.
 
 **Submit an utterance** — `POST …/messages`
 
@@ -142,9 +147,22 @@ the agent's heartbeat goes stale after a delivered reply: one opaque ping per co
 turn (`<assistant> replied — tap to open`, click URL `nanoclawtalk://open`).
 
 The host-side routes are mounted on the existing webhook server (`WEBHOOK_PORT`, default
-3000) under `/webhook/mobile/*`, and exposed tailnet-only by the existing `tailscale
-serve` as `https://your-host.tailnet.ts.net/nanoclaw` (the serve path prefix is stripped
-before proxying). The app's base URL is that prefix-included URL.
+3000) under `/webhook/mobile/*`. They are exposed two ways, and the app stores one base URL
+per method:
+
+- **Tailscale (default)** — the existing `tailscale serve` as
+  `https://your-host.tailnet.ts.net/nanoclaw` (the serve path prefix is stripped before
+  proxying). The app's base URL is that prefix-included URL.
+- **Public HTTPS (opt-in)** — an nginx-proxy-manager proxy host (the reference host uses
+  `https://marv1n.macjuu.com`) forwarding to the webhook server. Its NPM *Advanced* config
+  carries a **path whitelist**: only `/webhook/mobile/` and `/webhook/github` proxy;
+  any other path returns 404. New services on that hostname must be added there explicitly.
+  The app's public base URL is that host root; HSTS is set on the vhost.
+
+`HostSettings.activeBaseUrl` resolves the URL of the selected method; submit, sync,
+attachments, push registration, the notifications prefill and the conversation host label all
+use it. Both URLs are expected to reach the same host, so the shared cursor and idempotency
+keys survive a method switch.
 
 **Fetch an attachment** — `GET …/attachments?seq=<user event seq>&name=<file>`
 
@@ -218,8 +236,10 @@ session inbox and whose MIME is an allowed image type.
   snackbar. Diagnostics: App/Voice/Report cards built from one formatter, Copy + Share.
   Splash screen and adaptive icon use the brand mark; Roborazzi goldens in
   `app/src/test/screenshots/` are verified by the normal test gate.
-- **Settings** — Connection card (host URL + sealed token, inline
-  validation, Test = events endpoint, Save → conversation + snackbar); Notifications card
+- **Settings** — Connection card (connection method chips **Tailscale** / **Public HTTPS**
+  with a URL field per method bound to the selected one — Tailscale URL, Public HTTPS URL — a
+  note on the public path, sealed token, inline validation, Test = the selected method's events
+  endpoint, Save → conversation + snackbar); Notifications card
   (ntfy server/topic/username/password/token, secrets Keystore-sealed, Test publishes one
   opaque notification through `NtfyApi` with bearer/Basic auth, Save, clear stored secret;
   prefilled from the host's `GET /webhook/mobile/notifications` — bearer-authed — without
@@ -246,7 +266,9 @@ session inbox and whose MIME is an allowed image type.
 ## Trust boundaries
 
 1. **Phone storage** — token sealed with a Keystore key; excluded from backup; never logged.
-2. **Phone ↔ host** — Tailscale tailnet + HTTPS + bearer token. Nothing public.
+2. **Phone ↔ host** — Tailscale tailnet + HTTPS + bearer token by default; optionally the
+   public HTTPS hostname (path-whitelisted, HSTS, same bearer token) when the user opts in.
+   See [`threat-models/public-https.md`](threat-models/public-https.md).
 3. **Host ↔ ntfy** — public HTTPS publish with a dedicated token; payload is opaque.
 4. **Repo ↔ CI ↔ releases** — keystore only in GitHub Actions secrets, decoded to the
    runner temp dir for the build, deleted afterwards; APK signature verified before upload.
@@ -255,7 +277,8 @@ session inbox and whose MIME is an allowed image type.
 6. **Push endpoint** — the UnifiedPush endpoint is a capability stored host-side
    in `data/mobile-push.json` (0600, host allow-listed to the ntfy server) and on the phone in
    a backup-excluded DataStore; it never appears in logs, Diagnostics or the share report.
-   The push payload stays opaque (`reply`); content is always fetched over the tailnet API.
+   The push payload stays opaque (`reply`); content is always fetched over the API of the
+   selected connection method.
 7. **Photos** — a photo the user sends travels phone → host session inbox (≤ 2 MiB,
    jpeg/png, validated headers) and is handed to the agent's model provider as vision input;
    the image stays in the session inbox on the host. The app re-encodes captures on device, so

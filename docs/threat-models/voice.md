@@ -10,7 +10,7 @@ Companions: [`storage-and-build.md`](storage-and-build.md),
 | Asset | Why it matters |
 |---|---|
 | Microphone audio | Raw speech — the most sensitive voice asset; must stay on the device |
-| Recognized transcript | Goes into the composer, then the normal message path (tailnet only) |
+| Recognized transcript | Goes into the composer, then the normal message path (selected connection method: tailnet by default, public HTTPS opt-in) |
 | Reply text being spoken | Read aloud only while the app is foregrounded |
 | Voice diagnostics | Availability, STT duration, TTS start latency, FGS state, memory; no content |
 
@@ -18,7 +18,7 @@ Companions: [`storage-and-build.md`](storage-and-build.md),
 
 | # | Boundary | Threat | Status |
 |---|---|---|---|
-| 1 | Microphone → app | Audio leaving the device (cloud recognizer, recordings stored) | **Mitigated**: `SpeechRecognizer.createOnDeviceSpeechRecognizer` only (never the default/network recognizer); no audio is recorded, written to disk or sent; the host receives text only, over the tailnet transport. |
+| 1 | Microphone → app | Audio leaving the device (cloud recognizer, recordings stored) | **Mitigated**: `SpeechRecognizer.createOnDeviceSpeechRecognizer` only (never the default/network recognizer); no audio is recorded, written to disk or sent; the host receives text only, over the selected HTTPS transport (tailnet by default; public HTTPS is opt-in — see [`public-https.md`](public-https.md)). |
 | 2 | Microphone capture | Recording without the user's knowledge or after they left | **Mitigated**: `RECORD_AUDIO` is requested on the first Talk tap (no launch-time prompt); listening ends automatically on silence (VAD), on a second tap, on error, or when the app pauses (`onPaused` → `cancel` in the conversation; `onStop` → `cancel` in the PTT overlay). |
 | 3 | Foreground service | Holding `microphone`/`mediaPlayback` beyond the work (battery, Android 15 caps, mic privacy indicator stuck on) | **Mitigated**: `VoiceService` starts `microphone` only between `start()` and the recognizer's result/error/cancel, and `mediaPlayback` only for the utterance; each stop path removes the notification and stops the service when both are inactive. Nothing runs while waiting for the agent. |
 | 4 | TTS output | Speaking content the user did not expect (history, background replies) | **Mitigated**: auto-speak only fires for replies that arrive while the conversation is resumed; the first items emission is a baseline; pausing marks further replies silent. |

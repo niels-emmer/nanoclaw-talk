@@ -41,8 +41,14 @@
 
     <!-- Settings -->
     <string name="settings_title">Settings</string>
-    <string name="settings_server_url_label">Server URL</string>
+    <string name="settings_server_url_label">Tailscale URL</string>
     <string name="settings_server_url_hint">https://your-host.tailnet.ts.net/nanoclaw</string>
+    <string name="settings_public_url_label">Public URL</string>
+    <string name="settings_public_url_hint">https://your-host.example.com</string>
+    <string name="settings_connection_method_label">Method</string>
+    <string name="settings_connection_tailscale">Tailscale</string>
+    <string name="settings_connection_public">Public HTTPS</string>
+    <string name="settings_public_note">Reachable from the internet without Tailscale — secured by HTTPS and your access token. Use it when Tailscale has to be off (for example with Android Auto). Both methods use the same access token.</string>
     <string name="settings_token_label">Access token</string>
     <string name="settings_token_hint_unset">Not set</string>
     <string name="settings_token_hint_set">Already set — type a new value to replace it</string>
@@ -92,7 +98,7 @@
     <string name="settings_test_ok">Connection OK</string>
     <string name="settings_test_unauthorized">The host rejected the access token.</string>
     <string name="settings_test_unreachable">Can’t reach the host.</string>
-    <string name="settings_test_setup">Enter the server URL first.</string>
+    <string name="settings_test_setup">Enter the URL first.</string>
     <string name="settings_section_connection">Connection</string>
     <string name="settings_section_voice">Voice</string>
     <string name="settings_section_about">About</string>

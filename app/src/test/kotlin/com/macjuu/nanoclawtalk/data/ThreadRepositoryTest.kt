@@ -2,6 +2,7 @@ package com.macjuu.nanoclawtalk.data
 
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
+import com.macjuu.nanoclawtalk.settings.ConnectionMode
 import com.macjuu.nanoclawtalk.settings.SettingsRepository
 import com.macjuu.nanoclawtalk.settings.testSettingsRepository
 import io.ktor.client.HttpClient
@@ -174,7 +175,7 @@ class ThreadRepositoryTest {
 
     private suspend fun configuredSettings(): SettingsRepository {
         val settings = settingsRepository()
-        settings.save("https://host.example.ts.net/nanoclaw", "test-token")
+        settings.save("https://host.example.ts.net/nanoclaw", "test-token", "", ConnectionMode.TAILSCALE)
         return settings
     }
 
