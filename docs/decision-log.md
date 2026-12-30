@@ -52,7 +52,7 @@ wiring is untouched.
 larger context); taking over the Tasker session (breaks the fallback while it is still
 needed).
 
-## D6 — Tailscale-only exposure (2026-12-27)
+## D6 — Tailscale-only exposure (2026-12-27) — superseded by D21 (2026-12-30)
 
 The mobile API is served over the existing `tailscale serve` on office-pc
 (`office-pc.tail8ccade.ts.net`), tailnet-only, HTTPS, bearer token on top. Base URL stays
@@ -315,3 +315,31 @@ Three audits ran before 1.0 (docs drift, whole-tree code review, security). What
   release pointers in scripts/gradle/AGENTS point at `docs/RELEASING.md`.
 - **Docs.** Drift fixed: push-SDK/UnifiedPush contradiction, cursor advance, working indicator,
   golden list, env-var table, lock-screen PTT scope, signature-check wording.
+
+## D21 — Connection method: Tailscale (default) or Public HTTPS (opt-in) (2026-12-30)
+
+Supersedes the exposure half of D6. Android Auto objects to the Tailscale VPN while driving,
+and the host already had a public HTTPS entry point for Marvin, so the app now offers a
+**connection method** in Settings → Connection: **Tailscale** (default, unchanged) or
+**Public HTTPS** (explicit opt-in). The setting stores two base URLs — the tailnet URL and the
+public URL — and one `connection_mode` preference; `HostSettings.activeBaseUrl` is the single
+resolver used by submit, sync, attachments, push registration/clear, the notifications
+prefill and the conversation host label. One bearer token covers both URLs.
+
+**Invariant:** both URLs reach the same host. The shared cursor (`sync_state`) and pending
+turns' idempotency keys are portable across methods, so switching never loses or duplicates a
+turn; a deployment where they pointed at different hosts would need per-URL cursors.
+
+**Public path.** `marv1n.macjuu.com` (nginx-proxy-manager on homeserver → the webhook server
+on office-pc) is the only public HTTPS entry point for Marvin and now carries a **path
+whitelist** in its NPM Advanced configuration: `/webhook/mobile/` and `/webhook/github`
+(GitHub hookshots are active) proxy; everything else returns 404. A new service on that
+hostname must be added to the whitelist explicitly. HSTS is enabled on the vhost. The Tasker
+channel is retired (replaced by this app), so `/webhook/tasker` is not whitelisted; removing
+`TASKER_WEBHOOK_TOKEN` on the host is a follow-up.
+
+*Rejected:* automatic VPN detection with fallback (a wrong guess stalls a request for the
+connect timeout; an explicit opt-in is simpler and predictable); a separate bearer token for
+the public path (same host, same scope; no revocation benefit); a single public URL only
+(loses the private default and the on-LAN path); per-mode hostname allow-listing in the app
+(the validator already requires HTTPS off loopback).

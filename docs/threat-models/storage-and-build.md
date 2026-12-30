@@ -12,7 +12,7 @@ push-to-talk in [`push-and-ptt.md`](push-and-ptt.md).
 |---|---|
 | Host access token (`MOBILE_AUTH_TOKEN`) | Sends messages as the user to the agent; identical to a password |
 | Release signing key | Binds package `com.macjuu.nanoclawtalk`; loss = cannot update installs |
-| Host URL / tailnet hostname | Reveals the private endpoint (low sensitivity alone) |
+| Host URLs (tailnet / public) | Reveal the endpoints the app talks to (low sensitivity alone) |
 | Diagnostics report | Device model, Android version, ABIs, app version; no secrets |
 
 ## Trust boundaries and threats

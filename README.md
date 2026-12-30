@@ -21,8 +21,9 @@ in one: a **hardware-key push-to-talk remote** that speaks the answer back while
 is in your pocket, a **quick, lean chat client** for the same thread (Markdown replies,
 photos, one-tap reactions, an offline queue), and nothing you have to host a cloud for.
 Voice runs through Android's on-device speech engines, photos are compressed on the device
-before they leave, the API is reachable only over your Tailscale tailnet, and wakeups come
-through the ntfy app via UnifiedPush.
+before they leave, the API is reachable over your Tailscale tailnet by default (or a
+path-whitelisted public HTTPS route you opt in to), and wakeups come through the ntfy app via
+UnifiedPush.
 
 ## Features
 
@@ -33,7 +34,8 @@ through the ntfy app via UnifiedPush.
   `action.PTT` intent and `nanoclawtalk://ptt` open the same overlay and wait for a tap.
 - **Wake-and-speak.** An agent reply while the phone is locked and the app swiped away wakes
   the app through an opaque UnifiedPush push (distributor: the ntfy app), syncs the reply over
-  Tailscale and reads it aloud. Silent / vibrate / Do Not Disturb stays silent and just
+  the selected connection method (Tailscale, or the public HTTPS route when you opt in) and
+  reads it aloud. Silent / vibrate / Do Not Disturb stays silent and just
   notifies; a notification tap plays the latest unspoken reply once.
 - **A quick, lean chat client.** Open the app and you are in the thread: type a message or
   tap the voice orb, read Markdown replies with easily copied code blocks, keep following up
@@ -52,9 +54,10 @@ through the ntfy app via UnifiedPush.
   `TextToSpeech` (Markdown stripped to prose, configurable speech rate, engine picker).
   Audio is never recorded or uploaded — only text goes to your host.
 - **Your host, nothing else.** Async transport (`POST …/webhook/mobile/messages` → `202` +
-  cursor, `GET …/webhook/mobile/events?after=`) over a Tailscale-only HTTPS route, a bearer
-  token sealed by the Android Keystore, photos staged in your host's session inbox. No cloud
-  account, no analytics, no Firebase.
+  cursor, `GET …/webhook/mobile/events?after=`) over HTTPS — your Tailscale tailnet by
+  default, or a path-whitelisted public hostname if you opt in (e.g. when Android Auto needs
+  the VPN off) — a bearer token sealed by the Android Keystore, photos staged in your host's
+  session inbox. No cloud account, no analytics, no Firebase.
 - **A designed "technical" UI.** Fixed slate/cyan (dark-first) and paper/ink (light) palettes,
   bundled Inter, monospace labels, 12 dp radii, System / Light / Dark theme switch.
 - **Settings that test themselves.** Test the host connection and the ntfy test publish
@@ -79,12 +82,12 @@ The diagram is generated from
 1. Download the signed APK from the
    [latest release](https://github.com/niels-emmer/nanoclaw-talk/releases/latest/download/app-release.apk)
    in the phone browser (allow "install unknown apps" for the browser once).
-2. Prepare your NanoClaw host: the `mobile` channel adapter, a `tailscale serve` route, and
-   an ntfy user/topic — the checklist is in
-   [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md#what-the-phone-needs-from-the-host).
-3. In the app: **Settings → Connection** — server URL (e.g.
-   `https://your-host.tailnet.ts.net/nanoclaw`) and the host's `MOBILE_AUTH_TOKEN`; press
-   **Test**, then **Save**.
+2. Prepare your NanoClaw host: the `mobile` channel adapter, a `tailscale serve` route
+   (optionally a whitelisted public HTTPS proxy), and an ntfy user/topic — the checklist is
+   in [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md#what-the-phone-needs-from-the-host).
+3. In the app: **Settings → Connection** — pick **Tailscale** (default) or **Public HTTPS**,
+   enter the URL for that method (e.g. `https://your-host.tailnet.ts.net/nanoclaw`) and the
+   host's `MOBILE_AUTH_TOKEN`; press **Test**, then **Save**.
 4. **Settings → Notifications** — server, topic and publish token are prefilled from your
    host; press **Test** to publish a test notification, then **Save**. Make the ntfy app
    the UnifiedPush distributor and set its battery to unrestricted.
@@ -119,7 +122,7 @@ later runs reuse it. Artefacts land where a normal Gradle build would put them
 
 | Variable | Required | Purpose |
 |---|---|---|
-| `MOBILE_AUTH_TOKEN` | yes | Bearer token the app sends over the tailnet (distinct from every other channel's token) |
+| `MOBILE_AUTH_TOKEN` | yes | Bearer token the app sends over the selected connection method (tailnet or public HTTPS) |
 | `MOBILE_PLATFORM_ID` | no | Platform id for the single mobile thread (default `niels-app`) |
 | `MOBILE_NTFY_URL` | for push | Base URL of your ntfy server |
 | `MOBILE_NTFY_TOPIC` | for push | Protected topic for the opaque completion ping |
@@ -134,7 +137,7 @@ later runs reuse it. Artefacts land where a normal Gradle build would put them
 
 | Setting | Where | Notes |
 |---|---|---|
-| Server URL + access token | Settings → Connection | HTTPS off loopback; token sealed with a Keystore AES-GCM key, excluded from backup; **Test** calls the events endpoint |
+| Connection method (Tailscale / Public HTTPS) + one URL per method + access token | Settings → Connection | Tailscale is the default; Public HTTPS is an explicit opt-in for when Tailscale must be off (e.g. Android Auto); HTTPS off loopback; token sealed with a Keystore AES-GCM key, excluded from backup; **Test** calls the selected method's events endpoint |
 | ntfy server, topic, username, password, access token | Settings → Notifications | Prefilled from the host's `GET /webhook/mobile/notifications` (token masked until Save, local values never overwritten); secrets sealed; **Test** publishes one opaque notification; clear-stored actions |
 | TTS engine, speech rate, Speak replies | Settings → Voice | Engine picker (System default + every installed TTS engine), 0.7×–1.5× rate, policy Always / Not in silent mode or DND / Never, system TTS settings shortcut |
 | Theme | Settings → Appearance | System / Light / Dark, persisted and applied on launch |

@@ -14,11 +14,27 @@ import java.io.IOException
 import javax.inject.Inject
 import javax.inject.Singleton
 
+/** How the app reaches the host: through the tailnet, or through the public HTTPS endpoint. */
+enum class ConnectionMode { TAILSCALE, PUBLIC }
+
 /** What the settings screen may know about the host configuration. Never the token itself. */
 data class HostSettings(
     val serverBaseUrl: String = "",
     val hasToken: Boolean = false,
-)
+    val publicBaseUrl: String = "",
+    val connectionMode: ConnectionMode = ConnectionMode.TAILSCALE,
+) {
+    /**
+     * The base URL requests use: the tailnet URL, or the public HTTPS URL when that method is
+     * selected. Blank until that method's URL has been saved, which reads as "set up".
+     *
+     * Both URLs are expected to reach the same host: the event cursor (`sync_state`) and
+     * pending idempotency keys are shared across them, so switching methods must not lose or
+     * duplicate turns.
+     */
+    val activeBaseUrl: String
+        get() = if (connectionMode == ConnectionMode.PUBLIC) publicBaseUrl else serverBaseUrl
+}
 
 /** Appearance preference: follow the system, or force light / dark. */
 enum class ThemeMode { SYSTEM, LIGHT, DARK }
@@ -74,6 +90,10 @@ class SettingsRepository
                 HostSettings(
                     serverBaseUrl = preferences[SERVER_BASE_URL].orEmpty(),
                     hasToken = preferences[TOKEN_CIPHERTEXT] != null,
+                    publicBaseUrl = preferences[PUBLIC_BASE_URL].orEmpty(),
+                    connectionMode =
+                        ConnectionMode.entries.firstOrNull { it.name == preferences[CONNECTION_MODE] }
+                            ?: ConnectionMode.TAILSCALE,
                 )
             }
 
@@ -107,14 +127,18 @@ class SettingsRepository
             }
 
         /**
-         * Saves the base URL and, when a non-blank token is given, seals it into place.
-         * A blank token means "leave the stored token alone" — the screen never holds it.
+         * Saves both base URLs, the selected connection method and, when a non-blank token is
+         * given, seals it into place. A blank token means "leave the stored token alone" — the
+         * screen never holds it. A blank URL clears its slot (the method that needs it then
+         * reads as "set up" until a URL is saved).
          *
          * @throws IllegalStateException when the token could not be encrypted.
          */
         suspend fun save(
             serverBaseUrl: String,
             token: String?,
+            publicBaseUrl: String,
+            connectionMode: ConnectionMode,
         ) {
             val sealed =
                 token?.takeIf { it.isNotBlank() }?.let {
@@ -122,6 +146,8 @@ class SettingsRepository
                 }
             dataStore.edit { preferences ->
                 preferences[SERVER_BASE_URL] = serverBaseUrl
+                preferences[PUBLIC_BASE_URL] = publicBaseUrl
+                preferences[CONNECTION_MODE] = connectionMode.name
                 if (sealed != null) preferences[TOKEN_CIPHERTEXT] = sealed
             }
         }
@@ -220,6 +246,8 @@ class SettingsRepository
             const val SPEECH_RATE_MAX = 1.5f
 
             private val SERVER_BASE_URL = stringPreferencesKey("server_base_url")
+            private val PUBLIC_BASE_URL = stringPreferencesKey("public_base_url")
+            private val CONNECTION_MODE = stringPreferencesKey("connection_mode")
             private val TOKEN_CIPHERTEXT = stringPreferencesKey("auth_token_ciphertext")
             private val THEME_MODE = stringPreferencesKey("theme_mode")
             private val SPEECH_RATE = floatPreferencesKey("speech_rate")

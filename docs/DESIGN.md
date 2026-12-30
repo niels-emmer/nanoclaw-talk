@@ -38,8 +38,10 @@ colour). Every screen is built from the tokens and components in `ui/theme` and 
   localized date) and bubbles with animated item placement; typing-dots bubble while working;
   floating scroll-to-latest button when not at the end; `StatusCard`s above the composer;
   composer with `imePadding()`. Status pill: Set up / Offline / Working / Connected.
-- **Settings** — Connection card (URL + token with show/hide, inline validation, **Test**
-  button calling the events endpoint, Save); Notifications card (ntfy server URL, topic,
+- **Settings** — Connection card (`FilterChip` method: Tailscale / Public HTTPS, the selected
+  method's URL field — Tailscale URL or Public URL — plus a note on the public path, token with
+  show/hide, inline validation, **Test** button calling the events endpoint, Save);
+  Notifications card (ntfy server URL, topic,
   username, password + access token with stored hints and clear actions, Test + Save, inline
   result; prefilled from the host when fields are empty); Voice card (TTS engine status, TTS
   engine radio picker — System default + installed engines — speech-rate `Slider`,
@@ -71,10 +73,10 @@ colour). Every screen is built from the tokens and components in `ui/theme` and 
 
 - Tooling: `io.github.takahirom.roborazzi:roborazzi` + `-compose` 1.84.0 (Apache-2.0) under
   Robolectric 4.17 native graphics, Linux container only.
-- Goldens: 24 PNGs in `app/src/test/screenshots/` — conversation (empty, populated, listening,
-  failed, setup, working, reactions, photo), Settings (light, dark, full, token test, voice),
-  Diagnostics (light, dark), PTT (listening light/dark, permission, error), fontScale 1.5 and
-  2.0, and the type scale. The directory is the authoritative list.
+- Goldens: 25 PNGs in `app/src/test/screenshots/` — conversation (empty, populated, listening,
+  failed, setup, working, reactions, photo), Settings (light, dark, full, token test, voice,
+  public mode), Diagnostics (light, dark), PTT (listening light/dark, permission, error),
+  fontScale 1.5 and 2.0, and the type scale. The directory is the authoritative list.
 - **The normal test run verifies** (`roborazzi.test.verify=true` is applied by the Gradle test
   configuration when no roborazzi flag is passed), so the standard gate and CI fail on any
   unrecorded visual change.

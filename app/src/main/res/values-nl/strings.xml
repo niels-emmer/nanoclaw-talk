@@ -33,8 +33,14 @@
     <string name="action_back">Terug</string>
 
     <string name="settings_title">Instellingen</string>
-    <string name="settings_server_url_label">Server-URL</string>
+    <string name="settings_server_url_label">Tailscale-URL</string>
     <string name="settings_server_url_hint">https://jouw-host.tailnet.ts.net/nanoclaw</string>
+    <string name="settings_public_url_label">Publieke URL</string>
+    <string name="settings_public_url_hint">https://jouw-host.example.com</string>
+    <string name="settings_connection_method_label">Methode</string>
+    <string name="settings_connection_tailscale">Tailscale</string>
+    <string name="settings_connection_public">Publiek HTTPS</string>
+    <string name="settings_public_note">Bereikbaar vanaf internet zonder Tailscale — beveiligd met HTTPS en je toegangstoken. Gebruik dit als Tailscale uit moet staan (bijvoorbeeld bij Android Auto). Beide methodes gebruiken hetzelfde toegangstoken.</string>
     <string name="settings_token_label">Toegangstoken</string>
     <string name="settings_token_hint_unset">Niet ingesteld</string>
     <string name="settings_token_hint_set">Al ingesteld — typ een nieuwe waarde om te vervangen</string>
@@ -83,7 +89,7 @@
     <string name="settings_test_ok">Verbinding oké</string>
     <string name="settings_test_unauthorized">De host heeft de toegangstoken geweigerd.</string>
     <string name="settings_test_unreachable">Kan de host niet bereiken.</string>
-    <string name="settings_test_setup">Vul eerst de server-URL in.</string>
+    <string name="settings_test_setup">Vul eerst de URL in.</string>
     <string name="settings_section_connection">Verbinding</string>
     <string name="settings_section_voice">Spraak</string>
     <string name="settings_section_about">Over</string>

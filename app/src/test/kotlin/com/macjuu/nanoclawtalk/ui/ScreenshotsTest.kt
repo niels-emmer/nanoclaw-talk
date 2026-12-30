@@ -364,6 +364,8 @@ class ScreenshotsTest {
                 state = state,
                 onBack = {},
                 onServerUrlChange = {},
+                onPublicUrlChange = {},
+                onConnectionModeChange = {},
                 onTokenChange = {},
                 onToggleTokenVisibility = {},
                 onSave = {},
@@ -396,6 +398,22 @@ class ScreenshotsTest {
     @Test
     @Config(qualifiers = "w392dp-h2100dp-xhdpi")
     fun settingsFullDark() = shoot("settings-full-dark", dark = true, content = settings(settingsState))
+
+    @Test
+    @Config(qualifiers = "w392dp-h2100dp-xhdpi")
+    fun settingsPublicModeDark() =
+        shoot(
+            "settings-public-dark",
+            dark = true,
+            content =
+                settings(
+                    settingsState.copy(
+                        connectionMode = com.macjuu.nanoclawtalk.settings.ConnectionMode.PUBLIC,
+                        publicUrl = "https://marv1n.example.com",
+                        themeMode = com.macjuu.nanoclawtalk.settings.ThemeMode.DARK,
+                    ),
+                ),
+        )
 
     @Test
     fun settingsTokenShownWithResultDark() =

@@ -94,7 +94,7 @@
     { "id": "phone", "label": "Phone", "nodes": ["app", "notif"], "color": "blue" },
     {
       "id": "host",
-      "label": "Your host — NanoClaw + Tailscale",
+      "label": "Your host — NanoClaw · Tailscale or public HTTPS",
       "nodes": ["channel", "agent"],
       "color": "green"
     },

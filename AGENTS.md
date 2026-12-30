@@ -31,7 +31,7 @@ Forward-looking items are in [`docs/ROADMAP.md`](docs/ROADMAP.md); the device ch
 | Transport | async only: `POST …/messages` → 202 + cursor; `GET …/events?after=` (never block for a turn) |
 | Server side | new `mobile` channel adapter in the user's nanoclaw fork; bearer token = `MOBILE_AUTH_TOKEN` (distinct from Tasker) |
 | Session | new `mobile` messaging group wired to the agent with `session_mode: shared`; own thread, same memory |
-| Network | **Tailscale-only** via existing `tailscale serve`; nothing new public; base URL configurable |
+| Network | **Tailscale** is the default via `tailscale serve`; **Public HTTPS** is an explicit opt-in second method (D21) through one whitelisted hostname (`marv1n.macjuu.com`, NPM path whitelist: `/webhook/mobile/`, `/webhook/github`); both URLs must reach the same host |
 | Wakeup | **UnifiedPush via the ntfy app as distributor** (connector 3.3.6, opaque `reply` push, raises to foreground; host stores the endpoint in `data/mobile-push.json`) with the old plain-topic ntfy ping as fallback; **no FCM** |
 | Voice | Android **system on-device** STT/TTS first (`createOnDeviceSpeechRecognizer`, `TextToSpeech`); no bundled models until they fail the bar |
 | Audio privacy | audio never leaves the phone except as text to your own host |
@@ -67,6 +67,13 @@ bash scripts/check-readme.sh README.md            # README structure/link/placeh
 - **`spotlessApply` inside the container cannot fix your working tree** — use `scripts/android-build.sh fix`.
 - **A backticked Kotlin test name cannot contain `:`** (nor `. ; [ ] / < >`) — JVM identifier rules.
 - **Strings are externalised** — English default + Dutch (`values-nl`).
+- **Connection method (D21)**: `SettingsRepository` stores two base URLs (`server_base_url` =
+  tailnet, `public_base_url` = public HTTPS) plus `connection_mode` (`TAILSCALE` default /
+  `PUBLIC`); `HostSettings.activeBaseUrl` is the **single resolver** — submit, sync,
+  attachments, push registration/clear, the notifications prefill and the conversation host
+  label all use it (never `serverBaseUrl` directly). One bearer token covers both URLs; both
+  must reach the same host (shared cursor and idempotency keys). The settings card has
+  Tailscale / Public HTTPS chips and one URL field bound to the selected method.
 - **Settings holds more than the host**: `SettingsRepository` also owns `theme_mode`
   (System/Light/Dark, applied in `MainActivity`), `speech_rate` (0.7–1.5, applied by
   `VoiceSpeaker`), `speak_policy` (ALWAYS/NOT_SILENT/NEVER, read by `ReplyAnnouncer`) and the
@@ -153,7 +160,7 @@ bash scripts/check-readme.sh README.md            # README structure/link/placeh
   intents are refused. `onStop` cancels a live recording; `onNewIntent` dismisses it.
   `showWhenLocked=true` + `turnScreenOn=false` (fallback: unlocked-only if One UI blocks mic).
 - **Push wake path**: start the `mediaPlayback` FGS synchronously in `PushManager.onPushMessage`
-  (inside the distributor's ~5 s raise window), sync over Tailscale for the short wakelock,
+  (inside the distributor's ~5 s raise window), sync over the selected connection method for the short wakelock,
   speak via `ReplyAnnouncer`, post the opaque notification. Host route
   `POST/DELETE /webhook/mobile/push` is bearer-authed with an https + ntfy-host + `/up` allow-
   list; host stays on office-pc `feat/mobile-channel` (commit dc6c435c).
@@ -166,6 +173,10 @@ bash scripts/check-readme.sh README.md            # README structure/link/placeh
   recording, playback FGS only while speaking. Android 15+ caps dataSync/mediaProcessing.
 - **The token never appears in logs, UI, or git.** Settings shows only "already set".
 - **The base URL is HTTPS; plain HTTP only for loopback.**
+- **Tailscale is the default connection; Public HTTPS is opt-in.** Both base URLs reach the
+  same host (cursor + idempotency keys are shared). The public hostname is whitelist-only at the
+  proxy — a new service on it must be added to the NPM Advanced config explicitly. Tasker is
+  retired; `/webhook/tasker` is not whitelisted.
 - **The ntfy ping stays opaque** — no reply text, no spoken summary in the payload.
 - **Idempotency key is stable across retries** (the same key re-sent must never duplicate a turn).
 - **Host limits**: text-only request body ≤ 64 KiB (413 above); with one image attachment the

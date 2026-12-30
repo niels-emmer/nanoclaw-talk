@@ -1,10 +1,12 @@
 # Threat model — transport, chat, reactions and photos
 
-Date: 2026-12-27 (updated 2026-12-28 for reactions and photos). Scope: the `mobile`
+Date: 2026-12-27 (updated 2026-12-28 for reactions and photos, 2026-12-30 for the
+connection method). Scope: the `mobile`
 channel adapter on the nanoclaw host, the event replay and send path, image attachment
 upload and fetch, the Room thread cache, the deep link, and the opaque ntfy ping.
 Companions: [`storage-and-build.md`](storage-and-build.md) (storage, signing key, CI),
-[`voice.md`](voice.md), [`push-and-ptt.md`](push-and-ptt.md).
+[`voice.md`](voice.md), [`push-and-ptt.md`](push-and-ptt.md),
+[`public-https.md`](public-https.md) (the optional public HTTPS connection method, D21).
 
 ## Assets
 
@@ -20,14 +22,14 @@ Companions: [`storage-and-build.md`](storage-and-build.md) (storage, signing key
 
 | # | Boundary | Threat | Status |
 |---|---|---|---|
-| 1 | Phone ↔ host (Tailscale + HTTPS) | Token or content sniffed on the network | **Mitigated**: tailnet-only `tailscale serve` with TLS; OS-level cleartext policy (`network_security_config.xml`, cleartext off except loopback); validator rejects `http://` off loopback. |
+| 1 | Phone ↔ host (HTTPS; Tailscale default, public HTTPS opt-in) | Token or content sniffed on the network | **Mitigated**: the default path is `tailscale serve` with TLS; the opt-in public path is a path-whitelisted HTTPS vhost with HSTS (see [`public-https.md`](public-https.md)); OS-level cleartext policy (`network_security_config.xml`, cleartext off except loopback); validator rejects `http://` off loopback. |
 | 2 | Host HTTP handler | Unauthenticated access or auth bypass | **Mitigated**: constant-time bearer compare runs before any routing, including unknown subroutes (404 after auth). Token never logged; 401 log records only that a header was present. |
 | 3 | Host HTTP handler | Memory exhaustion from a huge request body | **Mitigated**: `Content-Length` pre-check and a streaming cap → `413` — 64 KiB for a text-only turn, 4 MiB when one image attachment is present; text is further capped at 16 000 characters (mirrored in the app composer and repository); image uploads are capped at 2 MiB decoded (row 14). |
 | 4 | Host HTTP handler | SQL injection via `after`, `limit` or idempotency key | **Mitigated**: `after`/`limit` are integer-validated and bound; the `json_extract` lookup binds the key as a parameter. |
 | 5 | Host event API | Reading another channel's or another session's messages | **Mitigated**: the adapter resolves only its own messaging group (`channel_type='mobile'`, instance `mobile`) to its own session; queries filter `kind='chat'` and only chat rows (text, reactions, or an image attachment with an optional caption); the session DBs are read-only handles. |
 | 6 | Host idempotency | Duplicate turn on retry, or a lost turn answered 202 | **Mitigated**: in-memory recent-key reservation (set synchronously before the async routing dispatch) + durable `messages_in` lookup by idempotency key; the reservation is released if `onInbound` throws/rejects so a retry can resubmit. *Residual*: a process restart in the millisecond window before the row lands can still accept one duplicate; bounded by the row-write latency. |
 | 7 | Host → ntfy (public HTTPS) | Reply content leaking through the push provider | **Mitigated**: payload is `<assistant> replied — tap to open` + click URL only; no text, no job ids, no summary. Topic is random, anonymous access denied, publish uses a dedicated bearer token. |
-| 8 | Deep link | A hostile app firing `nanoclawtalk://open` | **Mitigated**: the intent only switches to the conversation screen; the screen's resume hook replays the event cursor over the tailnet. No data is returned to the caller and no state is mutated beyond a sync. Intent checks `ACTION_VIEW` + scheme + host. |
+| 8 | Deep link | A hostile app firing `nanoclawtalk://open` | **Mitigated**: the intent only switches to the conversation screen; the screen's resume hook replays the event cursor over the selected connection method (tailnet or public HTTPS). No data is returned to the caller and no state is mutated beyond a sync. Intent checks `ACTION_VIEW` + scheme + host. |
 | 9 | On-device storage | Conversation cache leaked via backup / device transfer | **Mitigated**: `thread.db` (+ WAL/SHM) excluded in both `backup_rules.xml` and `data_extraction_rules.xml`, alongside the token datastore; `allowBackup="false"`. |
 | 10 | On-device storage | App-private cache read on a rooted/compromised device | **Accepted**: `thread.db` text is not additionally encrypted; the device is the trust boundary. The token itself remains Keystore-sealed. |
 | 11 | Logs / errors | Token or content in logs or UI | **Mitigated**: no Ktor logging plugin; no `Log`/`println` in app code; UI shows fixed strings; the `error` column is never rendered. |

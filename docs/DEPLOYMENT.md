@@ -22,8 +22,9 @@ if manual downloads become tedious.
 
 The app is the phone half. The other half is the `mobile` channel in your
 [NanoClaw](https://nanoclaw.dev) fork (`src/channels/mobile.ts`): an async HTTP channel on
-the host's existing webhook server. It is reachable only over your Tailscale tailnet and
-authenticated with a bearer token.
+the host's existing webhook server. It is authenticated with a bearer token and reachable
+over your **Tailscale tailnet** (the default connection method) or — optionally — over a
+**public HTTPS** hostname restricted by a path whitelist (D21).
 
 ### 1. Environment
 
@@ -63,9 +64,9 @@ wake; for an already-running container, re-run the destination projection (with 
 Node) or send the next message after the container stops. The session itself is created on
 the first inbound message.
 
-### 3. Tailnet route
+### 3. Tailscale route (default)
 
-Expose the webhook server on the tailnet only, under a path prefix:
+Expose the webhook server on the tailnet, under a path prefix:
 
 ```bash
 tailscale serve --bg --set-path=/nanoclaw http://127.0.0.1:3000
@@ -77,19 +78,60 @@ The serve prefix is stripped before proxying, so the app's base URL is
 `{base}/webhook/mobile/attachments`, `{base}/webhook/mobile/push` and
 `{base}/webhook/mobile/notifications`.
 
-### 4. ntfy (for notifications and wake-and-speak)
+### 4. Public HTTPS route (optional)
+
+Use this only if Tailscale has to be off on the phone (for example because Android Auto
+refuses to start while a VPN is active). Add an nginx-proxy-manager proxy host for a hostname
+of your choice (the reference host uses `marv1n.macjuu.com`) forwarding to the webhook server
+(`http://<host>:3000`), with **Force SSL** and **HSTS** enabled, and put a **path whitelist**
+in the proxy host's **Advanced** tab so the whole webhook server is not exposed:
+
+```nginx
+# Path whitelist: only these paths reach the webhook server. Add a service here
+# explicitly when it needs the public hostname.
+location ^~ /webhook/mobile/ {
+    set $upstream <host>;
+    include proxy-headers.conf;
+    proxy_set_header Accept-Encoding "";
+    proxy_pass http://<host>:3000$request_uri;
+}
+
+location = /webhook/github {
+    set $upstream <host>;
+    include proxy-headers.conf;
+    proxy_set_header Accept-Encoding "";
+    proxy_pass http://<host>:3000$request_uri;
+}
+
+location / {
+    return 404;
+}
+```
+
+Add `/webhook/<service>` entries only for services that actually need the public hostname
+(GitHub webhooks are active on the reference host; the retired Tasker route is deliberately
+absent). Everything else on the hostname returns 404. The app's public base URL is that
+hostname root, e.g. `https://marv1n.macjuu.com`.
+
+### 5. ntfy (for notifications and wake-and-speak)
 
 On your ntfy server: a dedicated user (e.g. `nanoclaw-mobile`), a random topic with `rw`
 access for that user and anonymous access denied, and an access token the host publishes
 with. The phone's ntfy app subscribes to the topic with the user's credentials.
 
-### 5. Restart and check
+### 6. Restart and check
 
 Restart the host service and look for `Mobile channel ready` in its log. The optional
 UnifiedPush endpoint is registered on first app start (`Mobile channel: UnifiedPush endpoint
 registered`).
 
 ## Phone setup
+
+**Connection method.** In **Settings → Connection** pick **Tailscale** (default; the tailnet
+URL) or **Public HTTPS** (the public URL, explicit opt-in; use it when Tailscale must be
+off, e.g. while driving). Each method has its own URL field; **Test** checks the selected
+method's events endpoint with the access token. Both URLs must point at the same host —
+the event cursor and idempotency keys are shared across the two.
 
 1. **Notifications.** Install the ntfy app, make it the UnifiedPush distributor (the app
    selects it on first start, or the OS picker appears), and set its battery to *Unrestricted*
@@ -125,7 +167,9 @@ registered`).
 | Symptom | Check |
 |---|---|
 | `The host rejected the access token` | `MOBILE_AUTH_TOKEN` matches the host's value; update it in Settings → Connection. |
-| `Can't reach the host` | Tailscale is connected on the phone; the host service is running; `tailscale serve` exposes `/nanoclaw`. |
+| `Can't reach the host` | The selected connection method matches the network: Tailscale is connected on the phone and `tailscale serve` exposes `/nanoclaw`, or Public HTTPS is selected with a whitelisted hostname; the host service is running. |
+| Public HTTPS returns 404 | The path is not in the proxy host's whitelist (see §4); add the service to the NPM **Advanced** config. |
+| Android Auto refuses to start while Tailscale is on | Switch **Settings → Connection** to Public HTTPS and turn Tailscale off (or use Tailscale's split tunnelling). |
 | No notifications | ntfy app is the UnifiedPush distributor and unrestricted; the app was not force-stopped; Test publish on Settings → Notifications. |
 | The agent does not see a photo | The host build includes attachment support; `OPENCODE_MODEL_INPUT_MODALITIES=image` is set for the agent's model. |
 | A reaction shows as a plain text bubble | The host build predates the `reaction` field; update the host channel. |

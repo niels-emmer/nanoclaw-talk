@@ -115,8 +115,8 @@ class PushManager
                 // Clear the host-side registration so it falls back to the plain ntfy topic ping.
                 val settings = settingsRepository.settings.first()
                 val token = settingsRepository.token()
-                if (settings.serverBaseUrl.isNotBlank() && !token.isNullOrBlank()) {
-                    api.clearPush(settings.serverBaseUrl, token)
+                if (settings.activeBaseUrl.isNotBlank() && !token.isNullOrBlank()) {
+                    api.clearPush(settings.activeBaseUrl, token)
                 }
             }
         }
@@ -180,12 +180,12 @@ class PushManager
             }
             val settings = settingsRepository.settings.first()
             val token = settingsRepository.token()
-            if (settings.serverBaseUrl.isBlank() || token.isNullOrBlank()) {
+            if (settings.activeBaseUrl.isBlank() || token.isNullOrBlank()) {
                 PushDiagnostics.update { it.copy(endpointUploaded = false, endpointUploadError = "setup") }
                 return
             }
             val (uploaded, error) =
-                when (val outcome = api.registerPush(settings.serverBaseUrl, token, endpoint)) {
+                when (val outcome = api.registerPush(settings.activeBaseUrl, token, endpoint)) {
                     is ApiOutcome.Success -> true to null
                     ApiOutcome.Unauthorized -> false to "unauthorized"
                     is ApiOutcome.HttpError -> false to "HTTP ${outcome.status}"
