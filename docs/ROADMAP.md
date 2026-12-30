@@ -18,8 +18,8 @@ actually started. Decisions behind what already ships are in
   testers, 14 days) before production access.
 - **Longer daily-driver soak.** [`VERIFICATION.md`](VERIFICATION.md) is the short
   pre-release pass; a two-week soak (zero lost or duplicated turns, no spoken-history
-  mistakes, no foreground-service leaks) is still the gate before the old Tasker channel is
-  retired on the reference host.
+  mistakes, no foreground-service leaks) is still the recommended confidence gate for
+  long-term daily use.
 - **Quick Settings tile and home-screen widget** for push-to-talk, beside the hardware-key
   gesture, the **Talk** launcher entry and the static shortcut.
 

@@ -176,7 +176,8 @@ bash scripts/check-readme.sh README.md            # README structure/link/placeh
 - **Tailscale is the default connection; Public HTTPS is opt-in.** Both base URLs reach the
   same host (cursor + idempotency keys are shared). The public hostname is whitelist-only at the
   proxy — a new service on it must be added to the NPM Advanced config explicitly. Tasker is
-  retired; `/webhook/tasker` is not whitelisted.
+  retired: `/webhook/tasker` is not whitelisted and the host's `TASKER_WEBHOOK_TOKEN` was
+  removed (the adapter no longer registers).
 - **The ntfy ping stays opaque** — no reply text, no spoken summary in the payload.
 - **Idempotency key is stable across retries** (the same key re-sent must never duplicate a turn).
 - **Host limits**: text-only request body ≤ 64 KiB (413 above); with one image attachment the

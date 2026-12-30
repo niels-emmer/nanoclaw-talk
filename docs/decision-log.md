@@ -335,8 +335,10 @@ on office-pc) is the only public HTTPS entry point for Marvin and now carries a 
 whitelist** in its NPM Advanced configuration: `/webhook/mobile/` and `/webhook/github`
 (GitHub hookshots are active) proxy; everything else returns 404. A new service on that
 hostname must be added to the whitelist explicitly. HSTS is enabled on the vhost. The Tasker
-channel is retired (replaced by this app), so `/webhook/tasker` is not whitelisted; removing
-`TASKER_WEBHOOK_TOKEN` on the host is a follow-up.
+channel is retired (replaced by this app), so `/webhook/tasker` is not whitelisted.
+`TASKER_WEBHOOK_TOKEN` and `TASKER_REPLY_TIMEOUT_MS` were removed from the host's `.env` and
+the nanoclaw service restarted: no Tasker adapter registers and the local route returns 404
+(the mobile, github and matrix channels still register).
 
 *Rejected:* automatic VPN detection with fallback (a wrong guess stalls a request for the
 connect timeout; an explicit opt-in is simpler and predictable); a separate bearer token for
