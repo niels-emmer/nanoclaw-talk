@@ -345,3 +345,28 @@ connect timeout; an explicit opt-in is simpler and predictable); a separate bear
 the public path (same host, same scope; no revocation benefit); a single public URL only
 (loses the private default and the on-LAN path); per-mode hostname allow-listing in the app
 (the validator already requires HTTPS off loopback).
+
+## D22 — One seq ordering across both session tables; the app reconciles a skipped echo (2026-12-30)
+
+A turn could sit at "sending" (status pill "working") while its reply rendered and was spoken.
+Root cause was on the host: `messages_in` (host, even seq) and `messages_out` (container, odd
+seq) share one seq ordering, but `nextEvenSeq` allocated inbound rows from
+`MAX(messages_in.seq)` alone, while the container allocates outbound rows from the max over
+**both** tables. Once replies ran ahead of inbound (out 55 vs in 50), a new user row landed
+below a client's cursor: `GET …/events?after=<cursor>` never returned its `client_key` echo,
+so the pending row could never clear (the reply still rendered — its seq was above the
+cursor).
+
+- **Host fix** (`nanoclaw` `src/db/session-db.ts`, office-pc `e1e8c310`): `nextEvenSeq` reads
+  the sibling `outbound.db` and allocates above `MAX(seq)` over both tables;
+  `writeOutboundDirect` uses it too, so host rows stay even and globally monotonic. Unit tests
+  cover the crossed case (in 50 / out 55 → next even 56).
+- **App fix** (`ThreadRepository.sync`): when the incremental sync is caught up but a
+  `SUBMITTED` pending turn remains, replay from cursor 0 once (bounded `MAX_RECONCILE_PAGES`;
+  upserts are idempotent and the stored cursor never moves backwards) so an echo below the
+  cursor still clears the row. This also drains rows already stuck on installed apps; new
+  sends worked as soon as the host fix was live.
+
+*Rejected:* relying on the host fix alone (it fixes new turns but cannot repair pending rows
+already on a phone without a reinstall); clearing a pending row when any reply arrives (a
+reply does not prove which turn it answers).
