@@ -254,6 +254,46 @@ class ThreadRepositoryTest {
         }
 
     @Test
+    fun `an echo behind the cursor is found by a replay and clears the pending turn`() =
+        runBlocking {
+            // A host can hand out an echo seq below the cursor the app already holds (the
+            // reply rendered, the incremental events?after=<cursor> read can never see the
+            // user row). A full replay from 0 finds the echo by its client_key.
+            val cursor = 55L
+            var key = ""
+            val handler: suspend MockRequestHandleScope.(HttpRequestData) -> HttpResponseData =
+                { request ->
+                    val after = request.url.parameters["after"]?.toLongOrNull() ?: 0L
+                    val page =
+                        if (after == 0L) {
+                            """{"events":[
+                                {"seq":50,"type":"user","text":"hi","timestamp":"t50","client_key":"$key"},
+                                {"seq":55,"type":"reply","text":"Evening.","timestamp":"t55"}
+                            ],"next_cursor":55}"""
+                        } else {
+                            """{"events":[],"next_cursor":$after}"""
+                        }
+                    respond(
+                        content = page,
+                        status = HttpStatusCode.OK,
+                        headers = jsonHeaders(),
+                    )
+                }
+            val repository = seededRepository(configuredSettings(), handler)
+            key = repository.send("hi")!!
+            dao.updatePendingTurn(key, PendingStatus.SUBMITTED, "mobile-1", null)
+            dao.setCursor(SyncStateEntity(cursor = cursor))
+
+            assertTrue(repository.sync())
+
+            assertNull(dao.pendingTurn(key))
+            assertEquals(cursor, dao.cursor())
+            val items = repository.items.first()
+            assertEquals(listOf("hi", "Evening."), items.map { it.text })
+            assertTrue(items.all { it.pending == null })
+        }
+
+    @Test
     fun `a retry after an unreachable host reuses the same idempotency key`() =
         runBlocking {
             var calls = 0

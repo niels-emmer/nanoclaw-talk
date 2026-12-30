@@ -136,7 +136,10 @@ and passes the agent `[image: name — saved to /workspace/inbox/…]`:
 ```
 
 Events are the mobile thread's own rows across the session's `messages_in` (user, even seq)
-and `messages_out` (reply, odd seq), merged by the monotonic session `seq`. A reply row
+and `messages_out` (reply, odd seq), merged by the monotonic session `seq`. `seq` is one
+ordering shared by both tables: the host writes even rows and the container odd rows, and
+each side allocates above the max over **both** (D22). An echo that lands below the client's
+cursor is recovered by the app's replay-from-0 reconciliation. A reply row
 with no text (cards, edits, reactions) is skipped. A `user` event carrying `reaction` is
 cached as a reaction row, not rendered as a bubble; one carrying `attachments` is an image
 bubble (an empty `text` is allowed) whose bytes the app fetches by event seq. Replaying from
@@ -199,7 +202,8 @@ session inbox and whose MIME is an allowed image type.
   image columns to `pending_turns`; a caption-less photo is an empty-text user event.
 - **Cursor sync** — the app stores the last applied event seq (never `next_cursor` alone);
   on resume or notification tap it replays everything after it. Zero lost chunks, zero
-  duplicate submissions.
+  duplicate submissions. A `SUBMITTED` turn whose `client_key` echo sits below the cursor is
+  reconciled by one bounded replay from 0 (D22).
 - **Follow-ups while busy** — messages queue on the host; the input never locks. Progress is
   a silent "working…" line; only turn completion notifies (or speaks, when foregrounded).
 - **Voice** — the composer has a **Talk** button (→ **Stop** while

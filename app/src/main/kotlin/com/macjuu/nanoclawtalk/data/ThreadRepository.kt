@@ -377,9 +377,10 @@ class ThreadRepository
                 return false
             }
             _syncStatus.value = SyncStatus.Syncing
+            val baseUrl = settings.activeBaseUrl
             var cursor = dao.cursor() ?: 0L
             repeat(MAX_PAGES_PER_SYNC) {
-                when (val outcome = api.events(settings.activeBaseUrl, token, cursor)) {
+                when (val outcome = api.events(baseUrl, token, cursor)) {
                     is ApiOutcome.Success -> {
                         val page = outcome.value
                         applyEvents(page.events)
@@ -387,6 +388,7 @@ class ThreadRepository
                         // alone, which could sit past a row this client skipped.
                         val appliedMax = page.events.maxOfOrNull { it.seq } ?: cursor
                         if (appliedMax <= cursor || page.events.isEmpty()) {
+                            reconcileSubmittedTurns(baseUrl, token, cursor)
                             _syncStatus.value = SyncStatus.Idle
                             return true
                         }
@@ -426,6 +428,39 @@ class ThreadRepository
             // from the stored cursor.
             _syncStatus.value = SyncStatus.Idle
             return false
+        }
+
+        /**
+         * A submitted turn is normally cleared by its echoed `user` event (`client_key`)
+         * arriving through the incremental read. If the host allocated that echo's seq below
+         * the stored cursor, `events?after=<cursor>` never returns it and the row would stay
+         * "sending" forever. Replay from 0 once to find the echo: upserts are idempotent and
+         * the stored cursor never moves backwards. Best-effort — a failure here leaves the
+         * incremental status untouched.
+         */
+        private suspend fun reconcileSubmittedTurns(
+            baseUrl: String,
+            token: String,
+            cursor: Long,
+        ) {
+            if (dao.pendingTurnsOnce().none { it.status == PendingStatus.SUBMITTED }) return
+            var replayCursor = 0L
+            repeat(MAX_RECONCILE_PAGES) {
+                val page = (api.events(baseUrl, token, replayCursor) as? ApiOutcome.Success)?.value ?: return
+                applyEvents(page.events)
+                val appliedMax = page.events.maxOfOrNull { it.seq } ?: replayCursor
+                if (appliedMax <= replayCursor || page.events.isEmpty()) {
+                    if (replayCursor > cursor) dao.setCursor(SyncStateEntity(cursor = replayCursor))
+                    return
+                }
+                replayCursor = appliedMax
+                // Everything up to the incremental cursor has been replayed; stop early.
+                if (replayCursor >= cursor) {
+                    if (replayCursor > cursor) dao.setCursor(SyncStateEntity(cursor = replayCursor))
+                    return
+                }
+            }
+            if (replayCursor > cursor) dao.setCursor(SyncStateEntity(cursor = replayCursor))
         }
 
         /** All cached replies (ascending seq), for the wake-and-speak path. */
@@ -563,6 +598,9 @@ class ThreadRepository
 
             private val PNG_MAGIC = byteArrayOf(0x89.toByte(), 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A)
             private const val MAX_PAGES_PER_SYNC = 20
+
+            /** Upper bound for the echo reconciliation replay from cursor 0 (200 × 50 events). */
+            private const val MAX_RECONCILE_PAGES = 200
             private const val ERROR_SETUP = "setup"
             private const val ERROR_AUTH = "unauthorized"
             private const val ERROR_IMAGE = "image missing"
