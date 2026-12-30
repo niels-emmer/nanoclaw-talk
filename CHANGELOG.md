@@ -6,6 +6,27 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.1.0] — 2026-12-30 — public access option
+
+Public access option: take the Tailscale VPN out of the way when Android Auto needs it.
+
+### Added
+
+- **Connection method.** Settings → Connection offers **Tailscale** (default) or **Public
+  HTTPS** (explicit opt-in), each with its own saved URL and a shared access token. Use
+  Public HTTPS when Tailscale has to be off (for example while driving with Android Auto);
+  **Test** checks the selected method's events endpoint. Both URLs reach the same host, so
+  the event cursor and queued-turn idempotency keys carry across a switch.
+- **Public host lockdown.** The public HTTPS entry point is restricted by an
+  nginx-proxy-manager path whitelist (`/webhook/mobile/` and `/webhook/github` proxy;
+  everything else 404) with HSTS, and its threat model is recorded
+  (`docs/threat-models/public-https.md`).
+
+### Removed
+
+- **Tasker channel retired.** The host's `TASKER_WEBHOOK_TOKEN` and timeout were removed;
+  the adapter no longer registers and `/webhook/tasker` returns 404.
+
 ## [1.0.0] — 2026-12-28
 
 First stable release: the feature set of 0.7.0 (photos for your agent) plus
