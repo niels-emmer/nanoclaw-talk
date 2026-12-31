@@ -115,6 +115,14 @@ class SettingsRepository
                 preferences[TTS_ENGINE]?.takeIf { it.isNotBlank() }
             }
 
+        /**
+         * The session the app shows (D33), or null to follow the host's active session. A
+         * closed session can be selected to read its history; sending always goes to the
+         * active one.
+         */
+        val selectedSessionId: Flow<String?> =
+            safeData.map { preferences -> preferences[SELECTED_SESSION]?.takeIf { it.isNotBlank() } }
+
         val ntfySettings: Flow<NtfySettings> =
             safeData.map { preferences ->
                 NtfySettings(
@@ -157,6 +165,17 @@ class SettingsRepository
 
         suspend fun setThemeMode(mode: ThemeMode) {
             dataStore.edit { preferences -> preferences[THEME_MODE] = mode.name }
+        }
+
+        /** Select the session the app shows; null returns to following the active session. */
+        suspend fun setSelectedSession(sessionId: String?) {
+            dataStore.edit { preferences ->
+                if (sessionId.isNullOrBlank()) {
+                    preferences.remove(SELECTED_SESSION)
+                } else {
+                    preferences[SELECTED_SESSION] = sessionId
+                }
+            }
         }
 
         suspend fun speechRateOnce(): Float = safeData.first()[SPEECH_RATE] ?: DEFAULT_SPEECH_RATE
@@ -253,6 +272,7 @@ class SettingsRepository
             private val SPEECH_RATE = floatPreferencesKey("speech_rate")
             private val SPEAK_POLICY = stringPreferencesKey("speak_policy")
             private val TTS_ENGINE = stringPreferencesKey("tts_engine")
+            private val SELECTED_SESSION = stringPreferencesKey("selected_session")
             private val NTFY_SERVER_URL = stringPreferencesKey("ntfy_server_url")
             private val NTFY_TOPIC = stringPreferencesKey("ntfy_topic")
             private val NTFY_USERNAME = stringPreferencesKey("ntfy_username")

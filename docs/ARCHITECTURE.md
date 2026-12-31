@@ -84,8 +84,12 @@ from the retired Tasker channel's.
 **Submit an utterance** — `POST …/messages`
 
 ```json
-{ "idempotency_key": "uuid-v4", "text": "…", "client_timestamp": "2026-12-27T07:53:00Z" }
+{ "idempotency_key": "uuid-v4", "text": "…", "client_timestamp": "2026-12-27T07:53:00Z",
+  "session_id": "sess-…" }
 ```
+
+`session_id` is optional (D33): absent means the platform's active session. A closed session
+answers `409` (history is read-only), an id that is not this thread's answers `404`.
 
 → `202 Accepted` in well under a second:
 
@@ -235,6 +239,29 @@ Read-only: every field is `null` when this platform has no session yet. Model an
 come from the newest assistant turn in the agent's Claude transcript, else the container
 config's model. Nothing is written and nothing wakes the agent (D32).
 
+**List sessions** — `GET …/sessions`
+
+```json
+{ "sessions": [ { "id": "sess-…", "created_at": "2026-12-31T10:00:00.000Z",
+                  "last_active": null, "active": true },
+                { "id": "sess-…", "created_at": "2026-12-27T09:00:00.000Z",
+                  "last_active": "2026-12-30T08:00:00.000Z", "active": false } ] }
+```
+
+Newest first; exactly one session is `active` (D33). Sessions are the mobile thread's
+sequential contexts — one messaging group, one active session, the rest closed history.
+
+**Start a new session** — `POST …/sessions`
+
+→ `201 { "session": { "id": "sess-…", "created_at": "…", "last_active": null, "active": true } }`
+(`409 { "error": "no agent wired" }` when this thread has no agent yet).
+
+The active session is closed (`status: closed`) and a fresh one is created with its own
+session files; the closed one stays readable. A turn still running in it is not killed — its
+reply lands in the closed history. `?session=<id>` on `GET …/events`, `GET …/attachments`,
+`GET …/state` and `POST …/cancel` addresses one of the thread's sessions (`404` when it is
+not one of them); absent means the active session.
+
 ## Client behaviour
 
 - **Outbound queue** — unsent/submitted turns persist in Room (`thread.db`: `pending_turns`,
@@ -256,6 +283,19 @@ config's model. Nothing is written and nothing wakes the agent (D32).
   on screen; the push wake hands `unreadReplyCount(replies, seen)` to `ReplyNotifier`, which
   sets the notification's number (launcher badge) and, above one, reads "%d new replies —
   tap to open".
+- **Sessions (D33)** — the overflow's **Sessions** opens a panel of the host's sessions
+  (`GET …/sessions`), the active one tagged `CURRENT`; tapping a row shows that session.
+  The cache, the outbox and the cursor are scoped per session (Room v5: `sessionId` on
+  `messages`, `pending_turns`, `sync_state`); every read route and the submit carry the
+  session. The selected session is stored in DataStore (`selected_session`), null following
+  the active one. A closed session opens read-only: the composer and nudges are replaced by
+  an `Older session — history only` card with one action back to the current session.
+  **New session** (`POST …/sessions`) makes a fresh active session the thread; **Compact
+  context** sends the admin-gated `/compact` command as a normal turn to the active session.
+  Turns always target the active session, whatever session is on screen; the push wake
+  syncs the active session (`syncActive`) so a background notification still speaks replies.
+  Rows cached before any session id was known live under the unscoped `''` key and are moved
+  onto the active session id the first time the host lists it (`adoptUnscoped`).
 - **Share sheet (D28)** — `MainActivity` accepts `ACTION_SEND` for `text/plain` and `image/*`:
   shared text lands in the composer (`ShareTarget`), a shared image is copied into the cache
   (≤ 20 MiB, refused above) and queued as a photo turn with the shared text as its caption.

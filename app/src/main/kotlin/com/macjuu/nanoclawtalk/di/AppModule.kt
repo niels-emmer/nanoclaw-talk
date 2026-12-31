@@ -55,6 +55,7 @@ object AppModule {
                 ThreadDatabase.MIGRATION_1_2,
                 ThreadDatabase.MIGRATION_2_3,
                 ThreadDatabase.MIGRATION_3_4,
+                ThreadDatabase.MIGRATION_4_5,
             ).build()
 
     @Provides

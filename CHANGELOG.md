@@ -8,6 +8,12 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- **Sessions.** The overflow menu gains **Sessions** (a panel of the host's sessions, the
+  active one tagged `CURRENT`), **New session** (starts a fresh agent context — the old
+  thread stays readable) and **Compact context** (sends the admin-gated `/compact` command).
+  The cache, outbox and cursor are scoped per session (Room v5), every request carries the
+  session, older sessions open read-only, and a turn the host refuses because its session
+  closed reads `Session ended.` (D33).
 - **State chip.** A quiet monospace line under the top bar shows the agent, the model (without
   the date suffix), the context window in use (`CTX 12%`) and how long ago the host was last
   active. Loaded from the read-only `GET /webhook/mobile/state` on each successful resume;

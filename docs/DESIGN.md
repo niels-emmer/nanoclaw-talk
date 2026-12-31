@@ -33,7 +33,9 @@ colour). Every screen is built from the tokens and components in `ui/theme` and 
 | `EmptyState` | Brand mark, explanation, two hints (type / tap the orb). |
 | Nudge chips | Two Material `AssistChip` pills (`status?`, `continue`) above the composer while the draft is blank; a tap sends the text (D29). |
 | Search | Overflow → search field in the top bar + a result row per match (uppercase mono sender label, two-line snippet, bordered field surface) on the `LazyColumn`; `No matches` centred when empty (D30). |
-| State chip | One muted uppercase mono line under the top bar — `AGENT · MODEL · CTX n% · 4M AGO` — from `HostState`; renders nothing until the host state has loaded and is hidden while searching (D32). |
+| State chip | One muted uppercase mono line under the top bar — `AGENT · MODEL · CTX n% · 4M AGO` — from `HostState`; renders nothing until the host state has loaded and is hidden while searching or browsing sessions (D32). |
+| Sessions | Overflow → panel top bar (`SESSIONS` + ×) and a row per session on the `LazyColumn` — uppercase mono created time (`27 DEC 2026 · 09:30`), the active one tagged `CURRENT` and its row bordered in the primary colour; tapping a row shows that session (D33). |
+| Archived session | A closed session shows its thread without a composer: an info `StatusCard` in the composer's place — `Older session — history only` with one action `Current session` (D33). |
 | `StatusCard` | INFO / WARN / ERROR card with optional action — setup, auth, unreachable, listening, voice errors. |
 | `SectionCard` | Titled card with a monospace uppercase label for Settings and Diagnostics. |
 
@@ -78,9 +80,9 @@ colour). Every screen is built from the tokens and components in `ui/theme` and 
 
 - Tooling: `io.github.takahirom.roborazzi:roborazzi` + `-compose` 1.84.0 (Apache-2.0) under
   Robolectric 4.17 native graphics, Linux container only.
-- Goldens: 31 PNGs in `app/src/test/screenshots/` — conversation (empty, populated, listening,
+- Goldens: 33 PNGs in `app/src/test/screenshots/` — conversation (empty, populated, listening,
   failed, setup, working, reactions, photo, question light/dark, stopped, queued, search,
-  state), Settings
+  state, sessions, archived), Settings
   (light, dark, full, token test, voice, public mode), Diagnostics (light, dark), PTT
   (listening light/dark, permission, error), fontScale 1.5 and 2.0, and the type scale. The
   directory is the authoritative list.

@@ -25,6 +25,7 @@
     <string name="conversation_unreachable">Kan de host niet bereiken. Het wordt automatisch opnieuw geprobeerd.</string>
     <string name="conversation_retry">Opnieuw</string>
     <string name="conversation_send_failed">Niet verstuurd.</string>
+    <string name="conversation_session_ended">Sessie beëindigd.</string>
     <string name="conversation_stop_turn">Stop</string>
     <string name="conversation_stopping_turn">Stoppen…</string>
     <string name="conversation_turn_cancelled">Door jou gestopt</string>
@@ -56,9 +57,20 @@
     <string name="question_failed">Niet verstuurd — tik om het opnieuw te proberen</string>
 
     <string name="action_search">Zoeken</string>
+    <string name="action_sessions">Sessies</string>
+    <string name="action_new_session">Nieuwe sessie</string>
+    <string name="action_compact">Context comprimeren</string>
     <string name="action_settings">Instellingen</string>
     <string name="action_diagnostics">Diagnostiek</string>
     <string name="action_back">Terug</string>
+
+    <!-- Sessies (D33) -->
+    <string name="sessions_title">Sessies</string>
+    <string name="sessions_close">Sessies sluiten</string>
+    <string name="sessions_current">Actueel</string>
+    <string name="sessions_empty">Nog geen sessies</string>
+    <string name="session_archived">Oudere sessie — alleen geschiedenis</string>
+    <string name="session_back_to_current">Actuele sessie</string>
 
     <string name="settings_title">Instellingen</string>
     <string name="crash_channel">Crash-rapporten</string>

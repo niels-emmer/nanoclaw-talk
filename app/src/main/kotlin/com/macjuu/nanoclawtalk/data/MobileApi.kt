@@ -57,6 +57,29 @@ data class SubmitRequest(
     val reaction: ReactionDto? = null,
     /** At most one image (D19); the empty default keeps ordinary messages unchanged on the wire. */
     val attachments: List<AttachmentDto> = emptyList(),
+    /** The session this turn belongs to (D33); omitted when unknown (the host's active one). */
+    @SerialName("session_id") val sessionId: String? = null,
+)
+
+/** One session of the mobile thread: an active conversation and its closed history (D33). */
+@Serializable
+data class SessionDto(
+    val id: String,
+    @SerialName("created_at") val createdAt: String,
+    @SerialName("last_active") val lastActive: String? = null,
+    val active: Boolean = false,
+)
+
+/** GET /webhook/mobile/sessions — every session of this mobile thread, newest first. */
+@Serializable
+data class SessionsResponse(
+    val sessions: List<SessionDto> = emptyList(),
+)
+
+/** POST /webhook/mobile/sessions — the freshly started active session (the app's New session). */
+@Serializable
+data class NewSessionResponse(
+    val session: SessionDto,
 )
 
 @Serializable
@@ -204,17 +227,45 @@ class MobileApi(
             }
         }
 
+    /**
+     * Replay events of the given session (D33). `session == null` reads the host's active
+     * session, which is the pre-session behaviour.
+     */
     suspend fun events(
         baseUrl: String,
         token: String,
         after: Long,
         limit: Int = 50,
+        session: String? = null,
     ): ApiOutcome<EventsResponse> =
         execute {
             http.get(baseUrl.trimEnd('/') + "/webhook/mobile/events") {
                 header(HttpHeaders.Authorization, "Bearer $token")
                 parameter("after", after)
                 parameter("limit", limit)
+                parameter("session", session)
+            }
+        }
+
+    /** Every session of this mobile thread (GET /webhook/mobile/sessions), newest first. */
+    suspend fun sessions(
+        baseUrl: String,
+        token: String,
+    ): ApiOutcome<SessionsResponse> =
+        execute {
+            http.get(baseUrl.trimEnd('/') + "/webhook/mobile/sessions") {
+                header(HttpHeaders.Authorization, "Bearer $token")
+            }
+        }
+
+    /** Start a fresh session (POST /webhook/mobile/sessions): the old one becomes history. */
+    suspend fun newSession(
+        baseUrl: String,
+        token: String,
+    ): ApiOutcome<NewSessionResponse> =
+        execute {
+            http.post(baseUrl.trimEnd('/') + "/webhook/mobile/sessions") {
+                header(HttpHeaders.Authorization, "Bearer $token")
             }
         }
 
@@ -224,12 +275,14 @@ class MobileApi(
         token: String,
         seq: Long,
         name: String,
+        session: String? = null,
     ): ApiOutcome<ByteArray> =
         execute {
             http.get(baseUrl.trimEnd('/') + "/webhook/mobile/attachments") {
                 header(HttpHeaders.Authorization, "Bearer $token")
                 parameter("seq", seq)
                 parameter("name", name)
+                parameter("session", session)
             }
         }
 
@@ -272,21 +325,28 @@ class MobileApi(
     suspend fun cancel(
         baseUrl: String,
         token: String,
+        session: String? = null,
     ): ApiOutcome<CancelResponse> =
         execute {
             http.post(baseUrl.trimEnd('/') + "/webhook/mobile/cancel") {
                 header(HttpHeaders.Authorization, "Bearer $token")
+                parameter("session", session)
             }
         }
 
-    /** The read-only host state (agent, model, context window, last activity) for the chip. */
+    /**
+     * The read-only host state (agent, model, context window, last activity) for the chip;
+     * `session == null` is the active session, otherwise the named one.
+     */
     suspend fun state(
         baseUrl: String,
         token: String,
+        session: String? = null,
     ): ApiOutcome<HostStateDto> =
         execute {
             http.get(baseUrl.trimEnd('/') + "/webhook/mobile/state") {
                 header(HttpHeaders.Authorization, "Bearer $token")
+                parameter("session", session)
             }
         }
 

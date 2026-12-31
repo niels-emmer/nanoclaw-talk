@@ -92,3 +92,15 @@ beside each line. Longer-running reliability work is on the [roadmap](ROADMAP.md
 | 9.2 | Send a message and come back to the app | The chip refreshes (the age goes to `NOW`, the context percentage reflects the last turn) |
 | 9.3 | Open the overflow → Search | The chip is hidden while searching; the thread returns with the chip after closing |
 | 9.4 | Point the app at a host with no session yet | No chip line at all (the chip renders nothing until state arrives) |
+
+## 10. Sessions
+
+| # | Do | Expect |
+|---|---|---|
+| 10.1 | Overflow → **Sessions** | A panel listing the host's sessions newest first, the active one tagged `CURRENT`; the current session's row is outlined |
+| 10.2 | Overflow → **New session**, then send a message | The thread is empty, the message goes to a fresh session (its context is new), and the old session is listed without `CURRENT` |
+| 10.3 | Overflow → **Sessions**, pick the older session | Its messages are shown without a composer or nudges; the card reads `Older session — history only`; `Current session` returns to the live thread |
+| 10.4 | In the archived view, open the overflow | **Compact context** is disabled; **New session** still works |
+| 10.5 | In the current session, overflow → **Compact context** | The agent receives `/compact` and confirms; the state chip's context percentage drops. If the mobile user has no admin role the host answers `Permission denied: /compact requires admin access.` |
+| 10.6 | Send a message with airplane mode on, start a new session from a second device (or the host), then turn the network back on | The queued bubble ends as `Session ended.` with no Retry, and the session list refreshes to the new active session |
+| 10.7 | With an older session on screen, lock the phone and have the agent reply | The push notification still speaks/announces the reply of the active session (the app syncs the active session on push) |

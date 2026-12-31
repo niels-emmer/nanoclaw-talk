@@ -588,3 +588,43 @@ what model, how full its context window is and when the host was last active —
 - *Rejected*: a live working/idle field (D27 — the app derives working from the thread; the
   container status travels in the payload but is not shown), model switching from the chip
   (read-only), and polling (one read per resume, nothing on a timer).
+
+## D33 — Sessions: the app picks a session, `/new` starts one, history stays readable (2026-12-31)
+
+One long-running NanoClaw session accumulates context until the model has no room left; the
+user could not see which session they were talking to, start a fresh one from the phone, or
+read an older one. (Continues the S4 plan; session switching was agreed to be a session id
+in the submit payload, not new messaging groups, with the model display read-only.)
+
+- **Host** (`src/channels/mobile.ts`, `src/router.ts`, `src/session-manager.ts`):
+  `GET /webhook/mobile/sessions` lists this messaging group's thread-less sessions, newest
+  first, one flagged `active`; `POST /webhook/mobile/sessions` closes the active session and
+  starts a fresh one (`startNewSession`: close + create + session folders are synchronous, so
+  two concurrent calls cannot leave two active sessions). `session_id` on `POST /messages`
+  pins a turn to an active session (`404` unknown, `409` a closed session); `?session=<id>`
+  selects one session on `GET /events`, `GET /state`, `GET /attachments` and `POST /cancel`.
+  The pinned id rides the inbound event (`InboundMessage.sessionId` → `InboundEvent.sessionId`);
+  `deliverToAgent` honours it only when it is an active, thread-less session of the same
+  messaging group and agent group, and falls back to `resolveSession` otherwise (a turn is
+  never dropped because its pin went stale). `/compact` needs no host change: it is the
+  existing admin-gated slash command, so the mobile sender needs an admin/owner role row.
+- **App**: Room v5 (`MIGRATION_4_5`) scopes every cached message, pending turn and cursor to
+  a session (messages keyed by `(sessionId, seq)`, cursors per session; v4 rows keep the
+  unscoped `''` key and are adopted onto the active session id the first time the host lists
+  it). The selected session id is stored in DataStore (`selected_session`, null = follow the
+  active session); a selection the host no longer lists falls back to active. The picker is
+  the overflow's **Sessions** panel (same shape as search), with **New session** and
+  **Compact context** beside it; the compact entry is disabled while an archived session is
+  on screen. Turns always go to the active session (the submit carries its id); an archived
+  session is read-only — no composer, no nudges, reactions refused — with one action back to
+  the current session. The state chip, image downloads and sync follow the session on
+  screen; the push wake syncs the active session (`syncActive`) so a background notification
+  still speaks replies. A submit refused with `409` (its session closed meanwhile) becomes a
+  `Session ended.` bubble with no Retry: no retry can succeed.
+- *Accepted*: a turn running in the session that gets closed keeps running and its reply
+  lands in the closed history; the old session's rows stay cached on device; a `?session` or
+  `session_id` the host does not know is a 404 (the app re-reads the list on resume).
+  *Rejected*: one session per `/new` as a new messaging group (would fork the agent memory);
+  sending into a closed session (it would need reopening, and two active sessions of one
+  messaging group are ambiguous); a separate "conversations" screen (the thread is the app);
+  dropping the v4 cache on migration (adoption keeps the history and its cursor).

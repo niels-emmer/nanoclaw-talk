@@ -249,6 +249,17 @@ fun MessageBubble(
                             }
                         }
 
+                        // The session was closed before the turn reached the host (D33): no
+                        // retry can succeed, so the bubble says so without offering one.
+                        PendingVisual.ENDED -> {
+                            Text(
+                                text = stringResource(R.string.conversation_session_ended),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.error,
+                                modifier = Modifier.padding(start = 6.dp, end = 6.dp, top = 2.dp),
+                            )
+                        }
+
                         null -> {
                             if (timestampLabel != null) {
                                 Text(

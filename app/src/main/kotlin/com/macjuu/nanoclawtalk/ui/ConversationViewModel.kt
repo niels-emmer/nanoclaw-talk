@@ -7,6 +7,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.macjuu.nanoclawtalk.data.ChatImage
 import com.macjuu.nanoclawtalk.data.ChatItem
+import com.macjuu.nanoclawtalk.data.HostSession
 import com.macjuu.nanoclawtalk.data.HostState
 import com.macjuu.nanoclawtalk.data.PendingVisual
 import com.macjuu.nanoclawtalk.data.ReplyRow
@@ -105,13 +106,28 @@ data class ConversationUiState(
     val cancelling: Boolean = false,
     /** The read-only host state behind the state chip (D31); null until first loaded. */
     val hostState: HostState? = null,
-)
+    /** The mobile thread's sessions as the host last listed them (D33); empty until loaded. */
+    val sessions: List<HostSession> = emptyList(),
+    /** The session the app is showing, or null when it follows the active session. */
+    val selectedSessionId: String? = null,
+    /** The session on screen is a closed one: read-only history, the composer is replaced (D33). */
+    val archived: Boolean = false,
+) {
+    /** The host's active session id, or null before the session list has loaded. */
+    val activeSessionId: String? get() = sessions.firstOrNull { it.active }?.id
+}
 
 private data class ConversationSlice(
     val items: List<ChatItem>,
     val syncStatus: SyncStatus,
     val draft: String,
     val voice: VoiceRecorder.VoiceUiState,
+)
+
+private data class SessionSlice(
+    val hostState: HostState?,
+    val sessions: List<HostSession>,
+    val selectedSessionId: String?,
 )
 
 @HiltViewModel
@@ -134,6 +150,7 @@ class ConversationViewModel
         private var listeningPrefix: String? = null
         private var sentSinceLaunch = false
         private var lastSeenReplySeq: Long? = null
+        private var lastSessionKey: String? = null
 
         private val _state: StateFlow<ConversationUiState> =
             combine(
@@ -145,11 +162,18 @@ class ConversationViewModel
                 ) { items, status, draftText, voice ->
                     ConversationSlice(items, status, draftText, voice)
                 },
+                combine(
+                    repository.hostState,
+                    repository.sessions,
+                    settingsRepository.selectedSessionId,
+                ) { hostState, sessions, selected ->
+                    SessionSlice(hostState, sessions, selected)
+                },
                 settingsRepository.settings,
                 VoiceDiagnostics.metrics,
                 cancelling,
-                repository.hostState,
-            ) { slice, settings, voiceMetrics, cancelBusy, hostState ->
+            ) { slice, sessionSlice, settings, voiceMetrics, cancelBusy ->
+                val active = sessionSlice.sessions.firstOrNull { it.active }?.id
                 ConversationUiState(
                     items = slice.items,
                     syncStatus = slice.syncStatus,
@@ -163,7 +187,13 @@ class ConversationViewModel
                     hostLabel = hostLabelFor(settings.activeBaseUrl),
                     speaking = voiceMetrics.playbackActive,
                     cancelling = cancelBusy,
-                    hostState = hostState,
+                    hostState = sessionSlice.hostState,
+                    sessions = sessionSlice.sessions,
+                    selectedSessionId = sessionSlice.selectedSessionId,
+                    archived =
+                        sessionSlice.selectedSessionId != null &&
+                            active != null &&
+                            sessionSlice.selectedSessionId != active,
                 )
             }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), ConversationUiState())
         val state: StateFlow<ConversationUiState> = _state
@@ -211,7 +241,18 @@ class ConversationViewModel
                 }
             }
             viewModelScope.launch {
-                repository.items.collect { items ->
+                val thread =
+                    combine(repository.viewingSessionId, repository.items) { sessionId, items ->
+                        sessionId to items
+                    }
+                thread.collect { (sessionId, items) ->
+                    if (sessionId != lastSessionKey) {
+                        // Another session's thread is a fresh view: its replies are history,
+                        // never spoken on arrival (D33).
+                        lastSessionKey = sessionId
+                        lastSeenReplySeq = null
+                        sentSinceLaunch = false
+                    }
                     val maxReply = items.filter { it.sender == Sender.REPLY }.mapNotNull { it.seq }.maxOrNull() ?: 0L
                     // The thread is on screen: every reply in it has been seen (the notification's
                     // unread count starts from here).
@@ -251,6 +292,7 @@ class ConversationViewModel
         fun send() {
             val text = draft.value
             if (text.isBlank() || text.trim().length > ThreadRepository.MAX_MESSAGE_LENGTH) return
+            if (state.value.archived) return
             draft.value = ""
             sentSinceLaunch = true
             viewModelScope.launch { repository.send(text) }
@@ -258,6 +300,10 @@ class ConversationViewModel
 
         /** Compress a camera capture and queue it as a photo turn, with the draft as caption. */
         fun sendPhoto(file: File) {
+            if (state.value.archived) {
+                viewModelScope.launch { withContext(Dispatchers.IO) { file.delete() } }
+                return
+            }
             viewModelScope.launch {
                 val caption = draft.value
                 try {
@@ -318,8 +364,28 @@ class ConversationViewModel
         /** A quick nudge chip: sends a canned one-word turn through the normal outbox. */
         fun sendNudge(text: String) {
             if (text.isBlank() || text.trim().length > ThreadRepository.MAX_MESSAGE_LENGTH) return
+            if (state.value.archived) return
             sentSinceLaunch = true
             viewModelScope.launch { repository.send(text) }
+        }
+
+        /** Show one session's thread (D33); null returns to following the active session. */
+        fun selectSession(sessionId: String?) {
+            viewModelScope.launch { repository.selectSession(sessionId) }
+        }
+
+        /** Start a fresh session on the host; the new one becomes the thread. */
+        fun newSession() {
+            viewModelScope.launch {
+                if (repository.newSession()) sentSinceLaunch = false
+            }
+        }
+
+        /** Ask the agent to compact its context: the admin-gated `/compact` turn (D33). */
+        fun compactContext() {
+            if (state.value.archived) return
+            sentSinceLaunch = true
+            viewModelScope.launch { repository.send(COMPACT_COMMAND) }
         }
 
         /** Answer an agent question: the host resolves its pending ask and wakes the agent. */
@@ -365,6 +431,8 @@ class ConversationViewModel
             resumed.value = true
             pushManager.retryUpload()
             viewModelScope.launch {
+                // Learn the session list first: the sync and the chip are per session (D33).
+                repository.refreshSessions()
                 val synced = repository.sync()
                 // Whatever the thread holds now is on screen and therefore seen.
                 pushState.markSeenThrough(repository.replies().maxOfOrNull { it.seq } ?: 0L)
@@ -384,5 +452,10 @@ class ConversationViewModel
             listeningPrefix = null
             recorder.cancel()
             speaker.stop()
+        }
+
+        companion object {
+            /** The host's admin-gated slash command that compacts the session's context (D33). */
+            const val COMPACT_COMMAND = "/compact"
         }
     }

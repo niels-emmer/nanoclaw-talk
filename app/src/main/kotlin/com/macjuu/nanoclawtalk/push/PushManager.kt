@@ -156,7 +156,9 @@ class PushManager
         }
 
         private suspend fun handlePush() {
-            val synced = repository.sync()
+            // The wake speaks the active session's replies (D33): sync that one even when the
+            // app is showing an older session.
+            val synced = repository.syncActive()
             PushDiagnostics.update { it.copy(lastSyncOk = synced) }
             if (!synced) {
                 VoiceService.stopPlayback(context)

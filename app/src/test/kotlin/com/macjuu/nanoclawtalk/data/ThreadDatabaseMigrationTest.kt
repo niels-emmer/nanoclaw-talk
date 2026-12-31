@@ -5,6 +5,7 @@ import android.database.sqlite.SQLiteDatabase
 import androidx.room.Room
 import androidx.sqlite.db.SupportSQLiteDatabase
 import androidx.test.core.app.ApplicationProvider
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -64,6 +65,7 @@ class ThreadDatabaseMigrationTest {
                         ThreadDatabase.MIGRATION_1_2,
                         ThreadDatabase.MIGRATION_2_3,
                         ThreadDatabase.MIGRATION_3_4,
+                        ThreadDatabase.MIGRATION_4_5,
                     ).allowMainThreadQueries()
                     .build()
             try {
@@ -164,6 +166,7 @@ class ThreadDatabaseMigrationTest {
                         ThreadDatabase.MIGRATION_1_2,
                         ThreadDatabase.MIGRATION_2_3,
                         ThreadDatabase.MIGRATION_3_4,
+                        ThreadDatabase.MIGRATION_4_5,
                     ).allowMainThreadQueries()
                     .build()
             try {
@@ -252,6 +255,7 @@ class ThreadDatabaseMigrationTest {
                         ThreadDatabase.MIGRATION_1_2,
                         ThreadDatabase.MIGRATION_2_3,
                         ThreadDatabase.MIGRATION_3_4,
+                        ThreadDatabase.MIGRATION_4_5,
                     ).allowMainThreadQueries()
                     .build()
             try {
@@ -295,6 +299,90 @@ class ThreadDatabaseMigrationTest {
                 val answered = dao.latestQuestion()!!
                 assertEquals("Talk", answered.answeredValue)
                 assertEquals(AnswerState.SENT.name, answered.answerState)
+            } finally {
+                database.close()
+            }
+        }
+
+    @Test
+    fun `v4 database migrates to v5 scoping rows to a session and adopting the unscoped key`() =
+        runBlocking {
+            val context = ApplicationProvider.getApplicationContext<Context>()
+            val name = "migration-v4-test.db"
+            val file = context.getDatabasePath(name)
+            file.parentFile?.mkdirs()
+            context.deleteDatabase(name)
+            SQLiteDatabase.openOrCreateDatabase(file, null).use { db ->
+                db.execSQL(
+                    "CREATE TABLE `messages` (`seq` INTEGER NOT NULL, `type` TEXT NOT NULL, " +
+                        "`text` TEXT NOT NULL, `timestamp` TEXT NOT NULL, `clientKey` TEXT, " +
+                        "`reactionEmoji` TEXT, `reactionTargetSeq` INTEGER, `attachmentName` TEXT, " +
+                        "`attachmentMime` TEXT, `questionId` TEXT, `questionTitle` TEXT, " +
+                        "`questionOptions` TEXT, `answeredValue` TEXT, `answerState` TEXT, " +
+                        "PRIMARY KEY(`seq`))",
+                )
+                db.execSQL(
+                    "CREATE TABLE `pending_turns` (`idempotencyKey` TEXT NOT NULL, `text` TEXT NOT NULL, " +
+                        "`createdAt` TEXT NOT NULL, `status` TEXT NOT NULL, `jobId` TEXT, `error` TEXT, " +
+                        "`reactionEmoji` TEXT, `reactionTargetSeq` INTEGER, `imagePath` TEXT, " +
+                        "`imageName` TEXT, `imageMime` TEXT, PRIMARY KEY(`idempotencyKey`))",
+                )
+                db.execSQL(
+                    "CREATE TABLE `sync_state` (`id` INTEGER NOT NULL, `cursor` INTEGER NOT NULL, PRIMARY KEY(`id`))",
+                )
+                db.execSQL(
+                    "INSERT INTO messages (seq, type, text, timestamp) VALUES (3, 'reply', 'hello there', 't3')",
+                )
+                db.execSQL(
+                    "INSERT INTO pending_turns (idempotencyKey, text, createdAt, status) " +
+                        "VALUES ('k1', 'queued text', 't1', 'queued')",
+                )
+                db.execSQL("INSERT INTO sync_state (id, cursor) VALUES (1, 5)")
+                db.version = 4
+                assertEquals(1, count(db, "messages"))
+            }
+
+            val database =
+                Room
+                    .databaseBuilder(context, ThreadDatabase::class.java, name)
+                    .addMigrations(
+                        ThreadDatabase.MIGRATION_1_2,
+                        ThreadDatabase.MIGRATION_2_3,
+                        ThreadDatabase.MIGRATION_3_4,
+                        ThreadDatabase.MIGRATION_4_5,
+                    ).allowMainThreadQueries()
+                    .build()
+            try {
+                val db = database.openHelper.writableDatabase
+                assertEquals(1, count(db, "messages"))
+                assertEquals(1, count(db, "pending_turns"))
+                db.query("PRAGMA integrity_check").use { cursor ->
+                    cursor.moveToFirst()
+                    assertEquals("ok", cursor.getString(0))
+                }
+                val dao = database.threadDao()
+                // Migrated rows stay under the unscoped key until the host reports its session.
+                assertEquals("hello there", dao.message(3)?.text)
+                assertEquals(5L, dao.cursor())
+                assertEquals(UNSCOPED_SESSION, dao.pendingTurn("k1")?.sessionId)
+
+                dao.adoptMessages("sess-9")
+                dao.adoptPendingTurns("sess-9")
+                dao.adoptCursor("sess-9")
+                assertNull(dao.message(3))
+                assertEquals("hello there", dao.message(3, "sess-9")?.text)
+                assertEquals(5L, dao.cursor("sess-9"))
+                assertNull(dao.cursor())
+                assertEquals("sess-9", dao.pendingTurn("k1")?.sessionId)
+                assertEquals(1, dao.messages("sess-9").first().size)
+
+                // The composite key lets two sessions hold the same seq.
+                dao.upsertMessages(
+                    listOf(MessageEntity(3, "reply", "another thread", "t3", sessionId = "sess-10")),
+                )
+                assertEquals("hello there", dao.message(3, "sess-9")?.text)
+                assertEquals("another thread", dao.message(3, "sess-10")?.text)
+                assertEquals(1, dao.messages("sess-10").first().size)
             } finally {
                 database.close()
             }

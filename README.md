@@ -63,6 +63,10 @@ UnifiedPush.
 - **State at a glance.** A quiet line under the top bar says who answers and how —
   `MARVIN · CLAUDE-SONNET-4-5 · CTX 12% · 4M AGO`: agent, model, context window in use,
   last activity. Read-only, refreshed when you open the app.
+- **Sessions.** Overflow → **New session** starts a fresh context for the agent and keeps
+  the old thread as history; **Sessions** lists them (the active one tagged `CURRENT`) so you
+  can read an older one any time, and **Compact context** asks the agent to summarise its
+  context instead of starting over. Older sessions are read-only in the app.
 - **Reply from the notification — and survive no signal.** The new-reply notification has a
   direct-reply field plus an unread count (badge number and `N new replies` when more than
   one arrived since you last looked), so you can answer without opening the app. A message sent while offline

@@ -198,6 +198,20 @@ bash scripts/check-readme.sh README.md            # README structure/link/placeh
   (silent mode leaves that unclaimed). `unreadReplyCount(replies, seen)` → the reply
   notification's `setNumber` badge + `%d new replies` text; a question notification has no
   count.
+- **Sessions (D33)**: host `GET/POST /webhook/mobile/sessions` (list; close active + start
+  fresh), `session_id` on the submit (404 unknown, 409 closed), `?session=` on events/state/
+  cancel/attachments, and an `InboundEvent.sessionId` pin honoured by `deliverToAgent` only
+  when it is active + same agent group + same messaging group + thread null. App: Room v5
+  scopes `messages`/`pending_turns`/`sync_state` by `sessionId` (`UNSCOPED_SESSION = ""` holds
+  v4 rows and offline turns until the active id is learned, then `adoptMessages`/
+  `adoptPendingTurns`/`adoptCursor` move them); `selected_session` in DataStore (null follows
+  the active one); the view session is resolved by `resolveViewSession` — vanish from the
+  list → selection cleared. Turns always target the **active** session (`targetSession()`),
+  an archived view is read-only (`isViewingArchived`), the push wake syncs the active session
+  (`syncActive`), and each session keeps its own cursor (never reuse a cursor across ids).
+  `PendingVisual.ENDED` (submit 409) renders `Session ended.` without Retry and is skipped by
+  `retryFailed`. `/compact` is the host's admin-gated command: the mobile sender
+  (`mobile:<platformId>`) needs an admin/owner row in `user_roles`.
 - **State chip (D32)**: `GET /webhook/mobile/state` is read-only — model/context come from the
   newest assistant turn in the agent group's `.claude-shared/projects` transcript (fallback:
   container config model), `context_max` is 200k. The app refreshes it best-effort on each

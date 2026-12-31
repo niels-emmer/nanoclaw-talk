@@ -68,6 +68,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.macjuu.nanoclawtalk.R
 import com.macjuu.nanoclawtalk.data.ChatImage
 import com.macjuu.nanoclawtalk.data.ChatItem
+import com.macjuu.nanoclawtalk.data.HostSession
 import com.macjuu.nanoclawtalk.data.Sender
 import com.macjuu.nanoclawtalk.data.SyncStatus
 import com.macjuu.nanoclawtalk.data.ThreadRepository
@@ -87,6 +88,7 @@ import com.macjuu.nanoclawtalk.ui.theme.AppTheme
 import com.macjuu.nanoclawtalk.ui.theme.BubbleShapeAgent
 import com.macjuu.nanoclawtalk.ui.theme.FieldShape
 import com.macjuu.nanoclawtalk.ui.theme.MonoLabel
+import com.macjuu.nanoclawtalk.ui.theme.MonoWordmark
 import com.macjuu.nanoclawtalk.ui.theme.PillShape
 import com.macjuu.nanoclawtalk.ui.theme.Spacing
 import com.macjuu.nanoclawtalk.voice.VoiceRecorder
@@ -97,6 +99,7 @@ import java.time.LocalDate
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
+import java.util.Locale
 import java.util.UUID
 
 /** Top-bar status derived from the state: set up / offline / working / connected. */
@@ -187,6 +190,9 @@ fun ConversationScreen(
         onCancelTurn = viewModel::cancelTurn,
         onNudge = viewModel::sendNudge,
         onCameraClick = onCameraClick,
+        onSelectSession = viewModel::selectSession,
+        onNewSession = viewModel::newSession,
+        onCompact = viewModel::compactContext,
         imageLoader = viewModel::loadImage,
     )
 }
@@ -205,6 +211,9 @@ internal fun ConversationScreenContent(
     onCancelTurn: () -> Unit = {},
     onNudge: (String) -> Unit = {},
     onCameraClick: () -> Unit = {},
+    onSelectSession: (String?) -> Unit = {},
+    onNewSession: () -> Unit = {},
+    onCompact: () -> Unit = {},
     imageLoader: suspend (ChatImage) -> ImageBitmap? = { null },
     today: LocalDate = LocalDate.now(),
     zone: ZoneId = ZoneId.systemDefault(),
@@ -221,6 +230,8 @@ internal fun ConversationScreenContent(
     // Thread search (D30): the top bar becomes a search field, the list shows the matches.
     var searchOpen by rememberSaveable { mutableStateOf(false) }
     var searchQuery by rememberSaveable { mutableStateOf("") }
+    // The session list (D33): the top bar shows the panel title, the list shows the sessions.
+    var sessionsOpen by rememberSaveable { mutableStateOf(false) }
     // The message a result points at; the list scrolls to it once and reports back.
     var jumpToSeq by remember { mutableStateOf<Long?>(null) }
     val results = remember(state.items, searchQuery) { searchMessages(state.items, searchQuery) }
@@ -229,29 +240,49 @@ internal fun ConversationScreenContent(
         containerColor = MaterialTheme.colorScheme.background,
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
         topBar = {
-            if (searchOpen) {
-                SearchTopBar(
-                    query = searchQuery,
-                    onQueryChange = { searchQuery = it },
-                    onClose = {
-                        searchOpen = false
-                        searchQuery = ""
-                    },
-                    modifier = Modifier.statusBarsPadding(),
-                )
-            } else {
-                AppTopBar(
-                    subtitle = state.hostLabel ?: stringResource(R.string.top_bar_no_host),
-                    statusText = stringResource(statusRes),
-                    statusTone = statusTone,
-                    onOpenSettings = onOpenSettings,
-                    onOpenDiagnostics = onOpenDiagnostics,
-                    onSearch = {
-                        searchQuery = ""
-                        searchOpen = true
-                    },
-                    modifier = Modifier.statusBarsPadding(),
-                )
+            when {
+                searchOpen -> {
+                    SearchTopBar(
+                        query = searchQuery,
+                        onQueryChange = { searchQuery = it },
+                        onClose = {
+                            searchOpen = false
+                            searchQuery = ""
+                        },
+                        modifier = Modifier.statusBarsPadding(),
+                    )
+                }
+
+                sessionsOpen -> {
+                    SessionsTopBar(
+                        onClose = { sessionsOpen = false },
+                        modifier = Modifier.statusBarsPadding(),
+                    )
+                }
+
+                else -> {
+                    AppTopBar(
+                        subtitle = state.hostLabel ?: stringResource(R.string.top_bar_no_host),
+                        statusText = stringResource(statusRes),
+                        statusTone = statusTone,
+                        onOpenSettings = onOpenSettings,
+                        onOpenDiagnostics = onOpenDiagnostics,
+                        onSearch = {
+                            searchQuery = ""
+                            searchOpen = true
+                            sessionsOpen = false
+                        },
+                        onSessions = {
+                            searchOpen = false
+                            searchQuery = ""
+                            sessionsOpen = true
+                        },
+                        onNewSession = onNewSession,
+                        onCompact = onCompact,
+                        compactEnabled = !state.archived,
+                        modifier = Modifier.statusBarsPadding(),
+                    )
+                }
             }
         },
     ) { padding ->
@@ -263,7 +294,7 @@ internal fun ConversationScreenContent(
                     .navigationBarsPadding()
                     .imePadding(),
         ) {
-            if (!searchOpen) {
+            if (!searchOpen && !sessionsOpen) {
                 StateChip(state = state.hostState, now = now)
             }
             Box(
@@ -272,32 +303,51 @@ internal fun ConversationScreenContent(
                         .weight(1f)
                         .fillMaxWidth(),
             ) {
-                if (searchOpen) {
-                    SearchResults(
-                        query = searchQuery,
-                        results = results,
-                        onOpen = { item ->
-                            val seq = item.seq
-                            searchOpen = false
-                            searchQuery = ""
-                            jumpToSeq = seq
-                        },
-                    )
-                } else if (state.items.isEmpty()) {
-                    EmptyState(modifier = Modifier.align(Alignment.Center))
-                } else {
-                    MessageList(
-                        rows = rows,
-                        working = state.working,
-                        cancelling = state.cancelling,
-                        jumpToSeq = jumpToSeq,
-                        onJumpDone = { jumpToSeq = null },
-                        onRetry = onRetry,
-                        onReact = onReact,
-                        onAnswer = onAnswer,
-                        onCancelTurn = onCancelTurn,
-                        imageLoader = imageLoader,
-                    )
+                when {
+                    sessionsOpen -> {
+                        SessionList(
+                            sessions = state.sessions,
+                            activeId = state.activeSessionId,
+                            selectedId = state.selectedSessionId,
+                            zone = zone,
+                            onPick = { id ->
+                                sessionsOpen = false
+                                onSelectSession(id)
+                            },
+                        )
+                    }
+
+                    searchOpen -> {
+                        SearchResults(
+                            query = searchQuery,
+                            results = results,
+                            onOpen = { item ->
+                                val seq = item.seq
+                                searchOpen = false
+                                searchQuery = ""
+                                jumpToSeq = seq
+                            },
+                        )
+                    }
+
+                    state.items.isEmpty() -> {
+                        EmptyState(modifier = Modifier.align(Alignment.Center))
+                    }
+
+                    else -> {
+                        MessageList(
+                            rows = rows,
+                            working = state.working,
+                            cancelling = state.cancelling,
+                            jumpToSeq = jumpToSeq,
+                            onJumpDone = { jumpToSeq = null },
+                            onRetry = onRetry,
+                            onReact = onReact,
+                            onAnswer = onAnswer,
+                            onCancelTurn = onCancelTurn,
+                            imageLoader = imageLoader,
+                        )
+                    }
                 }
             }
             ConversationCards(
@@ -305,21 +355,32 @@ internal fun ConversationScreenContent(
                 onOpenSettings = onOpenSettings,
                 onStopListening = onOrbClick,
             )
-            // Quick nudges: two canned one-word turns, offered only while the composer is empty
-            // (a draft means the user is writing their own message).
-            if (state.draft.isBlank()) {
-                QuickNudges(onNudge = onNudge)
+            if (state.archived) {
+                // An older session is history only (D33): no composer, one way back.
+                StatusCard(
+                    text = stringResource(R.string.session_archived),
+                    tone = StatusCardTone.INFO,
+                    actionLabel = stringResource(R.string.session_back_to_current),
+                    onAction = { onSelectSession(null) },
+                    modifier = Modifier.padding(horizontal = Spacing.lg, vertical = Spacing.xs),
+                )
+            } else {
+                // Quick nudges: two canned one-word turns, offered only while the composer is
+                // empty (a draft means the user is writing their own message).
+                if (state.draft.isBlank()) {
+                    QuickNudges(onNudge = onNudge)
+                }
+                Composer(
+                    value = state.draft,
+                    onValueChange = {
+                        if (it.length <= ThreadRepository.MAX_MESSAGE_LENGTH) onDraftChange(it)
+                    },
+                    onSend = onSend,
+                    onOrbClick = onOrbClick,
+                    orbState = orbState,
+                    onCameraClick = onCameraClick,
+                )
             }
-            Composer(
-                value = state.draft,
-                onValueChange = {
-                    if (it.length <= ThreadRepository.MAX_MESSAGE_LENGTH) onDraftChange(it)
-                },
-                onSend = onSend,
-                onOrbClick = onOrbClick,
-                orbState = orbState,
-                onCameraClick = onCameraClick,
-            )
         }
     }
 }
@@ -457,6 +518,131 @@ private fun SearchResultRow(
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
         )
+    }
+}
+
+/** The top bar while the session list is open: panel title + close, same height as AppTopBar. */
+@Composable
+private fun SessionsTopBar(
+    onClose: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Row(
+        modifier =
+            modifier
+                .fillMaxWidth()
+                .background(AppTheme.colors.topBarBackground)
+                .padding(start = Spacing.lg, end = Spacing.xs, top = Spacing.xs, bottom = Spacing.xs),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
+    ) {
+        Text(
+            text = stringResource(R.string.sessions_title).uppercase(),
+            style = MonoWordmark,
+            color = MaterialTheme.colorScheme.onBackground,
+            modifier = Modifier.weight(1f),
+        )
+        IconButton(onClick = onClose, modifier = Modifier.size(48.dp)) {
+            Icon(
+                painter = painterResource(R.drawable.ic_close),
+                contentDescription = stringResource(R.string.sessions_close),
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+}
+
+/**
+ * The host's sessions of this thread (D33), newest first: one row per context, the active one
+ * tagged CURRENT. Tapping a row shows that session; an older one opens read-only.
+ */
+@Composable
+private fun SessionList(
+    sessions: List<HostSession>,
+    activeId: String?,
+    selectedId: String?,
+    zone: ZoneId,
+    onPick: (String?) -> Unit,
+) {
+    if (sessions.isEmpty()) {
+        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            Text(
+                text = stringResource(R.string.sessions_empty),
+                style = MaterialTheme.typography.bodyLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        return
+    }
+    val locale = LocalLocale.current.platformLocale
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(horizontal = Spacing.lg, vertical = Spacing.md),
+        verticalArrangement = Arrangement.spacedBy(Spacing.sm),
+    ) {
+        items(sessions, key = { it.id }) { session ->
+            SessionRow(
+                label = sessionLabel(session.createdAt, zone, locale),
+                current = session.id == activeId,
+                selected = session.id == (selectedId ?: activeId),
+                onClick = { onPick(session.id) },
+            )
+        }
+    }
+}
+
+/**
+ * The session's created time as a short local date + time, uppercase for the mono style —
+ * e.g. `27 DEC 2026 · 09:00`. A fixed pattern (not the localized AM/PM form) keeps the label
+ * stable across JDK/CLDR updates and screenshots.
+ */
+internal fun sessionLabel(
+    createdAt: String,
+    zone: ZoneId,
+    locale: Locale,
+): String {
+    val instant = parseTimestamp(createdAt) ?: return createdAt
+    return DateTimeFormatter
+        .ofPattern("d MMM yyyy · HH:mm", locale)
+        .withZone(zone)
+        .format(instant)
+        .uppercase(Locale.ROOT)
+}
+
+@Composable
+private fun SessionRow(
+    label: String,
+    current: Boolean,
+    selected: Boolean,
+    onClick: () -> Unit,
+) {
+    val colors = AppTheme.colors
+    val shape = FieldShape
+    Row(
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .clip(shape)
+                .background(colors.fieldBackground)
+                .border(1.dp, if (selected) MaterialTheme.colorScheme.primary else colors.fieldBorder, shape)
+                .clickable(onClick = onClick)
+                .padding(horizontal = Spacing.md, vertical = Spacing.sm),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
+    ) {
+        Text(
+            text = label,
+            style = MonoLabel,
+            color = MaterialTheme.colorScheme.onSurface,
+            modifier = Modifier.weight(1f),
+        )
+        if (current) {
+            Text(
+                text = stringResource(R.string.sessions_current).uppercase(Locale.ROOT),
+                style = MonoLabel,
+                color = MaterialTheme.colorScheme.primary,
+            )
+        }
     }
 }
 

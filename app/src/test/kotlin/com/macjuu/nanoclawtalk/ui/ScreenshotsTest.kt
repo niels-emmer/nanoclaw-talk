@@ -28,6 +28,7 @@ import com.github.takahirom.roborazzi.captureRoboImage
 import com.macjuu.nanoclawtalk.data.ChatImage
 import com.macjuu.nanoclawtalk.data.ChatItem
 import com.macjuu.nanoclawtalk.data.ChatQuestion
+import com.macjuu.nanoclawtalk.data.HostSession
 import com.macjuu.nanoclawtalk.data.HostState
 import com.macjuu.nanoclawtalk.data.PendingVisual
 import com.macjuu.nanoclawtalk.data.QuestionOption
@@ -229,6 +230,41 @@ class ScreenshotsTest {
     @Test
     fun conversationPopulatedDark() =
         shoot("conversation-populated-dark", dark = true, content = conversation(populatedState()))
+
+    private val sessions =
+        listOf(
+            HostSession("sess-2", "2026-12-27T09:30:00Z", active = true),
+            HostSession("sess-1", "2026-12-26T14:05:00Z", active = false),
+        )
+
+    @Test
+    fun conversationSessionsLight() =
+        shoot(
+            "conversation-sessions-light",
+            dark = false,
+            beforeCapture = {
+                compose.onNodeWithContentDescription("More options").performClick()
+                compose.waitForIdle()
+                compose.onNodeWithText("Sessions").performClick()
+                compose.waitForIdle()
+            },
+            content = conversation(populatedState().copy(sessions = sessions)),
+        )
+
+    @Test
+    fun conversationArchivedLight() =
+        shoot(
+            "conversation-archived-light",
+            dark = false,
+            content =
+                conversation(
+                    populatedState().copy(
+                        sessions = sessions,
+                        selectedSessionId = "sess-1",
+                        archived = true,
+                    ),
+                ),
+        )
 
     @Test
     fun conversationStateLight() =

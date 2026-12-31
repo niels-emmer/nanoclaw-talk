@@ -18,6 +18,7 @@ import com.macjuu.nanoclawtalk.data.AnswerState
 import com.macjuu.nanoclawtalk.data.ChatImage
 import com.macjuu.nanoclawtalk.data.ChatItem
 import com.macjuu.nanoclawtalk.data.ChatQuestion
+import com.macjuu.nanoclawtalk.data.HostSession
 import com.macjuu.nanoclawtalk.data.HostState
 import com.macjuu.nanoclawtalk.data.PendingVisual
 import com.macjuu.nanoclawtalk.data.QuestionOption
@@ -64,6 +65,9 @@ class ConversationScreenTest {
         onCancelTurn: () -> Unit = {},
         onNudge: (String) -> Unit = {},
         onCameraClick: () -> Unit = {},
+        onSelectSession: (String?) -> Unit = {},
+        onNewSession: () -> Unit = {},
+        onCompact: () -> Unit = {},
         imageLoader: suspend (ChatImage) -> ImageBitmap? = { null },
     ) {
         compose.setContent {
@@ -81,6 +85,9 @@ class ConversationScreenTest {
                     onCancelTurn = onCancelTurn,
                     onNudge = onNudge,
                     onCameraClick = onCameraClick,
+                    onSelectSession = onSelectSession,
+                    onNewSession = onNewSession,
+                    onCompact = onCompact,
                     imageLoader = imageLoader,
                 )
             }
@@ -142,6 +149,90 @@ class ConversationScreenTest {
         )
 
         compose.onNodeWithText("MARVIN · CLAUDE-SONNET-4-5 · CTX 12%").assertIsDisplayed()
+    }
+
+    @Test
+    fun `the sessions panel lists the host sessions and picking one selects it`() {
+        val picked = mutableListOf<String?>()
+        show(
+            ConversationUiState(
+                hostLabel = "host.test",
+                sessions =
+                    listOf(
+                        HostSession("sess-2", "2026-12-31T10:00:00Z", active = true),
+                        HostSession("sess-1", "2026-12-27T09:00:00Z", active = false),
+                    ),
+                items = listOf(ChatItem("m-2", Sender.REPLY, "live thread", seq = 2)),
+            ),
+            onSelectSession = { picked.add(it) },
+        )
+
+        compose.onNodeWithContentDescription("More options").performClick()
+        compose.onNodeWithText("Sessions").performClick()
+
+        // The active session is tagged CURRENT, and the panel replaced the thread.
+        compose.onNodeWithText("CURRENT").assertIsDisplayed()
+        compose.onNodeWithText("27 DEC 2026 · 09:00").assertIsDisplayed()
+
+        compose.onNodeWithText("27 DEC 2026 · 09:00").performClick()
+        assertEquals(listOf<String?>("sess-1"), picked)
+    }
+
+    @Test
+    fun `an archived session hides the composer and offers the current one`() {
+        val picked = mutableListOf<String?>()
+        var newSessions = 0
+        var compacts = 0
+        show(
+            ConversationUiState(
+                hostLabel = "host.test",
+                sessions =
+                    listOf(
+                        HostSession("sess-2", "2026-12-31T10:00:00Z", active = true),
+                        HostSession("sess-1", "2026-12-27T09:00:00Z", active = false),
+                    ),
+                selectedSessionId = "sess-1",
+                archived = true,
+                items = listOf(ChatItem("m-2", Sender.REPLY, "old thread", seq = 2)),
+            ),
+            onSelectSession = { picked.add(it) },
+            onNewSession = { newSessions += 1 },
+            onCompact = { compacts += 1 },
+        )
+
+        compose.onNodeWithText("old thread").assertIsDisplayed()
+        compose.onNodeWithText("Older session — history only").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Send").assertDoesNotExist()
+        compose.onNodeWithText("status?").assertDoesNotExist()
+
+        compose.onNodeWithText("Current session").performClick()
+        assertEquals(listOf<String?>(null), picked)
+
+        // New session stays available from an archived view; compact does not (it is a turn).
+        compose.onNodeWithContentDescription("More options").performClick()
+        compose.onNodeWithText("Compact context").assertIsNotEnabled()
+        compose.onNodeWithText("New session").performClick()
+        assertEquals(1, newSessions)
+        assertEquals(0, compacts)
+    }
+
+    @Test
+    fun `the overflow offers a new session and compact context`() {
+        var newSessions = 0
+        var compacts = 0
+        show(
+            ConversationUiState(hostLabel = "host.test"),
+            onNewSession = { newSessions += 1 },
+            onCompact = { compacts += 1 },
+        )
+
+        compose.onNodeWithContentDescription("More options").performClick()
+        compose.onNodeWithText("New session").performClick()
+        compose.onNodeWithContentDescription("More options").performClick()
+        compose.onNodeWithText("Compact context").performClick()
+
+        assertEquals(1, newSessions)
+        assertEquals(1, compacts)
     }
 
     @Test

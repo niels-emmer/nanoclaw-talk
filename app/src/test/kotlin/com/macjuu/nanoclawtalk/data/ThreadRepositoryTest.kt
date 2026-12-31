@@ -146,7 +146,13 @@ class ThreadRepositoryTest {
     ): suspend MockRequestHandleScope.(HttpRequestData) -> HttpResponseData =
         { request ->
             val path = request.url.encodedPath
-            if (path.endsWith("/webhook/mobile/messages")) {
+            if (path.endsWith("/webhook/mobile/sessions")) {
+                respond(
+                    content = """{"sessions":[]}""",
+                    status = HttpStatusCode.OK,
+                    headers = jsonHeaders(),
+                )
+            } else if (path.endsWith("/webhook/mobile/messages")) {
                 onRequest(request, bodyText(request.body))
                 respond(
                     content = """{"job_id":"mobile-1","cursor":0}""",
@@ -392,25 +398,29 @@ class ThreadRepositoryTest {
             val asks = mutableListOf<Long>()
             val handler: suspend MockRequestHandleScope.(HttpRequestData) -> HttpResponseData =
                 { request ->
-                    val after = request.url.parameters["after"]?.toLongOrNull() ?: 0
-                    asks.add(after)
-                    val body =
-                        when (after) {
-                            0L -> {
-                                """{"events":[{"seq":2,"type":"user","text":"one","timestamp":"t2"}],""" +
-                                    """"next_cursor":2}"""
-                            }
+                    if (request.url.encodedPath.endsWith("/sessions")) {
+                        respond(content = """{"sessions":[]}""", status = HttpStatusCode.OK, headers = jsonHeaders())
+                    } else {
+                        val after = request.url.parameters["after"]?.toLongOrNull() ?: 0
+                        asks.add(after)
+                        val body =
+                            when (after) {
+                                0L -> {
+                                    """{"events":[{"seq":2,"type":"user","text":"one","timestamp":"t2"}],""" +
+                                        """"next_cursor":2}"""
+                                }
 
-                            2L -> {
-                                """{"events":[{"seq":3,"type":"reply","text":"two","timestamp":"t3"}],""" +
-                                    """"next_cursor":3}"""
-                            }
+                                2L -> {
+                                    """{"events":[{"seq":3,"type":"reply","text":"two","timestamp":"t3"}],""" +
+                                        """"next_cursor":3}"""
+                                }
 
-                            else -> {
-                                """{"events":[],"next_cursor":$after}"""
+                                else -> {
+                                    """{"events":[],"next_cursor":$after}"""
+                                }
                             }
-                        }
-                    respond(content = body, status = HttpStatusCode.OK, headers = jsonHeaders())
+                        respond(content = body, status = HttpStatusCode.OK, headers = jsonHeaders())
+                    }
                 }
             val repository = seededRepository(configuredSettings(), handler)
 
@@ -472,26 +482,30 @@ class ThreadRepositoryTest {
             val asks = mutableListOf<Long>()
             val handler: suspend MockRequestHandleScope.(HttpRequestData) -> HttpResponseData =
                 { request ->
-                    val after = request.url.parameters["after"]?.toLongOrNull() ?: 0
-                    asks.add(after)
-                    val body =
-                        when (after) {
-                            // next_cursor claims 5 although only seq 2 carried text (3 and 4 were skipped rows).
-                            0L -> {
-                                """{"events":[{"seq":2,"type":"user","text":"one","timestamp":"t2"}],""" +
-                                    """"next_cursor":5}"""
-                            }
+                    if (request.url.encodedPath.endsWith("/sessions")) {
+                        respond(content = """{"sessions":[]}""", status = HttpStatusCode.OK, headers = jsonHeaders())
+                    } else {
+                        val after = request.url.parameters["after"]?.toLongOrNull() ?: 0
+                        asks.add(after)
+                        val body =
+                            when (after) {
+                                // next_cursor claims 5 although only seq 2 carried text (3 and 4 were skipped rows).
+                                0L -> {
+                                    """{"events":[{"seq":2,"type":"user","text":"one","timestamp":"t2"}],""" +
+                                        """"next_cursor":5}"""
+                                }
 
-                            2L -> {
-                                """{"events":[{"seq":5,"type":"reply","text":"two","timestamp":"t5"}],""" +
-                                    """"next_cursor":5}"""
-                            }
+                                2L -> {
+                                    """{"events":[{"seq":5,"type":"reply","text":"two","timestamp":"t5"}],""" +
+                                        """"next_cursor":5}"""
+                                }
 
-                            else -> {
-                                """{"events":[],"next_cursor":$after}"""
+                                else -> {
+                                    """{"events":[],"next_cursor":$after}"""
+                                }
                             }
-                        }
-                    respond(content = body, status = HttpStatusCode.OK, headers = jsonHeaders())
+                        respond(content = body, status = HttpStatusCode.OK, headers = jsonHeaders())
+                    }
                 }
             val repository = seededRepository(configuredSettings(), handler)
 
@@ -1476,6 +1490,272 @@ class ThreadRepositoryTest {
             fail = true
             repository.refreshHostState()
             assertEquals(state, repository.hostState.value)
+        }
+
+    @Test
+    fun `refreshSessions lists the host sessions and adopts cached rows onto the active one`() =
+        runBlocking {
+            val handler: suspend MockRequestHandleScope.(HttpRequestData) -> HttpResponseData =
+                { request ->
+                    assertTrue(request.url.encodedPath.endsWith("/webhook/mobile/sessions"))
+                    respond(
+                        content =
+                            """{"sessions":[""" +
+                                """{"id":"sess-2","created_at":"2026-12-31T10:00:00Z","active":true},""" +
+                                """{"id":"sess-1","created_at":"2026-12-27T09:00:00Z","active":false}]}""",
+                        status = HttpStatusCode.OK,
+                        headers = jsonHeaders(),
+                    )
+                }
+            val repository = seededRepository(configuredSettings(), handler)
+            // Rows cached before any session id was known (a v4 database, an offline turn).
+            dao.upsertMessages(listOf(MessageEntity(3, "reply", "hello there", "t3")))
+            dao.setCursor(SyncStateEntity(cursor = 3))
+
+            assertTrue(repository.refreshSessions())
+
+            assertEquals(listOf("sess-2", "sess-1"), repository.sessions.value.map { it.id })
+            assertEquals(
+                "sess-2",
+                repository.sessions.value
+                    .first { it.active }
+                    .id,
+            )
+            assertEquals("hello there", dao.message(3, "sess-2")?.text)
+            assertNull(dao.message(3, ""))
+            assertEquals(3L, dao.cursor("sess-2"))
+            assertNull(dao.cursor(""))
+            assertEquals(
+                "hello there",
+                repository.items
+                    .first()
+                    .single()
+                    .text,
+            )
+        }
+
+    @Test
+    fun `a selected session syncs with its own cursor and the active one keeps its own`() =
+        runBlocking {
+            val requested = mutableListOf<Pair<String?, Long>>()
+            val handler: suspend MockRequestHandleScope.(HttpRequestData) -> HttpResponseData =
+                { request ->
+                    val path = request.url.encodedPath
+                    when {
+                        path.endsWith("/sessions") -> {
+                            respond(
+                                content =
+                                    """{"sessions":[""" +
+                                        """{"id":"sess-2","created_at":"2026-12-31T10:00:00Z","active":true},""" +
+                                        """{"id":"sess-1","created_at":"2026-12-27T09:00:00Z","active":false}]}""",
+                                status = HttpStatusCode.OK,
+                                headers = jsonHeaders(),
+                            )
+                        }
+
+                        path.endsWith("/events") -> {
+                            val session = request.url.parameters["session"]
+                            val after = request.url.parameters["after"]?.toLongOrNull() ?: 0L
+                            requested.add(session to after)
+                            val page =
+                                if (session == "sess-1" && after == 0L) {
+                                    """{"events":[
+                                        {"seq":2,"type":"reply","text":"old thread","timestamp":"t2"}
+                                    ],"next_cursor":2}"""
+                                } else if (session == "sess-2" && after == 0L) {
+                                    """{"events":[
+                                        {"seq":4,"type":"reply","text":"live thread","timestamp":"t4"}
+                                    ],"next_cursor":4}"""
+                                } else {
+                                    """{"events":[],"next_cursor":$after}"""
+                                }
+                            respond(content = page, status = HttpStatusCode.OK, headers = jsonHeaders())
+                        }
+
+                        else -> {
+                            respond(
+                                content = """{"events":[],"next_cursor":0}""",
+                                status = HttpStatusCode.OK,
+                                headers = jsonHeaders(),
+                            )
+                        }
+                    }
+                }
+            val settings = configuredSettings()
+            val repository = seededRepository(settings, handler)
+            repository.refreshSessions()
+            assertTrue(repository.sync())
+            assertEquals(listOf("live thread"), repository.items.first().map { it.text })
+
+            repository.selectSession("sess-1")
+            assertEquals(listOf("old thread"), repository.items.first().map { it.text })
+            assertEquals(2L, dao.cursor("sess-1"))
+            assertEquals(4L, dao.cursor("sess-2"))
+            assertTrue(requested.contains("sess-1" to 0L))
+            assertTrue(requested.contains("sess-2" to 4L))
+
+            // Back to the active session: its cache and cursor are still there.
+            repository.selectSession(null)
+            assertEquals(listOf("live thread"), repository.items.first().map { it.text })
+            assertNull(settings.selectedSessionId.first())
+        }
+
+    @Test
+    fun `a submit carries the active session id, and newSession follows the fresh one`() =
+        runBlocking {
+            val bodies = mutableListOf<String>()
+            var created = false
+            val handler: suspend MockRequestHandleScope.(HttpRequestData) -> HttpResponseData =
+                { request ->
+                    val path = request.url.encodedPath
+                    when {
+                        path.endsWith("/messages") -> {
+                            bodies.add(bodyText(request.body))
+                            respond(
+                                content = """{"job_id":"mobile-1","cursor":0}""",
+                                status = HttpStatusCode.Accepted,
+                                headers = jsonHeaders(),
+                            )
+                        }
+
+                        path.endsWith("/sessions") && request.method.value == "POST" -> {
+                            created = true
+                            respond(
+                                content =
+                                    """{"session":{"id":"sess-2","created_at":"2026-12-31T10:00:00Z","active":true}}""",
+                                status = HttpStatusCode.Created,
+                                headers = jsonHeaders(),
+                            )
+                        }
+
+                        path.endsWith("/sessions") -> {
+                            val sessions =
+                                if (created) {
+                                    """{"id":"sess-2","created_at":"2026-12-31T10:00:00Z","active":true},""" +
+                                        """{"id":"sess-1","created_at":"2026-12-27T09:00:00Z","active":false}"""
+                                } else {
+                                    """{"id":"sess-1","created_at":"2026-12-27T09:00:00Z","active":true}"""
+                                }
+                            respond(
+                                content = """{"sessions":[$sessions]}""",
+                                status = HttpStatusCode.OK,
+                                headers = jsonHeaders(),
+                            )
+                        }
+
+                        path.endsWith("/state") -> {
+                            respond(
+                                content = """{"session_id":"sess-2","agent":"Marvin"}""",
+                                status = HttpStatusCode.OK,
+                                headers = jsonHeaders(),
+                            )
+                        }
+
+                        else -> {
+                            respond(
+                                content = """{"events":[],"next_cursor":0}""",
+                                status = HttpStatusCode.OK,
+                                headers = jsonHeaders(),
+                            )
+                        }
+                    }
+                }
+            val settings = configuredSettings()
+            val repository = seededRepository(settings, handler)
+            repository.refreshSessions()
+            val key = repository.send("hello live")!!
+            assertEquals("sess-1", dao.pendingTurn(key)?.sessionId)
+            assertEquals(ThreadRepository.ProcessResult.DONE, repository.processPendingTurn(key))
+            assertTrue(bodies.single().contains("\"session_id\":\"sess-1\""))
+
+            assertTrue(repository.newSession())
+            assertEquals(
+                "sess-2",
+                repository.sessions.value
+                    .first { it.active }
+                    .id,
+            )
+            assertEquals(listOf("sess-2", "sess-1"), repository.sessions.value.map { it.id })
+            assertNull(settings.selectedSessionId.first())
+            val after = repository.send("on the new session")!!
+            assertEquals("sess-2", dao.pendingTurn(after)?.sessionId)
+        }
+
+    @Test
+    fun `a 409 submit marks the turn ended by its session and never retries it`() =
+        runBlocking {
+            val handler: suspend MockRequestHandleScope.(HttpRequestData) -> HttpResponseData =
+                { request ->
+                    if (request.url.encodedPath.endsWith("/messages")) {
+                        respond(
+                            content = """{"error":"session closed"}""",
+                            status = HttpStatusCode.Conflict,
+                            headers = jsonHeaders(),
+                        )
+                    } else {
+                        respond(
+                            content = """{"events":[],"next_cursor":0}""",
+                            status = HttpStatusCode.OK,
+                            headers = jsonHeaders(),
+                        )
+                    }
+                }
+            val repository = seededRepository(configuredSettings(), handler)
+            val key = repository.send("too late")!!
+
+            assertEquals(ThreadRepository.ProcessResult.PERMANENT, repository.processPendingTurn(key))
+            assertEquals(PendingStatus.FAILED, dao.pendingTurn(key)?.status)
+            assertEquals(
+                PendingVisual.ENDED,
+                repository.items
+                    .first()
+                    .single()
+                    .pending,
+            )
+
+            repository.retryFailed()
+            assertEquals(PendingStatus.FAILED, dao.pendingTurn(key)?.status)
+            assertTrue(scheduler.calls.none { it.replace })
+        }
+
+    @Test
+    fun `an archived session is read-only for reactions and its dispatch goes to the active one`() =
+        runBlocking {
+            val handler: suspend MockRequestHandleScope.(HttpRequestData) -> HttpResponseData =
+                { request ->
+                    when {
+                        request.url.encodedPath.endsWith("/sessions") -> {
+                            respond(
+                                content =
+                                    """{"sessions":[""" +
+                                        """{"id":"sess-2","created_at":"2026-12-31T10:00:00Z","active":true},""" +
+                                        """{"id":"sess-1","created_at":"2026-12-27T09:00:00Z","active":false}]}""",
+                                status = HttpStatusCode.OK,
+                                headers = jsonHeaders(),
+                            )
+                        }
+
+                        else -> {
+                            respond(
+                                content = """{"events":[],"next_cursor":0}""",
+                                status = HttpStatusCode.OK,
+                                headers = jsonHeaders(),
+                            )
+                        }
+                    }
+                }
+            val settings = configuredSettings()
+            val repository = seededRepository(settings, handler)
+            repository.refreshSessions()
+            dao.upsertMessages(listOf(MessageEntity(3, "reply", "old reply", "t3", sessionId = "sess-1")))
+            repository.selectSession("sess-1")
+
+            // A reaction in the archived thread is refused: a closed session takes no turns.
+            assertNull(repository.react(3, Reactions.GOOD_BOT))
+
+            // A plain send still targets the active session, never the archived one.
+            val key = repository.send("hi")!!
+            assertEquals("sess-2", dao.pendingTurn(key)?.sessionId)
         }
 
     @Test

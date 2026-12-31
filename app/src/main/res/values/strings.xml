@@ -29,6 +29,7 @@
     <string name="conversation_unreachable">Can’t reach the host. It will retry automatically.</string>
     <string name="conversation_retry">Retry</string>
     <string name="conversation_send_failed">Not sent.</string>
+    <string name="conversation_session_ended">Session ended.</string>
     <string name="conversation_stop_turn">Stop</string>
     <string name="conversation_stopping_turn">Stopping…</string>
     <string name="conversation_turn_cancelled">Stopped by you</string>
@@ -64,9 +65,20 @@
 
     <!-- Top bar actions -->
     <string name="action_search">Search</string>
+    <string name="action_sessions">Sessions</string>
+    <string name="action_new_session">New session</string>
+    <string name="action_compact">Compact context</string>
     <string name="action_settings">Settings</string>
     <string name="action_diagnostics">Diagnostics</string>
     <string name="action_back">Back</string>
+
+    <!-- Sessions (D33) -->
+    <string name="sessions_title">Sessions</string>
+    <string name="sessions_close">Close sessions</string>
+    <string name="sessions_current">Current</string>
+    <string name="sessions_empty">No sessions yet</string>
+    <string name="session_archived">Older session — history only</string>
+    <string name="session_back_to_current">Current session</string>
 
     <!-- Settings -->
     <string name="settings_title">Settings</string>
