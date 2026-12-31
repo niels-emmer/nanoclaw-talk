@@ -1,0 +1,362 @@
+diff --git a/src/channels/adapter.ts b/src/channels/adapter.ts
+index 382ae9aa..a6774ced 100644
+--- a/src/channels/adapter.ts
++++ b/src/channels/adapter.ts
+@@ -63,6 +63,14 @@ export interface InboundEvent {
+     isGroup?: boolean;
+   };
+   replyTo?: DeliveryAddress;
++  /**
++   * Pin this event to one session of the target messaging group instead of
++   * letting the router resolve/create the session (the mobile channel's
++   * `session_id` on POST /messages). Honoured only when the session is an
++   * active, thread-less session of the same messaging group and agent group;
++   * otherwise the router falls back to resolveSession.
++   */
++  sessionId?: string;
+ }
+ 
+ /** Inbound message from adapter to host. */
+@@ -88,6 +96,13 @@ export interface InboundMessage {
+   isMention?: boolean;
+   /** True when the source is a group/channel thread, false for DMs. */
+   isGroup?: boolean;
++  /**
++   * Pin the message to one existing session of the receiving messaging group
++   * (an active session the adapter validated). Absent = the router resolves
++   * the session as usual. Only the mobile channel sets it (its app can pick a
++   * session; D33).
++   */
++  sessionId?: string;
+ }
+ 
+ /** A file attachment to deliver alongside a message. */
+diff --git a/src/channels/index.ts b/src/channels/index.ts
+index e9b3bd1b..4ba1b0a8 100644
+--- a/src/channels/index.ts
++++ b/src/channels/index.ts
+@@ -7,3 +7,4 @@
+ // self-registration import below.
+ 
+ import './cli.js';
++import './mobile.js';
+diff --git a/src/config.ts b/src/config.ts
+index c3d5185d..00368e75 100644
+--- a/src/config.ts
++++ b/src/config.ts
+@@ -1,3 +1,4 @@
++import net from 'net';
+ import os from 'os';
+ import path from 'path';
+ 
+@@ -6,7 +7,15 @@ import { getContainerImageBase, getDefaultContainerImage, getInstallSlug } from
+ import { isValidTimezone } from './timezone.js';
+ 
+ // Read config values from .env (falls back to process.env).
+-const envConfig = readEnvFile(['ASSISTANT_NAME', 'ASSISTANT_HAS_OWN_NUMBER', 'ONECLI_URL', 'ONECLI_API_KEY', 'TZ']);
++const envConfig = readEnvFile([
++  'ASSISTANT_NAME',
++  'ASSISTANT_HAS_OWN_NUMBER',
++  'ONECLI_URL',
++  'ONECLI_API_KEY',
++  'TZ',
++  'WEBHOOK_PORT',
++  'WEBHOOK_HOST',
++]);
+ 
+ export const ASSISTANT_NAME = process.env.ASSISTANT_NAME || envConfig.ASSISTANT_NAME || 'Andy';
+ export const ASSISTANT_HAS_OWN_NUMBER =
+@@ -77,3 +86,23 @@ function resolveConfigTimezone(): string {
+   return 'UTC';
+ }
+ export const TIMEZONE = resolveConfigTimezone();
++
++// Webhook server bind settings: loopback + 3000 by default; process env wins over .env.
++export function getWebhookPort(): number {
++  const raw = process.env.WEBHOOK_PORT || envConfig.WEBHOOK_PORT || '3000';
++  const port = Number(raw);
++  if (!/^[1-9]\d*$/.test(raw) || !Number.isInteger(port) || port > 65_535) {
++    throw new Error(`Invalid WEBHOOK_PORT ${JSON.stringify(raw)}: expected an integer from 1 to 65535`);
++  }
++  return port;
++}
++
++export function getWebhookHost(): string {
++  const host = process.env.WEBHOOK_HOST || envConfig.WEBHOOK_HOST || '127.0.0.1';
++  if (!net.isIP(host) || host.includes('%')) {
++    throw new Error(
++      `Invalid WEBHOOK_HOST ${JSON.stringify(host)}: expected an IP address such as 127.0.0.1 or 0.0.0.0`,
++    );
++  }
++  return host;
++}
+diff --git a/src/db/session-db.ts b/src/db/session-db.ts
+index 15ba0e48..1267dfbf 100644
+--- a/src/db/session-db.ts
++++ b/src/db/session-db.ts
+@@ -5,6 +5,9 @@
+  * shared between host and container. Callers own the connection lifecycle
+  * (open-write-close per op). See session-manager.ts header for invariants.
+  */
++import fs from 'node:fs';
++import path from 'node:path';
++
+ import Database from 'better-sqlite3';
+ 
+ import { INBOUND_SCHEMA, OUTBOUND_SCHEMA } from './schema.js';
+@@ -80,15 +83,50 @@ export function replaceDestinations(db: Database.Database, entries: DestinationR
+ // ---------------------------------------------------------------------------
+ 
+ /**
+- * Next even seq number for host-owned inbound.db.
++ * Next host-owned (even) seq for a session DB, allocated above MAX(seq) across BOTH
++ * messages_in and messages_out.
++ *
++ * seq is one ordering shared by messages_in (host, even) and messages_out (container,
++ * odd). The container allocates its odd seqs against the max over both tables; the host
++ * must do the same. Allocating an inbound row from messages_in alone lets it land below
++ * an outbound seq a client has already consumed as its cursor, and that user echo then
++ * never replays (`events?after=<cursor>` skips it).
+  *
+- * Exported so the scheduling module's task helpers can maintain the
+- * host-writes-even-seq invariant without duplicating the logic. Not part of
+- * the general public API — imported by `src/modules/scheduling/db.ts` only.
++ * Exported so the scheduling module's task helpers can maintain the host-writes-even-seq
++ * invariant without duplicating the logic; `writeOutboundDirect` uses it for the same
++ * reason on outbound.db.
+  */
+ export function nextEvenSeq(db: Database.Database): number {
+-  const maxSeq = (db.prepare('SELECT COALESCE(MAX(seq), 0) AS m FROM messages_in').get() as { m: number }).m;
+-  return maxSeq < 2 ? 2 : maxSeq + 2 - (maxSeq % 2);
++  const name = db.name ?? '';
++  const isOutboundFile = name.endsWith('outbound.db');
++  const ownTable = isOutboundFile ? 'messages_out' : 'messages_in';
++  const siblingFile = isOutboundFile ? 'inbound.db' : 'outbound.db';
++  const siblingTable = isOutboundFile ? 'messages_in' : 'messages_out';
++
++  const own = (db.prepare(`SELECT COALESCE(MAX(seq), 0) AS m FROM ${ownTable}`).get() as { m: number }).m;
++  let sibling = 0;
++  if (name && name !== ':memory:') {
++    const siblingPath = path.join(path.dirname(name), siblingFile);
++    if (fs.existsSync(siblingPath)) {
++      let other: Database.Database | undefined;
++      try {
++        other = new Database(siblingPath, { readonly: true, fileMustExist: true });
++        other.pragma('busy_timeout = 5000');
++        sibling = (
++          other.prepare(`SELECT COALESCE(MAX(seq), 0) AS m FROM ${siblingTable}`).get() as {
++            m: number;
++          }
++        ).m;
++      } catch {
++        sibling = 0;
++      } finally {
++        other?.close();
++      }
++    }
++  }
++
++  const max = Math.max(own, sibling);
++  return max % 2 === 0 ? max + 2 : max + 1;
+ }
+ 
+ export function insertMessage(
+@@ -150,6 +188,17 @@ export function markMessageFailed(db: Database.Database, messageId: string): voi
+   db.prepare("UPDATE messages_in SET status = 'failed' WHERE id = ?").run(messageId);
+ }
+ 
++/**
++ * Mark every pending inbound row of a session failed. Called when the user cancels the
++ * running turn: the turn's own input may still be `pending` (the container had not claimed
++ * it yet), and leaving it would let the host sweep re-run the turn the user just stopped.
++ * Returns how many rows were marked.
++ */
++export function failPendingMessages(db: Database.Database): number {
++  return db.prepare("UPDATE messages_in SET status = 'failed' WHERE status = 'pending' AND kind = 'chat'").run()
++    .changes;
++}
++
+ export function retryWithBackoff(db: Database.Database, messageId: string, backoffSec: number): void {
+   db.prepare(
+     `UPDATE messages_in SET tries = tries + 1, process_after = datetime('now', '+${backoffSec} seconds') WHERE id = ?`,
+diff --git a/src/db/sessions.ts b/src/db/sessions.ts
+index ef060e36..5e62d442 100644
+--- a/src/db/sessions.ts
++++ b/src/db/sessions.ts
+@@ -59,6 +59,18 @@ export function findSessionByAgentGroup(agentGroupId: string): Session | undefin
+     .get(agentGroupId) as Session | undefined;
+ }
+ 
++/**
++ * The thread-less sessions of a messaging group, newest first — the mobile app's session list
++ * (one messaging group, several sequential sessions: one active, the rest closed history).
++ */
++export function getSessionsByMessagingGroup(messagingGroupId: string): Session[] {
++  return getDb()
++    .prepare(
++      'SELECT * FROM sessions WHERE messaging_group_id = ? AND thread_id IS NULL ORDER BY created_at DESC, rowid DESC',
++    )
++    .all(messagingGroupId) as Session[];
++}
++
+ export function getSessionsByAgentGroup(agentGroupId: string): Session[] {
+   return getDb().prepare('SELECT * FROM sessions WHERE agent_group_id = ?').all(agentGroupId) as Session[];
+ }
+diff --git a/src/index.ts b/src/index.ts
+index baa2a23e..ecd40b64 100644
+--- a/src/index.ts
++++ b/src/index.ts
+@@ -113,6 +113,7 @@ async function main(): Promise<void> {
+             timestamp: message.timestamp,
+             isMention: message.isMention,
+             isGroup: message.isGroup,
++            ...(message.sessionId ? { sessionId: message.sessionId } : {}),
+           },
+         }).catch((err) => {
+           log.error('Failed to route inbound message', { channelType: adapter.channelType, err });
+diff --git a/src/router.ts b/src/router.ts
+index d39c6a06..a4755bfe 100644
+--- a/src/router.ts
++++ b/src/router.ts
+@@ -431,7 +431,26 @@ async function deliverToAgent(
+     effectiveSessionMode = 'per-thread';
+   }
+ 
+-  const { session, created } = resolveSession(agent.agent_group_id, mg.id, event.threadId, effectiveSessionMode);
++  // A pinned session (the mobile app's session_id) wins over resolveSession — the router's own
++  // lookup only ever finds the messaging group's single active session. A pin that no longer
++  // holds (closed, another agent group, another chat) falls back rather than dropping the turn.
++  const pinned = event.sessionId ? getSession(event.sessionId) : undefined;
++  const pinnedOk =
++    pinned !== undefined &&
++    pinned.status === 'active' &&
++    pinned.agent_group_id === agent.agent_group_id &&
++    pinned.messaging_group_id === mg.id &&
++    pinned.thread_id === null;
++  if (event.sessionId && !pinnedOk) {
++    log.warn('Pinned session not usable — resolving instead', {
++      sessionId: event.sessionId,
++      messagingGroupId: mg.id,
++      agentGroupId: agent.agent_group_id,
++    });
++  }
++  const { session, created } = pinnedOk
++    ? { session: pinned, created: false }
++    : resolveSession(agent.agent_group_id, mg.id, event.threadId, effectiveSessionMode);
+ 
+   // The inbound row's (channel_type, platform_id, thread_id) is the address
+   // the agent's reply will be delivered to. Normally it mirrors the source
+diff --git a/src/session-manager.ts b/src/session-manager.ts
+index 632638e7..c6df8a5e 100644
+--- a/src/session-manager.ts
++++ b/src/session-manager.ts
+@@ -22,6 +22,7 @@ import { ensureContainedInboxDir, isPathInside } from './inbox-safety.js';
+ import { getMessagingGroup } from './db/messaging-groups.js';
+ import {
+   createSession,
++  findSession,
+   findSessionByAgentGroup,
+   findSessionForAgent,
+   getSession,
+@@ -29,6 +30,7 @@ import {
+ } from './db/sessions.js';
+ import {
+   ensureSchema,
++  nextEvenSeq,
+   openInboundDb as openInboundDbRaw,
+   openOutboundDb as openOutboundDbRaw,
+   openOutboundDbRw as openOutboundDbRwRaw,
+@@ -128,6 +130,37 @@ export function resolveSession(
+   return { session, created: true };
+ }
+ 
++/**
++ * Start a fresh session for a messaging group (the mobile app's "New session", D33): the
++ * group's active thread-less session is closed and a new active one is created with its own
++ * folders and DBs. Sessions written by the closed row stay readable as history. Synchronous
++ * by design — one call closes and creates without an await in between, so a second concurrent
++ * call cannot leave two active sessions behind.
++ */
++export function startNewSession(agentGroupId: string, messagingGroupId: string): Session {
++  const active = findSession(messagingGroupId, null);
++  if (active) {
++    updateSession(active.id, { status: 'closed' });
++    log.info('Session closed', { id: active.id, agentGroupId, messagingGroupId });
++  }
++  const id = generateId();
++  const session: Session = {
++    id,
++    agent_group_id: agentGroupId,
++    messaging_group_id: messagingGroupId,
++    thread_id: null,
++    agent_provider: null,
++    status: 'active',
++    container_status: 'stopped',
++    last_active: null,
++    created_at: new Date().toISOString(),
++  };
++  createSession(session);
++  initSessionFolder(agentGroupId, id);
++  log.info('Session started', { id, agentGroupId, messagingGroupId });
++  return session;
++}
++
+ /** Create the session folder and initialize both DBs. */
+ export function initSessionFolder(agentGroupId: string, sessionId: string): void {
+   const dir = sessionDir(agentGroupId, sessionId);
+@@ -385,8 +418,16 @@ export function writeOutboundDirect(
+   try {
+     db.prepare(
+       `INSERT OR IGNORE INTO messages_out (id, seq, timestamp, kind, platform_id, channel_type, thread_id, content)
+-       VALUES (?, (SELECT COALESCE(MAX(seq), 0) + 2 FROM messages_out), datetime('now'), ?, ?, ?, ?, ?)`,
+-    ).run(message.id, message.kind, message.platformId, message.channelType, message.threadId, message.content);
++       VALUES (?, ?, datetime('now'), ?, ?, ?, ?, ?)`,
++    ).run(
++      message.id,
++      nextEvenSeq(db),
++      message.kind,
++      message.platformId,
++      message.channelType,
++      message.threadId,
++      message.content,
++    );
+   } finally {
+     db.close();
+   }
+diff --git a/src/webhook-server.ts b/src/webhook-server.ts
+index a05a9330..6474dc0a 100644
+--- a/src/webhook-server.ts
++++ b/src/webhook-server.ts
+@@ -14,10 +14,9 @@ import http from 'http';
+ 
+ import type { Chat } from 'chat';
+ 
++import { getWebhookHost, getWebhookPort } from './config.js';
+ import { log } from './log.js';
+ 
+-const DEFAULT_PORT = 3000;
+-
+ interface WebhookEntry {
+   chat: Chat;
+   adapterName: string;
+@@ -110,7 +109,8 @@ export function registerWebhookHandler(path: string, handler: RawWebhookHandler)
+ function ensureServer(): void {
+   if (server) return;
+ 
+-  const port = parseInt(process.env.WEBHOOK_PORT || String(DEFAULT_PORT), 10);
++  const port = getWebhookPort();
++  const host = getWebhookHost();
+ 
+   server = http.createServer(async (req, res) => {
+     const url = req.url || '/';
+@@ -159,8 +159,8 @@ function ensureServer(): void {
+     }
+   });
+ 
+-  server.listen(port, '0.0.0.0', () => {
+-    log.info('Webhook server started', { port, adapters: [...routes.keys()] });
++  server.listen(port, host, () => {
++    log.info('Webhook server started', { host, port, adapters: [...routes.keys()] });
+   });
+ }
+ 

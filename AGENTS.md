@@ -255,7 +255,9 @@ bash scripts/check-readme.sh README.md            # README structure/link/placeh
   (inside the distributor's ~5 s raise window), sync over the selected connection method for the short wakelock,
   speak via `ReplyAnnouncer`, post the opaque notification. Host route
   `POST/DELETE /webhook/mobile/push` is bearer-authed with an https + ntfy-host + `/up` allow-
-  list; host stays on office-pc `feat/mobile-channel` (commit dc6c435c).
+  list. Host code is vendored in `host/nanoclaw/` (adapter + `core.patch`, clean NanoClaw
+  v2.1.x baseline `b28c9179`) with `host/install-mobile.sh` / `host/wire-mobile.sh` and
+  `host/ORCHESTRATOR_PROMPT.md`; office-pc's live fork runs `feat/mobile-channel` `578b576f`.
 
 ## Invariants (non-negotiable)
 
