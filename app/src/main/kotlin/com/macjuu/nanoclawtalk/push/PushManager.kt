@@ -164,13 +164,19 @@ class PushManager
                 PushDiagnostics.update { it.copy(lastOutcome = "sync failed") }
                 return
             }
-            val outcome = announcer.speakNewReplies(repository.replies())
+            val replies = repository.replies()
+            val outcome = announcer.speakNewReplies(replies)
             if (outcome != ReplyAnnouncer.Outcome.SPOKE) {
                 VoiceService.stopPlayback(context)
             }
             // A pending question replaces the opaque "new reply" notification with the question
-            // and its answer buttons.
-            notifier.notifyReply(syncFailed = false, question = repository.openQuestion())
+            // and its answer buttons; otherwise the notification carries how many replies have
+            // arrived since the user last looked at the thread.
+            notifier.notifyReply(
+                syncFailed = false,
+                question = repository.openQuestion(),
+                unread = unreadReplyCount(replies, stateStore.lastSeenSeqOnce()),
+            )
             PushDiagnostics.update { it.copy(lastOutcome = outcome.label) }
         }
 

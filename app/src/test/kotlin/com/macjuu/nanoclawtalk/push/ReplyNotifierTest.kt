@@ -6,6 +6,7 @@ import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import com.macjuu.nanoclawtalk.data.ChatQuestion
 import com.macjuu.nanoclawtalk.data.QuestionOption
+import com.macjuu.nanoclawtalk.data.ReplyRow
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Before
@@ -46,6 +47,39 @@ class ReplyNotifierTest {
         assertNotNull(actions[0].remoteInputs)
         assertEquals(ReplyNotifier.KEY_REPLY_TEXT, actions[0].remoteInputs!![0].resultKey)
         assertEquals("Stop speaking", actions[1].title)
+    }
+
+    @Test
+    fun `several unread replies become the notification number and a counted text`() {
+        notifier.notifyReply(syncFailed = false, unread = 3)
+
+        val notification = posted()
+        assertEquals(3, notification.number)
+        assertEquals(
+            "3 new replies — tap to open",
+            notification.extras.getCharSequence(Notification.EXTRA_TEXT).toString(),
+        )
+    }
+
+    @Test
+    fun `one unread reply keeps the plain text and a badge of one`() {
+        notifier.notifyReply(syncFailed = false, unread = 1)
+
+        val notification = posted()
+        assertEquals(1, notification.number)
+        assertEquals(
+            "New reply — tap to open",
+            notification.extras.getCharSequence(Notification.EXTRA_TEXT).toString(),
+        )
+    }
+
+    @Test
+    fun `unreadReplyCount counts only replies newer than the seen seq`() {
+        val replies = listOf(ReplyRow(2, "a"), ReplyRow(3, "b"), ReplyRow(7, "c"))
+
+        assertEquals(0, unreadReplyCount(replies, 7))
+        assertEquals(1, unreadReplyCount(replies, 3))
+        assertEquals(3, unreadReplyCount(replies, 0))
     }
 
     @Test

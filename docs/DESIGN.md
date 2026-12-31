@@ -33,6 +33,7 @@ colour). Every screen is built from the tokens and components in `ui/theme` and 
 | `EmptyState` | Brand mark, explanation, two hints (type / tap the orb). |
 | Nudge chips | Two Material `AssistChip` pills (`status?`, `continue`) above the composer while the draft is blank; a tap sends the text (D29). |
 | Search | Overflow → search field in the top bar + a result row per match (uppercase mono sender label, two-line snippet, bordered field surface) on the `LazyColumn`; `No matches` centred when empty (D30). |
+| State chip | One muted uppercase mono line under the top bar — `AGENT · MODEL · CTX n% · 4M AGO` — from `HostState`; renders nothing until the host state has loaded and is hidden while searching (D32). |
 | `StatusCard` | INFO / WARN / ERROR card with optional action — setup, auth, unreachable, listening, voice errors. |
 | `SectionCard` | Titled card with a monospace uppercase label for Settings and Diagnostics. |
 
@@ -77,8 +78,9 @@ colour). Every screen is built from the tokens and components in `ui/theme` and 
 
 - Tooling: `io.github.takahirom.roborazzi:roborazzi` + `-compose` 1.84.0 (Apache-2.0) under
   Robolectric 4.17 native graphics, Linux container only.
-- Goldens: 30 PNGs in `app/src/test/screenshots/` — conversation (empty, populated, listening,
-  failed, setup, working, reactions, photo, question light/dark, stopped, queued, search), Settings
+- Goldens: 31 PNGs in `app/src/test/screenshots/` — conversation (empty, populated, listening,
+  failed, setup, working, reactions, photo, question light/dark, stopped, queued, search,
+  state), Settings
   (light, dark, full, token test, voice, public mode), Diagnostics (light, dark), PTT
   (listening light/dark, permission, error), fontScale 1.5 and 2.0, and the type scale. The
   directory is the authoritative list.

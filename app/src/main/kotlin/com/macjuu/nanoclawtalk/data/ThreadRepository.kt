@@ -121,6 +121,9 @@ class ThreadRepository
         private val _syncStatus = MutableStateFlow<SyncStatus>(SyncStatus.Idle)
         val syncStatus: StateFlow<SyncStatus> = _syncStatus.asStateFlow()
 
+        private val _hostState = MutableStateFlow<HostState?>(null)
+        val hostState: StateFlow<HostState?> = _hostState.asStateFlow()
+
         /** Serialises question answers: a second tap sees the first one's result, not a race. */
         private val answerMutex = Mutex()
 
@@ -375,6 +378,24 @@ class ThreadRepository
                 else -> {
                     false
                 }
+            }
+        }
+
+        /**
+         * Refresh the read-only host state behind the state chip (model, context window, last
+         * activity). Best-effort: an unreachable host or a bad token keeps the last known state
+         * — the chip is informational and never an error surface.
+         */
+        suspend fun refreshHostState() {
+            val settings = settingsRepository.settings.first()
+            val token = settingsRepository.token()
+            if (settings.activeBaseUrl.isBlank() || token.isNullOrBlank()) {
+                _hostState.value = null
+                return
+            }
+            when (val outcome = api.state(settings.activeBaseUrl, token)) {
+                is ApiOutcome.Success -> _hostState.value = outcome.value.toHostState()
+                else -> Unit
             }
         }
 

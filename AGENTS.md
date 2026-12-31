@@ -193,6 +193,17 @@ bash scripts/check-readme.sh README.md            # README structure/link/placeh
   the cached item list (no Room query, no FTS); overflow → **Search** swaps the top bar for a
   field and the list for the matches, and a tap jumps to the message's `seq`. Notices and
   seq-less pending turns are never results.
+- **Unread count (D31)**: `PushStateStore.last_seen_seq` (forward-only `markSeenThrough`) is
+  advanced by the conversation screen while resumed — never reuse `last_spoken_seq` for it
+  (silent mode leaves that unclaimed). `unreadReplyCount(replies, seen)` → the reply
+  notification's `setNumber` badge + `%d new replies` text; a question notification has no
+  count.
+- **State chip (D32)**: `GET /webhook/mobile/state` is read-only — model/context come from the
+  newest assistant turn in the agent group's `.claude-shared/projects` transcript (fallback:
+  container config model), `context_max` is 200k. The app refreshes it best-effort on each
+  successful resume (`refreshHostState`), renders nothing until loaded, and hides the chip
+  while searching. `now` is a parameter of `ConversationScreenContent` so goldens stay
+  deterministic.
 - **The Room DB `thread.db` is excluded from backup** (cloud + device transfer) alongside the
   datastore; the server is the source of truth, so reinstall re-syncs from cursor 0.
 - **SpeechRecognizer is main-thread only** — `createOnDeviceSpeechRecognizer`, `startListening`,

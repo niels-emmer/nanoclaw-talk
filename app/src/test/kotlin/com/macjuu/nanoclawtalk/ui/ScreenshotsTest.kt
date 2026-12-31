@@ -28,6 +28,7 @@ import com.github.takahirom.roborazzi.captureRoboImage
 import com.macjuu.nanoclawtalk.data.ChatImage
 import com.macjuu.nanoclawtalk.data.ChatItem
 import com.macjuu.nanoclawtalk.data.ChatQuestion
+import com.macjuu.nanoclawtalk.data.HostState
 import com.macjuu.nanoclawtalk.data.PendingVisual
 import com.macjuu.nanoclawtalk.data.QuestionOption
 import com.macjuu.nanoclawtalk.data.Sender
@@ -51,6 +52,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneOffset
 import java.util.Locale
@@ -72,6 +74,7 @@ class ScreenshotsTest {
 
     private val today = LocalDate.of(2026, 12, 27)
     private val utc = ZoneOffset.UTC
+    private val now: Instant = Instant.parse("2026-12-27T09:45:00Z")
     private lateinit var previousLocale: Locale
 
     @org.junit.Before
@@ -127,6 +130,7 @@ class ScreenshotsTest {
                 imageLoader = imageLoader,
                 today = today,
                 zone = utc,
+                now = now,
             )
         }
 
@@ -225,6 +229,26 @@ class ScreenshotsTest {
     @Test
     fun conversationPopulatedDark() =
         shoot("conversation-populated-dark", dark = true, content = conversation(populatedState()))
+
+    @Test
+    fun conversationStateLight() =
+        shoot(
+            "conversation-state-light",
+            dark = false,
+            content =
+                conversation(
+                    populatedState().copy(
+                        hostState =
+                            HostState(
+                                agent = "Marvin",
+                                model = "claude-sonnet-4-5-20250929",
+                                contextPercent = 12,
+                                container = "idle",
+                                lastActive = "2026-12-27T09:41:00Z",
+                            ),
+                    ),
+                ),
+        )
 
     @Test
     fun conversationSearchLight() =

@@ -7,12 +7,14 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.macjuu.nanoclawtalk.data.ChatImage
 import com.macjuu.nanoclawtalk.data.ChatItem
+import com.macjuu.nanoclawtalk.data.HostState
 import com.macjuu.nanoclawtalk.data.PendingVisual
 import com.macjuu.nanoclawtalk.data.ReplyRow
 import com.macjuu.nanoclawtalk.data.Sender
 import com.macjuu.nanoclawtalk.data.SyncStatus
 import com.macjuu.nanoclawtalk.data.ThreadRepository
 import com.macjuu.nanoclawtalk.push.PushManager
+import com.macjuu.nanoclawtalk.push.PushStateStore
 import com.macjuu.nanoclawtalk.push.ReplyAnnouncer
 import com.macjuu.nanoclawtalk.push.TapToPlaySignal
 import com.macjuu.nanoclawtalk.settings.SettingsRepository
@@ -101,6 +103,8 @@ data class ConversationUiState(
     val speaking: Boolean = false,
     /** A cancel request is in flight: the Stop button is busy and cannot be tapped again. */
     val cancelling: Boolean = false,
+    /** The read-only host state behind the state chip (D31); null until first loaded. */
+    val hostState: HostState? = null,
 )
 
 private data class ConversationSlice(
@@ -121,6 +125,7 @@ class ConversationViewModel
         private val announcer: ReplyAnnouncer,
         private val tapToPlay: TapToPlaySignal,
         private val pushManager: PushManager,
+        private val pushState: PushStateStore,
         private val shareTarget: ShareTarget,
     ) : ViewModel() {
         private val draft = MutableStateFlow("")
@@ -143,7 +148,8 @@ class ConversationViewModel
                 settingsRepository.settings,
                 VoiceDiagnostics.metrics,
                 cancelling,
-            ) { slice, settings, voiceMetrics, cancelBusy ->
+                repository.hostState,
+            ) { slice, settings, voiceMetrics, cancelBusy, hostState ->
                 ConversationUiState(
                     items = slice.items,
                     syncStatus = slice.syncStatus,
@@ -157,6 +163,7 @@ class ConversationViewModel
                     hostLabel = hostLabelFor(settings.activeBaseUrl),
                     speaking = voiceMetrics.playbackActive,
                     cancelling = cancelBusy,
+                    hostState = hostState,
                 )
             }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), ConversationUiState())
         val state: StateFlow<ConversationUiState> = _state
@@ -206,6 +213,9 @@ class ConversationViewModel
             viewModelScope.launch {
                 repository.items.collect { items ->
                     val maxReply = items.filter { it.sender == Sender.REPLY }.mapNotNull { it.seq }.maxOrNull() ?: 0L
+                    // The thread is on screen: every reply in it has been seen (the notification's
+                    // unread count starts from here).
+                    if (resumed.value) pushState.markSeenThrough(maxReply)
                     val baseline = lastSeenReplySeq
                     if (baseline == null) {
                         // First emission: whatever replies exist are history, never spoken.
@@ -356,6 +366,10 @@ class ConversationViewModel
             pushManager.retryUpload()
             viewModelScope.launch {
                 val synced = repository.sync()
+                // Whatever the thread holds now is on screen and therefore seen.
+                pushState.markSeenThrough(repository.replies().maxOfOrNull { it.seq } ?: 0L)
+                // The state chip is informational: refresh it on every resume (best-effort).
+                if (synced) repository.refreshHostState()
                 // Consume only on a successful sync: a failed sync leaves the request pending
                 // so the next resume can still play the reply.
                 if (synced && tapToPlay.consume()) {

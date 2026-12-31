@@ -148,6 +148,20 @@ data class NotificationsConfigResponse(
     val ntfy: HostNtfyConfig? = null,
 )
 
+/** GET /webhook/mobile/state — the read-only at-a-glance state behind the state chip (D31). */
+@Serializable
+data class HostStateDto(
+    @SerialName("session_id") val sessionId: String? = null,
+    val agent: String? = null,
+    val provider: String? = null,
+    val model: String? = null,
+    @SerialName("context_tokens") val contextTokens: Long? = null,
+    @SerialName("context_max") val contextMax: Long? = null,
+    @SerialName("context_percent") val contextPercent: Int? = null,
+    val container: String? = null,
+    @SerialName("last_active") val lastActive: String? = null,
+)
+
 /** Result of one call to the host, with the failure kinds the UI treats differently. */
 sealed interface ApiOutcome<out T> {
     data class Success<T>(
@@ -261,6 +275,17 @@ class MobileApi(
     ): ApiOutcome<CancelResponse> =
         execute {
             http.post(baseUrl.trimEnd('/') + "/webhook/mobile/cancel") {
+                header(HttpHeaders.Authorization, "Bearer $token")
+            }
+        }
+
+    /** The read-only host state (agent, model, context window, last activity) for the chip. */
+    suspend fun state(
+        baseUrl: String,
+        token: String,
+    ): ApiOutcome<HostStateDto> =
+        execute {
+            http.get(baseUrl.trimEnd('/') + "/webhook/mobile/state") {
                 header(HttpHeaders.Authorization, "Bearer $token")
             }
         }

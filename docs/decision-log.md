@@ -543,3 +543,48 @@ keep in step.
   step with the cache, for a match over a few hundred already-loaded rows); a server-side
   search route (the phone already has the whole thread offline). Match highlighting and
   next/previous-in-thread navigation are left for later.
+
+## D31 — The reply notification counts the unread replies (2026-12-31)
+
+The push wake posts one notification for the newest reply; it said nothing about how many had
+arrived since the thread was last looked at, so a pocketed phone gave the same "New reply" for
+one as for five.
+
+- **Seen marker**: `PushStateStore` gains `last_seen_seq`, advanced only forward
+  (`markSeenThrough`) by the conversation screen: on every resume (after the sync) and
+  whenever a reply lands while the screen is resumed. `last_spoken_seq` (the speech dedupe
+  key) is deliberately not reused: silent mode leaves it unclaimed, so "spoken" is not "seen".
+- **Unread count**: `unreadReplyCount(replies, last_seen_seq)` — cached replies with a seq
+  above the marker. The wake path hands it to `ReplyNotifier`: the notification's number
+  (`setNumber`, the launcher badge count / status-bar number) is the count, and above one the
+  text reads "%d new replies — tap to open". A question notification keeps its question and
+  options and carries no count; a failed sync has no count to show.
+- *Accepted*: "seen" means the thread was on screen, not a per-reply read receipt — the app
+  has one thread, so the screen being open is the only meaningful signal. *Rejected*: reusing
+  `last_spoken_seq` (it does not move in silent mode or under DND, so replies the user has
+  read would be reported as unread); a separate in-app badge (the thread is the only screen
+  and its replies are on it).
+
+## D32 — A read-only state chip: agent, model, context window, last activity (2026-12-31)
+
+"State at a glance": one quiet monospace line under the top bar says who is answering, with
+what model, how full its context window is and when the host was last active —
+`MARVIN · CLAUDE-SONNET-4-5 · CTX 12% · 4M AGO`.
+
+- **Host** (`src/channels/mobile.ts`): `GET /webhook/mobile/state` returns `session_id`,
+  `agent`, `provider`, `model`, `context_tokens`, `context_max`, `context_percent`,
+  `container`, `last_active` — every field null when this platform has no session yet. Model
+  and context come from the newest assistant turn in the agent's Claude transcript
+  (`data/v2-sessions/<agent-group>/.claude-shared/projects/<dir>/<continuation-id>.jsonl`;
+  the continuation id is the `session_state` row in the session's outbound.db), falling back
+  to the container config's model and the agent group's newest transcript. `context_max` is
+  the dashboard's 200 000-token convention. The route only reads rows and files: nothing is
+  written, nothing wakes the agent.
+- **App**: `ThreadRepository.refreshHostState()` runs on each successful resume (best-effort;
+  a failure keeps the last known state) into `HostState`. `StateChip` renders the line: the
+  model id without a trailing `-YYYYMMDD` date, `CTX n%`, and a relative age (now / m / h /
+  d) computed from `last_active`. It is hidden while searching and renders nothing until the
+  first state arrives.
+- *Rejected*: a live working/idle field (D27 — the app derives working from the thread; the
+  container status travels in the payload but is not shown), model switching from the chip
+  (read-only), and polling (one read per resume, nothing on a timer).

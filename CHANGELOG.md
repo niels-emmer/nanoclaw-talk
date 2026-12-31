@@ -8,6 +8,13 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- **State chip.** A quiet monospace line under the top bar shows the agent, the model (without
+  the date suffix), the context window in use (`CTX 12%`) and how long ago the host was last
+  active. Loaded from the read-only `GET /webhook/mobile/state` on each successful resume;
+  hidden while searching (D32).
+- **Unread count on the notification.** The push-wake reply notification carries the number of
+  replies that arrived since the thread was last on screen — as its badge number and, above
+  one, as `N new replies — tap to open` (D31).
 - **Thread search.** The overflow menu gains **Search**: the top bar becomes a field and the
   thread list becomes the matches (newest first); tapping a result closes search and scrolls
   the conversation to that message. Matching runs over the cached thread in memory — no

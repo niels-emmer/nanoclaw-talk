@@ -78,6 +78,7 @@ import com.macjuu.nanoclawtalk.ui.components.MessageBubble
 import com.macjuu.nanoclawtalk.ui.components.MicOrb
 import com.macjuu.nanoclawtalk.ui.components.OrbState
 import com.macjuu.nanoclawtalk.ui.components.QuestionCard
+import com.macjuu.nanoclawtalk.ui.components.StateChip
 import com.macjuu.nanoclawtalk.ui.components.StatusCard
 import com.macjuu.nanoclawtalk.ui.components.StatusCardTone
 import com.macjuu.nanoclawtalk.ui.components.StatusTone
@@ -91,6 +92,7 @@ import com.macjuu.nanoclawtalk.ui.theme.Spacing
 import com.macjuu.nanoclawtalk.voice.VoiceRecorder
 import kotlinx.coroutines.launch
 import java.io.File
+import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -206,6 +208,7 @@ internal fun ConversationScreenContent(
     imageLoader: suspend (ChatImage) -> ImageBitmap? = { null },
     today: LocalDate = LocalDate.now(),
     zone: ZoneId = ZoneId.systemDefault(),
+    now: Instant = Instant.now(),
 ) {
     val rows = remember(state.items, today, zone) { buildChatRows(state.items, today, zone) }
     val orbState =
@@ -260,6 +263,9 @@ internal fun ConversationScreenContent(
                     .navigationBarsPadding()
                     .imePadding(),
         ) {
+            if (!searchOpen) {
+                StateChip(state = state.hostState, now = now)
+            }
             Box(
                 modifier =
                     Modifier

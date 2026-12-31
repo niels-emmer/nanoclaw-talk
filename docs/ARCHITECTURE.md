@@ -223,6 +223,18 @@ orphan `processing_ack` rows once the process is gone. `cancelled: false` means 
 running — the turn may already have finished. A follow-up queued while the turn ran is
 dropped with it (the message stays in the thread, unanswered).
 
+**Read the host state** — `GET …/state`
+
+```json
+{ "session_id": "…", "agent": "Marvin", "provider": "anthropic",
+  "model": "claude-sonnet-4-5-20250929", "context_tokens": 24000, "context_max": 200000,
+  "context_percent": 12, "container": "idle", "last_active": "2026-12-31T09:58:00.000Z" }
+```
+
+Read-only: every field is `null` when this platform has no session yet. Model and context
+come from the newest assistant turn in the agent's Claude transcript, else the container
+config's model. Nothing is written and nothing wakes the agent (D32).
+
 ## Client behaviour
 
 - **Outbound queue** — unsent/submitted turns persist in Room (`thread.db`: `pending_turns`,
@@ -236,6 +248,14 @@ dropped with it (the message stays in the thread, unanswered).
   field and the list for the matches (`searchMessages` over the in-memory item list, newest
   first, notices and seq-less pending turns excluded). Tapping a result closes search and
   scrolls the thread to that message. No schema change, no server call.
+- **State chip (D32)** — one muted monospace line under the top bar (`StateChip`):
+  agent · model · `CTX n%` · relative last activity, loaded by `refreshHostState()` on each
+  successful resume and hidden while searching. Read-only: nothing on the chip changes host
+  state.
+- **Unread count (D31)** — `PushStateStore.last_seen_seq` advances when the conversation is
+  on screen; the push wake hands `unreadReplyCount(replies, seen)` to `ReplyNotifier`, which
+  sets the notification's number (launcher badge) and, above one, reads "%d new replies —
+  tap to open".
 - **Share sheet (D28)** — `MainActivity` accepts `ACTION_SEND` for `text/plain` and `image/*`:
   shared text lands in the composer (`ShareTarget`), a shared image is copied into the cache
   (≤ 20 MiB, refused above) and queued as a photo turn with the shared text as its caption.

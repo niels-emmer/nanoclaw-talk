@@ -60,8 +60,12 @@ UnifiedPush.
 - **Share to your agent.** Share text or a link from any app and it lands in the composer for
   you to add to; share a photo and it goes out as a photo turn with the shared text as its
   caption.
+- **State at a glance.** A quiet line under the top bar says who answers and how —
+  `MARVIN · CLAUDE-SONNET-4-5 · CTX 12% · 4M AGO`: agent, model, context window in use,
+  last activity. Read-only, refreshed when you open the app.
 - **Reply from the notification — and survive no signal.** The new-reply notification has a
-  direct-reply field, so you can answer without opening the app. A message sent while offline
+  direct-reply field plus an unread count (badge number and `N new replies` when more than
+  one arrived since you last looked), so you can answer without opening the app. A message sent while offline
   sits in the outbox as `Queued — will retry` and goes out once the host is reachable, once
   only, same idempotency key.
 - **Voice that stays on the phone.** Android's on-device `SpeechRecognizer` (live partials

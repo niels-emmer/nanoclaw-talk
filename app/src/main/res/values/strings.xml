@@ -18,6 +18,11 @@
     <string name="search_no_results">No matches</string>
     <string name="search_sender_you">You</string>
     <string name="search_sender_agent">Agent</string>
+    <string name="state_chip_context">ctx %1$d%%</string>
+    <string name="state_chip_active_now">now</string>
+    <string name="state_chip_active_minutes">%1$dm ago</string>
+    <string name="state_chip_active_hours">%1$dh ago</string>
+    <string name="state_chip_active_days">%1$dd ago</string>
     <string name="conversation_needs_setup">Set the server URL and access token in Settings to connect.</string>
     <string name="conversation_open_settings">Open settings</string>
     <string name="conversation_auth_error">The host rejected the access token. Check it in Settings.</string>
@@ -46,6 +51,10 @@
     <string name="reply_notification_retry">New reply — tap to retry</string>
     <string name="reply_notification_stop">Stop speaking</string>
     <string name="reply_notification_reply">Reply</string>
+    <plurals name="reply_notification_many">
+        <item quantity="one">%d new reply — tap to open</item>
+        <item quantity="other">%d new replies — tap to open</item>
+    </plurals>
 
     <!-- Agent question card (the agent's ask_user_question) -->
     <string name="question_notification_public">A question is waiting — tap to open</string>

@@ -74,6 +74,7 @@ beside each line. Longer-running reliability work is on the [roadmap](ROADMAP.md
 | 7.3 | With a new-reply notification showing, tap **Reply** and type a message | The message is sent as a normal turn, the notification clears and the agent answers — the app never opens |
 | 7.4 | Send a message with airplane mode on, then turn airplane mode off | The bubble reads `QUEUED — WILL RETRY` and the thread keeps `Working…`; the turn is delivered once when the network returns, no duplicate |
 | 7.5 | With the composer empty, tap `status?` (then `continue`) | Each is sent at once as a normal turn; typing anything into the composer hides both chips |
+| 7.6 | Lock the phone, have the agent send two replies (two pushes), then look at the notification | It shows a count badge of 2 and reads `2 new replies — tap to open`; open the conversation and trigger one more push — the badge is 1 and the text is `New reply — tap to open` |
 
 ## 8. Search
 
@@ -82,3 +83,12 @@ beside each line. Longer-running reliability work is on the [roadmap](ROADMAP.md
 | 8.1 | Overflow → **Search**, type a word from an older reply | Only matching messages are listed, newest first, each with an `AGENT` or `YOU` label |
 | 8.2 | Tap a result | Search closes and the thread scrolls to that message |
 | 8.3 | Search for something not in the thread, then tap the close (×) | `No matches`; closing returns to the thread with the latest messages in view |
+
+## 9. State chip
+
+| # | Do | Expect |
+|---|---|---|
+| 9.1 | Open the app with a host that has a session | Under the top bar: `AGENT · MODEL · CTX n% · … AGO` (agent name, model without the date suffix, context percent, relative age) |
+| 9.2 | Send a message and come back to the app | The chip refreshes (the age goes to `NOW`, the context percentage reflects the last turn) |
+| 9.3 | Open the overflow → Search | The chip is hidden while searching; the thread returns with the chip after closing |
+| 9.4 | Point the app at a host with no session yet | No chip line at all (the chip renders nothing until state arrives) |

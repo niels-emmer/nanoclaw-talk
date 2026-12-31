@@ -1442,6 +1442,43 @@ class ThreadRepositoryTest {
         }
 
     @Test
+    fun `refreshHostState loads the read-only state and keeps the last one when unreachable`() =
+        runBlocking {
+            var fail = false
+            val handler: suspend MockRequestHandleScope.(HttpRequestData) -> HttpResponseData =
+                { request ->
+                    assertTrue(request.url.encodedPath.endsWith("/webhook/mobile/state"))
+                    if (fail) {
+                        respond(content = """{"error":"boom"}""", status = HttpStatusCode.InternalServerError)
+                    } else {
+                        respond(
+                            content =
+                                """{"session_id":"sess-1","agent":"Marvin","provider":"anthropic",""" +
+                                    """"model":"claude-sonnet-4-5-20250929","context_tokens":24000,""" +
+                                    """"context_max":200000,"context_percent":12,"container":"idle",""" +
+                                    """"last_active":"2026-12-31T09:58:00.000Z"}""",
+                            status = HttpStatusCode.OK,
+                            headers = jsonHeaders(),
+                        )
+                    }
+                }
+            val repository = seededRepository(configuredSettings(), handler)
+            assertNull(repository.hostState.value)
+
+            repository.refreshHostState()
+            val state = repository.hostState.value!!
+            assertEquals("Marvin", state.agent)
+            assertEquals("claude-sonnet-4-5-20250929", state.model)
+            assertEquals(12, state.contextPercent)
+            assertEquals("2026-12-31T09:58:00.000Z", state.lastActive)
+
+            // A failed refresh leaves the last known state in place.
+            fail = true
+            repository.refreshHostState()
+            assertEquals(state, repository.hostState.value)
+        }
+
+    @Test
     fun `a question stuck in sending is freed by the next sync`() =
         runBlocking {
             val answers = mutableListOf<String>()

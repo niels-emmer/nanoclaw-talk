@@ -12,16 +12,26 @@ import androidx.core.app.RemoteInput
 import com.macjuu.nanoclawtalk.MainActivity
 import com.macjuu.nanoclawtalk.R
 import com.macjuu.nanoclawtalk.data.ChatQuestion
+import com.macjuu.nanoclawtalk.data.ReplyRow
 import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
 import javax.inject.Singleton
 
 /**
+ * Replies the user has not seen yet: replies newer than the last seq the conversation screen
+ * showed ([PushStateStore.lastSeenSeqOnce]). It is the notification's unread count and badge.
+ */
+internal fun unreadReplyCount(
+    replies: List<ReplyRow>,
+    seenSeq: Long,
+): Int = replies.count { it.seq > seenSeq }
+
+/**
  * The app's own notification after a push wake: an opaque reply ping (fixed text only, a deep
- * link back to the conversation and a "Stop speaking" action), or — when the agent is waiting
- * on a question — the question with one answer button per option, so it can be answered
- * without opening the app. The ntfy payload itself stays opaque; this is composed locally from
- * the synced thread.
+ * link back to the conversation, a "Stop speaking" action and the unread count as its badge
+ * number), or — when the agent is waiting on a question — the question with one answer button
+ * per option, so it can be answered without opening the app. The ntfy payload itself stays
+ * opaque; this is composed locally from the synced thread.
  */
 @Singleton
 class ReplyNotifier
@@ -32,6 +42,7 @@ class ReplyNotifier
         fun notifyReply(
             syncFailed: Boolean,
             question: ChatQuestion? = null,
+            unread: Int = 0,
         ) {
             val manager = context.getSystemService(NotificationManager::class.java) ?: return
             ensureChannel(manager)
@@ -94,9 +105,14 @@ class ReplyNotifier
                         PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
                     )
                 val text =
-                    context.getString(
-                        if (syncFailed) R.string.reply_notification_retry else R.string.reply_notification_text,
-                    )
+                    if (!syncFailed && unread > 1) {
+                        // More than one reply since the user last looked at the thread.
+                        context.resources.getQuantityString(R.plurals.reply_notification_many, unread, unread)
+                    } else {
+                        context.getString(
+                            if (syncFailed) R.string.reply_notification_retry else R.string.reply_notification_text,
+                        )
+                    }
                 // Direct reply: the typed text is posted to the host as a normal turn without
                 // opening the app ([ReplyReceiver]).
                 val replyPending =
@@ -128,6 +144,8 @@ class ReplyNotifier
                                 stopPending,
                             ).build(),
                     )
+                // The unread count is the notification's badge number (launcher badge + status bar).
+                if (!syncFailed && unread > 0) builder.setNumber(unread)
             }
             try {
                 NotificationManagerCompat.from(context).notify(NOTIFICATION_ID, builder.build())

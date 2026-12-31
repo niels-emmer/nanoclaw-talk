@@ -18,6 +18,7 @@ import com.macjuu.nanoclawtalk.data.AnswerState
 import com.macjuu.nanoclawtalk.data.ChatImage
 import com.macjuu.nanoclawtalk.data.ChatItem
 import com.macjuu.nanoclawtalk.data.ChatQuestion
+import com.macjuu.nanoclawtalk.data.HostState
 import com.macjuu.nanoclawtalk.data.PendingVisual
 import com.macjuu.nanoclawtalk.data.QuestionOption
 import com.macjuu.nanoclawtalk.data.Sender
@@ -129,6 +130,18 @@ class ConversationScreenTest {
         compose.onNodeWithText("Diagnostics").performClick()
         compose.waitForIdle()
         assertTrue(diagnostics)
+    }
+
+    @Test
+    fun `the state chip shows the agent, model and context once loaded`() {
+        show(
+            ConversationUiState(
+                hostLabel = "host.test",
+                hostState = HostState(agent = "Marvin", model = "claude-sonnet-4-5-20250929", contextPercent = 12),
+            ),
+        )
+
+        compose.onNodeWithText("MARVIN · CLAUDE-SONNET-4-5 · CTX 12%").assertIsDisplayed()
     }
 
     @Test

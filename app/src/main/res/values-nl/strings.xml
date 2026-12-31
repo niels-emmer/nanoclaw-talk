@@ -14,6 +14,11 @@
     <string name="search_no_results">Geen resultaten</string>
     <string name="search_sender_you">Jij</string>
     <string name="search_sender_agent">Agent</string>
+    <string name="state_chip_context">ctx %1$d%%</string>
+    <string name="state_chip_active_now">nu</string>
+    <string name="state_chip_active_minutes">%1$dm geleden</string>
+    <string name="state_chip_active_hours">%1$du geleden</string>
+    <string name="state_chip_active_days">%1$dd geleden</string>
     <string name="conversation_needs_setup">Vul de server-URL en toegangstoken in bij Instellingen om te verbinden.</string>
     <string name="conversation_open_settings">Instellingen openen</string>
     <string name="conversation_auth_error">De host heeft de toegangstoken geweigerd. Controleer hem bij Instellingen.</string>
@@ -40,6 +45,10 @@
     <string name="reply_notification_retry">Nieuw antwoord — tik om opnieuw te proberen</string>
     <string name="reply_notification_stop">Stop met spreken</string>
     <string name="reply_notification_reply">Antwoorden</string>
+    <plurals name="reply_notification_many">
+        <item quantity="one">%d nieuw antwoord — tik om te openen</item>
+        <item quantity="other">%d nieuwe antwoorden — tik om te openen</item>
+    </plurals>
 
     <string name="question_notification_public">Er wacht een vraag — tik om te openen</string>
     <string name="question_sending">Versturen…</string>
