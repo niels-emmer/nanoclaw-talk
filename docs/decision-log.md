@@ -371,6 +371,19 @@ cursor).
 already on a phone without a reinstall); clearing a pending row when any reply arrives (a
 reply does not prove which turn it answers).
 
+## D25 — Day separators are keyed by their anchor message (2026-12-31)
+
+v1.1.1/v1.1.2 crashed on open with `IllegalArgumentException: Key "day-2026-12-29" was
+already used` (LazyColumn). `buildChatRows` inserts a `ChatRow.Day` whenever the local date
+changes, keyed `day-<date>` — assuming dates only move forward. They do not: messages are
+ordered by `seq`, and after the D22 echo reconciliation restored the three previously
+skipped user rows, the dates in seq order bounced `28 → 29 → 28 → 30 → 29 → 30` (user rows
+carry ISO client timestamps, replies SQLite UTC timestamps, and a replayed inbound can sit
+behind a later reply). The repeated date produced a duplicate key and the list threw.
+The separator key now includes its anchor item key (`day-<date>-<item.key>`), so repeated
+dates stay unique and a same-day separator can legitimately appear more than once;
+`ConversationRowsTest` pins the bouncing sequence.
+
 ## D24 — Host ntfy prefill must never beat stored local values (2026-12-31)
 
 The `SettingsViewModelTest` hang on CI (`first { ntfy.topic == "local-topic" }` timing out)

@@ -54,6 +54,42 @@ class ConversationRowsTest {
     }
 
     @Test
+    fun `day separator keys stay unique when dates repeat in seq order`() {
+        // seq order is not chronological: a replayed user row can sit behind a later reply,
+        // so the dates bounce 29 -> 28 -> 30 -> 29 -> 30. Every row key must be unique or
+        // the LazyColumn throws "Key was already used".
+        val items =
+            listOf(
+                ChatItem("m-46", Sender.USER, "a", seq = 46, timestamp = "2026-12-28T17:48:04Z"),
+                ChatItem("m-47", Sender.REPLY, "b", seq = 47, timestamp = "2026-12-28 17:44:40"),
+                ChatItem("m-48", Sender.USER, "c", seq = 48, timestamp = "2026-12-29T17:05:52Z"),
+                ChatItem("m-49", Sender.REPLY, "d", seq = 49, timestamp = "2026-12-28 17:49:37"),
+                ChatItem("m-50", Sender.USER, "e", seq = 50, timestamp = "2026-12-30T19:10:31Z"),
+                ChatItem("m-51", Sender.REPLY, "f", seq = 51, timestamp = "2026-12-29 06:01:30"),
+                ChatItem("m-53", Sender.REPLY, "g", seq = 53, timestamp = "2026-12-29 17:06:10"),
+                ChatItem("m-55", Sender.REPLY, "h", seq = 55, timestamp = "2026-12-30 19:10:47"),
+            )
+
+        val rows = buildChatRows(items, today, utc)
+
+        val keys = rows.map { it.key }
+        assertEquals(keys.size, keys.toSet().size)
+        // A separator is placed at each date change, including a repeat of an earlier date.
+        val dayLabels = rows.filterIsInstance<ChatRow.Day>().map { it.label }
+        assertEquals(
+            listOf(
+                DayLabel.Date(LocalDate.of(2026, 12, 28)),
+                DayLabel.Date(LocalDate.of(2026, 12, 29)),
+                DayLabel.Date(LocalDate.of(2026, 12, 28)),
+                DayLabel.Date(LocalDate.of(2026, 12, 30)),
+                DayLabel.Date(LocalDate.of(2026, 12, 29)),
+                DayLabel.Date(LocalDate.of(2026, 12, 30)),
+            ),
+            dayLabels,
+        )
+    }
+
+    @Test
     fun `messages without timestamps render without day separators`() {
         val rows = buildChatRows(listOf(ChatItem("p-1", Sender.USER, "queued")), today, utc)
         assertEquals(1, rows.size)
