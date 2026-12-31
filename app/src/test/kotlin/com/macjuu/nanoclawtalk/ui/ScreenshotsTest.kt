@@ -554,7 +554,7 @@ class ScreenshotsTest {
                 onSpeakPolicyChange = {},
                 onTtsEngineChange = {},
                 onOpenSystemTts = {},
-                versionLabel = "1.3.0 (19)",
+                versionLabel = "1.3.1 (20)",
             )
         }
 
@@ -602,8 +602,8 @@ class ScreenshotsTest {
 
     private val diagnosticsSnapshot =
         DiagnosticsSnapshot(
-            appVersionName = "1.3.0",
-            appVersionCode = 19,
+            appVersionName = "1.3.1",
+            appVersionCode = 20,
             manufacturer = "samsung",
             model = "SM-S928B",
             androidRelease = "16",

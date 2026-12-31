@@ -49,6 +49,7 @@ beside each line. Longer-running reliability work is on the [roadmap](ROADMAP.md
 | 4.3 | Rotate the phone while the camera is open, then capture | The photo still sends |
 | 4.4 | While the PTT overlay is listening, press the trigger again or switch app | The session is dismissed and no microphone service is left running |
 | 4.5 | Lock the phone, press the hardware trigger (**Talk** launcher entry) | The overlay listens immediately with the screen dark; the transcript is sent |
+| 4.6 | Open the keyboard (tap the composer, or use the Talk overlay's keyboard button) | The top bar stays visible, the composer sits directly above the keyboard, and the thread shrinks to fit — no blank gap and no double lift |
 
 ## 5. Agent questions
 

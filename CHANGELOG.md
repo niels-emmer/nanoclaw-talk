@@ -4,6 +4,24 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.3.1] — 2026-12-31
+
+### Added
+
+- **Host-side wiring script + orchestrator prompt.** `host/wire-mobile.sh` registers the
+  mobile channel on a NanoClaw host idempotently (backup, messaging group, shared wiring,
+  agent destination, member and scoped admin role for `/compact`, integrity check), and
+  `host/ORCHESTRATOR_PROMPT.md` is a copy-paste prompt for the agent on the host to install
+  the adapter, set env vars, run the script, restart and verify. `docs/DEPLOYMENT.md`
+  documents `WEBHOOK_HOST`/`WEBHOOK_PORT`, the extra rows and the automated path.
+
+### Fixed
+
+- **Keyboard no longer lifts the conversation twice.** `MainActivity` now declares
+  `windowSoftInputMode="adjustResize"`; the default pan moved the whole window up while
+  `imePadding()` also padded the column, pushing the top bar off screen and leaving a blank
+  gap between the composer and the keyboard.
+
 ## [1.3.0] — 2026-12-31
 
 ### Added

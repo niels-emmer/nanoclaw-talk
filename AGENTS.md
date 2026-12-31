@@ -124,6 +124,10 @@ bash scripts/check-readme.sh README.md            # README structure/link/placeh
 - **Compose tests use a phone-sized window** — `@Config(sdk = [33], qualifiers =
   "w392dp-h850dp-xhdpi")`; the default Robolectric 320×470 dp screen clips empty-state hints
   and makes assertions flaky.
+- **`MainActivity` must stay `windowSoftInputMode="adjustResize"`** — with edge-to-edge and
+  `imePadding()`, the default pan mode lifts the whole window AND the column (top bar off
+  screen, blank gap above the keyboard). `ConversationScreen` handles the keyboard with
+  `imePadding()`; `PttActivity` has no text field.
 - **Retry classification**: 408/429/5xx/unreachable retry with the same key; other 4xx are
   permanent and the bubble shows "Not sent." A malformed 2xx is `ApiOutcome.Malformed`, not
   an outage. Never promise a retry that cannot happen.

@@ -76,7 +76,9 @@ behaviour and threat models: [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) and
    in the phone browser (allow "install unknown apps" for the browser once).
 2. Prepare your NanoClaw host: the `mobile` channel adapter, a `tailscale serve` route
    (optionally a whitelisted public HTTPS proxy), and an ntfy user/topic — the checklist is
-   in [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md#what-the-phone-needs-from-the-host).
+   in [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md#what-the-phone-needs-from-the-host), or hand
+   [`host/ORCHESTRATOR_PROMPT.md`](host/ORCHESTRATOR_PROMPT.md) to an agent on the host to
+   install and wire it (the `host/wire-mobile.sh` script does the database rows).
 3. In the app: **Settings → Connection** — pick **Tailscale** (default) or **Public HTTPS**,
    enter the URL for that method (e.g. `https://your-host.tailnet.ts.net/nanoclaw`) and the
    host's `MOBILE_AUTH_TOKEN`; press **Test**, then **Save**.
@@ -171,6 +173,7 @@ app/                        single Gradle module (Compose + Hilt)
                             push, ptt, diagnostics, ui (theme, components, screens)
   src/test/kotlin/…/        JUnit + Robolectric + Roborazzi screenshot tests
   src/test/screenshots/     committed screenshot goldens (verified by the test run)
+host/                       NanoClaw-side wiring: wire-mobile.sh + orchestrator prompt
 docker/android-build/       pinned JDK 21 + Android SDK toolchain image
 scripts/                    android-build.sh, secret-scan.sh, create-release-keystore.sh, check-readme.sh
 .github/workflows/          ci (gate), release (signed APK), pages (site), secrets, readme

@@ -42,10 +42,26 @@ Put these in the host's `.env` (or service environment):
 | `MOBILE_PUSH_ALLOWED_HOST` | no | Allow-list for UnifiedPush endpoint registration (default: host of `MOBILE_NTFY_URL`) |
 | `ASSISTANT_NAME` | no | Name used in the opaque notification text |
 | `OPENCODE_MODEL_INPUT_MODALITIES` | for photos | Set to `image` so the agent's OpenCode model receives the image part of a photo turn (*your* model's modality flag; the reference model is natively multimodal) |
+| `WEBHOOK_HOST` | for a LAN reverse proxy | Bind address of the host webhook server (default `127.0.0.1`; set `0.0.0.0` or the LAN IP only when NPM on another host proxies to it) |
+| `WEBHOOK_PORT` | no | Port of the host webhook server (default `3000`) |
 
 ### 2. Wiring rows
 
-In the host database (`data/v2.db`):
+**Automated (recommended):** hand [`host/ORCHESTRATOR_PROMPT.md`](../host/ORCHESTRATOR_PROMPT.md)
+to the agent/orchestrator on your NanoClaw host, or run the wiring script yourself after the
+adapter is installed:
+
+```bash
+bash host/wire-mobile.sh --host-repo ~/nanoclaw --agent-folder <agent-folder> --platform-id niels-app
+```
+
+It backs up `data/v2.db`, idempotently creates the rows below plus the `users` row and the
+scoped `admin` role on the agent group that `/compact` needs (`--no-admin` skips that), then
+checks `PRAGMA integrity_check`. The adapter itself is the `mobile` channel on the
+`niels-emmer/nanoclaw` fork's `feat/mobile-channel` branch (NanoClaw v2.1.x line); the prompt
+lists its files, seams and compatibility stop conditions.
+
+**Manual:** in the host database (`data/v2.db`):
 
 - a `messaging_groups` row (`channel_type='mobile'`, `platform_id='mobile:<MOBILE_PLATFORM_ID>'`,
   `instance='mobile'`, `is_group=1`, `unknown_sender_policy='strict'`) and a
@@ -57,7 +73,11 @@ In the host database (`data/v2.db`):
 - an **`agent_destinations`** row for the new messaging group (`local_name` e.g.
   `nanoclaw-talk`, `target_type='channel'`, `target_id=<messaging group id>`) — without it
   the agent addresses replies as `unknown:mobile:…` and wraps the text in a `<message …>`
-  envelope.
+  envelope;
+- a **`users`** row (`id='mobile:<MOBILE_PLATFORM_ID>'`, `kind='mobile'`) and, so the app's
+  **Compact context** (`/compact`) passes the host's admin gate, a **`user_roles`** row with
+  `user_id='mobile:<MOBILE_PLATFORM_ID>'`, `role='admin'`,
+  `agent_group_id=<agent group id>` (scoped admin).
 
 The destination table is projected into the session's `inbound.db` on the next container
 wake; for an already-running container, re-run the destination projection (with the host's
