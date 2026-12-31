@@ -74,9 +74,12 @@ behaviour and threat models: [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) and
 1. Download the signed APK from the
    [latest release](https://github.com/niels-emmer/nanoclaw-talk/releases/latest/download/app-release.apk)
    in the phone browser (allow "install unknown apps" for the browser once).
-2. Prepare your NanoClaw host: the `mobile` channel adapter, a `tailscale serve` route
-   (optionally a whitelisted public HTTPS proxy), and an ntfy user/topic — the checklist is
-   in [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md#what-the-phone-needs-from-the-host), or hand
+2. Prepare your NanoClaw host: everything for the host side ships in this repo — the
+   `mobile` channel adapter + core seams in [`host/nanoclaw/`](host/nanoclaw/) and
+   [`host/install-mobile.sh`](host/install-mobile.sh) (clean NanoClaw v2.1.x at commit
+   `b28c9179`), a `tailscale serve` route (optionally a whitelisted public HTTPS proxy), and
+   an ntfy user/topic. The checklist is in
+   [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md#what-the-phone-needs-from-the-host), or hand
    [`host/ORCHESTRATOR_PROMPT.md`](host/ORCHESTRATOR_PROMPT.md) to an agent on the host to
    install and wire it (the `host/wire-mobile.sh` script does the database rows).
 3. In the app: **Settings → Connection** — pick **Tailscale** (default) or **Public HTTPS**,
@@ -173,7 +176,7 @@ app/                        single Gradle module (Compose + Hilt)
                             push, ptt, diagnostics, ui (theme, components, screens)
   src/test/kotlin/…/        JUnit + Robolectric + Roborazzi screenshot tests
   src/test/screenshots/     committed screenshot goldens (verified by the test run)
-host/                       NanoClaw-side wiring: wire-mobile.sh + orchestrator prompt
+host/                       NanoClaw-side bundle: adapter + seams, installer, wiring script, orchestrator prompt
 docker/android-build/       pinned JDK 21 + Android SDK toolchain image
 scripts/                    android-build.sh, secret-scan.sh, create-release-keystore.sh, check-readme.sh
 .github/workflows/          ci (gate), release (signed APK), pages (site), secrets, readme

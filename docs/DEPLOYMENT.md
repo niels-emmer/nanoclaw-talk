@@ -20,11 +20,15 @@ if manual downloads become tedious.
 
 ## What the phone needs from the host
 
-The app is the phone half. The other half is the `mobile` channel in your
-[NanoClaw](https://nanoclaw.dev) fork (`src/channels/mobile.ts`): an async HTTP channel on
-the host's existing webhook server. It is authenticated with a bearer token and reachable
-over your **Tailscale tailnet** (the default connection method) or — optionally — over a
-**public HTTPS** hostname restricted by a path whitelist (D21).
+The app is the phone half. The other half is the `mobile` channel adapter: it ships in this
+repo under [`host/nanoclaw/`](../host/nanoclaw/) and installs into a clean
+[NanoClaw](https://nanoclaw.dev) v2.1.x checkout (upstream commit `b28c9179`, package
+2.1.25) with [`host/install-mobile.sh`](../host/install-mobile.sh). It is an async HTTP
+channel on the host's existing webhook server, authenticated with a bearer token and
+reachable over your **Tailscale tailnet** (the default connection method) or — optionally —
+over a **public HTTPS** hostname restricted by a path whitelist (D21). No fork branch or
+external repo is needed; current upstream NanoClaw (2.2+/2026.12, async DB/mailbox) needs a
+port the installer will report as an unsupported baseline.
 
 ### 1. Environment
 
@@ -48,18 +52,24 @@ Put these in the host's `.env` (or service environment):
 ### 2. Wiring rows
 
 **Automated (recommended):** hand [`host/ORCHESTRATOR_PROMPT.md`](../host/ORCHESTRATOR_PROMPT.md)
-to the agent/orchestrator on your NanoClaw host, or run the wiring script yourself after the
-adapter is installed:
+to the agent/orchestrator on your NanoClaw host. It installs the vendored adapter and core
+seams, sets the env vars, runs the wiring script, restarts and verifies. Or run the two
+scripts yourself on a clean NanoClaw v2.1.x checkout (commit `b28c9179`):
 
 ```bash
+bash host/install-mobile.sh --nanoclaw ~/nanoclaw     # adapter + core.patch (no network fetch)
+# build + test the host (installer prints the commands), then:
 bash host/wire-mobile.sh --host-repo ~/nanoclaw --agent-folder <agent-folder> --platform-id niels-app
 ```
 
-It backs up `data/v2.db`, idempotently creates the rows below plus the `users` row and the
-scoped `admin` role on the agent group that `/compact` needs (`--no-admin` skips that), then
-checks `PRAGMA integrity_check`. The adapter itself is the `mobile` channel on the
-`niels-emmer/nanoclaw` fork's `feat/mobile-channel` branch (NanoClaw v2.1.x line); the prompt
-lists its files, seams and compatibility stop conditions.
+`install-mobile.sh` copies the vendored `mobile.ts` + tests and applies `core.patch`
+(sessionId pin, `startNewSession`, `getSessionsByMessagingGroup`, host seq fix,
+`failPendingMessages`, `WEBHOOK_HOST`/`WEBHOOK_PORT`, barrel import); it backs up nothing
+because it refuses unless the patch applies cleanly (`--dry-run` checks first).
+`wire-mobile.sh` backs up `data/v2.db`, idempotently creates the rows below plus the `users`
+row and the scoped `admin` role on the agent group that `/compact` needs (`--no-admin` skips
+that), then checks `PRAGMA integrity_check`. The vendored files and supported baseline are
+documented in [`host/nanoclaw/README.md`](../host/nanoclaw/README.md).
 
 **Manual:** in the host database (`data/v2.db`):
 
@@ -143,7 +153,9 @@ with. The phone's ntfy app subscribes to the topic with the user's credentials.
 
 ### 6. Restart and check
 
-Restart the host service and look for `Mobile channel ready` in its log. The optional
+After `install-mobile.sh`, install dependencies and build the host (`pnpm install
+--frozen-lockfile` or `npm install`, then `pnpm run build`), then restart the host service
+and look for `Mobile channel ready` in its log. The optional
 UnifiedPush endpoint is registered on first app start (`Mobile channel: UnifiedPush endpoint
 registered`).
 

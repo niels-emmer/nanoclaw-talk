@@ -20,7 +20,7 @@ with that repo. Work carefully and report back what you did and what the user mu
 the app's Settings.
 
 INPUTS
-- NanoClaw repo:      <NANOCLAW_REPO>            (default ~/nanoclaw)
+- NanoClaw repo:      <NANOCLAW_REPO>            (default ~/nanoclaw; clean v2.1.x at commit b28c9179)
 - Mobile app repo:    <MOBILE_APP_REPO>          (this repo, e.g. ~/nanoclaw-talk)
 - Agent group folder: <AGENT_FOLDER>             (the agent this phone thread attaches to)
 - Platform id:        <MOBILE_PLATFORM_ID>       (default niels-app)
@@ -38,10 +38,12 @@ RULES
 - Confirm $NANOCLAW_REPO is a NanoClaw checkout: package.json, src/channels/index.ts,
   src/channels/channel-registry.ts, data/v2.db, and the webhook server in
   src/webhook-server.ts. Record the version (package.json / git describe).
-- Check compatibility: the mobile adapter targets NanoClaw v2.1.x and assumes the sync
-  SQLite layer (src/db/connection.ts getDb(): Database.Database and src/db/session-db.ts).
-  If src/mailbox/ exists or getDb() is the async DbDriver, STOP: the mobile adapter has not
-  been ported to the async DB/mailbox architecture; report that blocker to the user.
+- Check compatibility: the vendored adapter and seam patch target a clean upstream
+  NanoClaw v2.1.x checkout at commit b28c9179 (package 2.1.25) and assume the sync SQLite
+  layer (src/db/connection.ts getDb(): Database.Database and src/db/session-db.ts). If
+  src/mailbox/ exists or getDb() is the async DbDriver (2.2+/2026.12), or git HEAD is not
+  b28c9179, STOP: the installer will refuse; report that blocker to the user instead of
+  patching core by hand.
 - Note whether src/channels/mobile.ts already exists, whether src/channels/index.ts imports
   './mobile.js', and which agent group folder is <AGENT_FOLDER> (check the DB:
   sqlite3 "$NANOCLAW_REPO/data/v2.db" "SELECT id, folder, name FROM agent_groups;").
@@ -49,32 +51,23 @@ RULES
   http://127.0.0.1:3000) and/or an NPM reverse proxy on a hostname. This decides WEBHOOK_HOST
   (see step 3). Do not change existing proxy/tailscale configuration.
 
-2. Install the mobile channel adapter if missing
-The adapter lives on branch feat/mobile-channel of https://github.com/niels-emmer/nanoclaw
-(commits: 3bd18195, 2fdcd7eb, dc6c435c, c86e66db, 58f57336, b9b5b97d, 346bfec3, 27361136,
-5b3cd240, 578b576f; generic prerequisites include e1e8c310 for host seq allocation).
-Do NOT merge that branch wholesale — it also carries host-specific OneCLI, egress-lockdown,
-SSH and opencode changes that are not part of NanoClaw Talk. Instead:
-- Copy/apply only the adapter files: src/channels/mobile.ts, src/channels/mobile.test.ts,
-  src/channels/mobile-push.test.ts, src/channels/mobile-registration.test.ts.
-- Add the one-line self-registration import './mobile.js' to src/channels/index.ts.
-- Apply the small generic seams the adapter needs (inspect the branch diff for these files):
-  * src/channels/adapter.ts — optional sessionId on InboundEvent and InboundMessage;
-  * src/index.ts — forward message.sessionId onto the event;
-  * src/router.ts — pinned-session handling in deliverToAgent (only an active, thread-less
-    session of the same messaging group and agent group; else fall back to resolveSession);
-  * src/session-manager.ts — startNewSession() (close active + create fresh) and the
-    writeOutboundDirect host-seq fix;
-  * src/db/sessions.ts — getSessionsByMessagingGroup();
-  * src/db/session-db.ts — nextEvenSeq reading the sibling outbound max and
-    failPendingMessages();
-  * src/config.ts + src/webhook-server.ts — WEBHOOK_HOST bind support (default 127.0.0.1).
-If the host source does not match the branch's base and a seam cannot be applied cleanly,
-STOP and report exactly which file/function conflicts — do not guess around it.
+2. Install the mobile channel adapter and core seams (from this repo; no network fetch)
+Everything needed is vendored in <MOBILE_APP_REPO>/host/nanoclaw/ — the adapter
+(src/channels/mobile.ts + tests) and core.patch (the generic seams: sessionId pin on
+InboundEvent/InboundMessage + router deliverToAgent, startNewSession in session-manager,
+getSessionsByMessagingGroup in db/sessions, nextEvenSeq host-seq fix + failPendingMessages
+in db/session-db, WEBHOOK_HOST/PORT in config/webhook-server, and the './mobile.js' import
+in src/channels/index.ts). Do NOT fetch anything from another repo, and do not hand-edit
+core files.
+- First validate: bash <MOBILE_APP_REPO>/host/install-mobile.sh --nanoclaw <NANOCLAW_REPO> --dry-run
+  (it must report "dry-run OK"; if it refuses, STOP and report the baseline mismatch).
+- Install: bash <MOBILE_APP_REPO>/host/install-mobile.sh --nanoclaw <NANOCLAW_REPO>
+  (it copies the 4 adapter files and applies core.patch; idempotent if mobile.ts exists).
 - Build and test: pnpm install --frozen-lockfile (or npm install if the host uses npm),
-  pnpm run typecheck, pnpm run build, and the mobile tests
-  (pnpm exec vitest run src/channels/mobile.test.ts src/channels/mobile-push.test.ts
-  src/channels/mobile-registration.test.ts). All must pass before continuing.
+  pnpm run typecheck, pnpm run build, and
+  pnpm exec vitest run src/channels/mobile.test.ts src/channels/mobile-push.test.ts
+  src/channels/mobile-registration.test.ts src/host-core.test.ts. All must pass before
+  continuing. If any step fails, report the exact output rather than editing around it.
 
 3. Configure the host environment ($NANOCLAW_REPO/.env; keep existing values)
 - `MOBILE_AUTH_TOKEN` — set it (generate with `openssl rand -hex 32` only if absent). Do NOT

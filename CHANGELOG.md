@@ -4,6 +4,20 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+
+- **Self-contained host side.** `host/nanoclaw/` now vendors the `mobile` channel adapter
+  (`mobile.ts`) and its tests plus `core.patch` (the generic NanoClaw seams: `sessionId`
+  pin, `startNewSession`, `getSessionsByMessagingGroup`, host seq fix,
+  `failPendingMessages`, `WEBHOOK_HOST`/`WEBHOOK_PORT`, barrel import);
+  `host/install-mobile.sh` applies them to a clean NanoClaw v2.1.x checkout (upstream
+  commit `b28c9179`, package 2.1.25) with no fork branch or network fetch.
+  `host/wire-mobile.sh` + `host/ORCHESTRATOR_PROMPT.md` cover DB wiring and env. Newer
+  upstream NanoClaw (2.2+/2026.12 async DB/mailbox) still needs a port; the installer
+  refuses it rather than half-applying.
+
 ## [1.3.1] — 2026-12-31
 
 ### Added
