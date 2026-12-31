@@ -165,6 +165,12 @@ phone at once — the agent is waiting, not finishing — with `<assistant> asks
 to open`. The app skips a `question` event with no usable id or options, still advancing the
 cursor past it.
 
+A `status` event records how a turn ended when it did not end in a reply — today only a
+cancel the phone asked for (`{"seq": 14, "type": "status", "state": "cancelled",
+"timestamp": "…"}`, no `text`). It is a real `messages_out` row (kind `chat`, written by the
+host), so replay and a second device see it; an app that predates it skips the unknown type
+and advances its cursor.
+
 The host-side routes are mounted on the existing webhook server (`WEBHOOK_PORT`, default
 3000) under `/webhook/mobile/*`. They are exposed two ways, and the app stores one base URL
 per method:
@@ -205,6 +211,17 @@ already-answered or other-channel question; `400` for a malformed body; `401` wi
 bearer token. A question answered on another channel (or timed out) answers `404` here, which
 the app shows as a failed answer on the card.
 
+**Stop the running turn** — `POST …/cancel` (no body)
+
+→ `202 { "cancelled": true|false }`. The host requires this thread's session (`404`
+otherwise) and a running container. It writes the `status` row (`state: "cancelled"`) first —
+if that write fails nothing is cancelled (`cancelled: false`) — then marks every pending
+`messages_in` row of the thread `failed` (the in-flight input may not be claimed yet, and a
+pending row would let the sweep re-run the stopped turn), kills the container, and clears the
+orphan `processing_ack` rows once the process is gone. `cancelled: false` means nothing was
+running — the turn may already have finished. A follow-up queued while the turn ran is
+dropped with it (the message stays in the thread, unanswered).
+
 ## Client behaviour
 
 - **Outbound queue** — unsent/submitted turns persist in Room (`thread.db`: `pending_turns`,
@@ -220,6 +237,12 @@ the app shows as a failed answer on the card.
   is a no-op; a failed reaction gets an error-outlined badge that taps to retry; an echoed
   reaction keeps "working…" up until the agent's reply arrives. Everything lives in
   `Reactions.kt` (allowlist, meanings, text).
+- **Stopping a turn (D27)** — while the thread is working, a **Stop** button sits beside the
+  typing dots (it shows `Stopping…`, disabled, while the request is in flight). It posts
+  `POST …/cancel` and the repository syncs, so a cancelled turn lands on a muted centred
+  "Stopped by you" notice (`status` event; an unknown state reads "Turn ended") instead of
+  waiting for a reply that will never come. A notice is not a pending turn and does not set
+  the working indicator.
 - **Questions (D26)** — a `question` event is a card in the conversation, not a bubble:
   title, question body and one button per option (at most four). Tapping an option posts
   `POST …/answer` and the card reports sending → sent, or not sent (tap again to retry,

@@ -69,7 +69,8 @@ data class SubmitResponse(
 data class EventDto(
     val seq: Long,
     val type: String,
-    val text: String,
+    /** Absent on a `status` event, which carries [state] instead. */
+    val text: String = "",
     val timestamp: String,
     @SerialName("client_key") val clientKey: String? = null,
     @SerialName("reply_to") val replyTo: String? = null,
@@ -81,6 +82,15 @@ data class EventDto(
     @SerialName("question_id") val questionId: String? = null,
     val title: String? = null,
     val options: List<QuestionOptionDto> = emptyList(),
+    /** Set on a `status` event: what happened to the turn (`cancelled`). */
+    val state: String? = null,
+)
+
+/** The result of stopping the running turn (POST /webhook/mobile/cancel). */
+@Serializable
+data class CancelResponse(
+    /** False when nothing was running — the turn may already have finished. */
+    val cancelled: Boolean = false,
 )
 
 /** One answer button of an agent question: the label shown and the value sent back. */
@@ -238,6 +248,20 @@ class MobileApi(
                 header(HttpHeaders.Authorization, "Bearer $token")
                 contentType(ContentType.Application.Json)
                 setBody(AnswerRequest(questionId, value))
+            }
+        }
+
+    /**
+     * Stop the turn that is running (POST /webhook/mobile/cancel). The host drops the claimed
+     * inputs, kills the container and records a `status` event, which the next sync applies.
+     */
+    suspend fun cancel(
+        baseUrl: String,
+        token: String,
+    ): ApiOutcome<CancelResponse> =
+        execute {
+            http.post(baseUrl.trimEnd('/') + "/webhook/mobile/cancel") {
+                header(HttpHeaders.Authorization, "Bearer $token")
             }
         }
 

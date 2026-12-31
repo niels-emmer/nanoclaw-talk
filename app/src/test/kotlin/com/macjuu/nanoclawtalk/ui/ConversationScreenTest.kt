@@ -60,6 +60,7 @@ class ConversationScreenTest {
         onRetry: () -> Unit = {},
         onReact: (Long, String) -> Unit = { _, _ -> },
         onAnswer: (String, String) -> Unit = { _, _ -> },
+        onCancelTurn: () -> Unit = {},
         onCameraClick: () -> Unit = {},
         imageLoader: suspend (ChatImage) -> ImageBitmap? = { null },
     ) {
@@ -75,6 +76,7 @@ class ConversationScreenTest {
                     onRetry = onRetry,
                     onReact = onReact,
                     onAnswer = onAnswer,
+                    onCancelTurn = onCancelTurn,
                     onCameraClick = onCameraClick,
                     imageLoader = imageLoader,
                 )
@@ -461,5 +463,56 @@ class ConversationScreenTest {
         compose.onNodeWithText("Not sent — tap to try again").assertIsDisplayed()
         compose.onNodeWithText("Talk").assertIsEnabled().performClick()
         assertEquals(listOf("msg-1" to "talk-1"), answers)
+    }
+
+    @Test
+    fun `a working turn offers a Stop button that cancels it`() {
+        var cancels = 0
+        show(
+            ConversationUiState(
+                items = listOf(ChatItem("m-2", Sender.USER, "hello", seq = 2)),
+                working = true,
+            ),
+            onCancelTurn = { cancels += 1 },
+        )
+
+        compose
+            .onNodeWithText("Stop")
+            .assertIsDisplayed()
+            .assertIsEnabled()
+            .performClick()
+
+        assertEquals(1, cancels)
+    }
+
+    @Test
+    fun `a cancel in flight shows a busy Stop the user cannot tap again`() {
+        var cancels = 0
+        show(
+            ConversationUiState(
+                items = listOf(ChatItem("m-2", Sender.USER, "hello", seq = 2)),
+                working = true,
+                cancelling = true,
+            ),
+            onCancelTurn = { cancels += 1 },
+        )
+
+        compose.onNodeWithText("Stopping…").assertIsDisplayed().assertIsNotEnabled()
+        assertEquals(0, cancels)
+    }
+
+    @Test
+    fun `a stopped turn renders a quiet notice instead of a bubble`() {
+        show(
+            ConversationUiState(
+                items =
+                    listOf(
+                        ChatItem("m-2", Sender.USER, "hello", seq = 2),
+                        ChatItem("m-3", Sender.REPLY, "", seq = 3, notice = "cancelled"),
+                    ),
+            ),
+        )
+
+        compose.onNodeWithText("STOPPED BY YOU").assertIsDisplayed()
     }
 }

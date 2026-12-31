@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -29,6 +30,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SmallFloatingActionButton
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
@@ -72,6 +74,7 @@ import com.macjuu.nanoclawtalk.ui.components.TypingDots
 import com.macjuu.nanoclawtalk.ui.theme.AppTheme
 import com.macjuu.nanoclawtalk.ui.theme.BubbleShapeAgent
 import com.macjuu.nanoclawtalk.ui.theme.MonoLabel
+import com.macjuu.nanoclawtalk.ui.theme.PillShape
 import com.macjuu.nanoclawtalk.ui.theme.Spacing
 import com.macjuu.nanoclawtalk.voice.VoiceRecorder
 import kotlinx.coroutines.launch
@@ -167,6 +170,7 @@ fun ConversationScreen(
         onRetry = viewModel::retryFailed,
         onReact = viewModel::react,
         onAnswer = viewModel::answer,
+        onCancelTurn = viewModel::cancelTurn,
         onCameraClick = onCameraClick,
         imageLoader = viewModel::loadImage,
     )
@@ -183,6 +187,7 @@ internal fun ConversationScreenContent(
     onRetry: () -> Unit,
     onReact: (Long, String) -> Unit = { _, _ -> },
     onAnswer: (String, String) -> Unit = { _, _ -> },
+    onCancelTurn: () -> Unit = {},
     onCameraClick: () -> Unit = {},
     imageLoader: suspend (ChatImage) -> ImageBitmap? = { null },
     today: LocalDate = LocalDate.now(),
@@ -231,9 +236,11 @@ internal fun ConversationScreenContent(
                     MessageList(
                         rows = rows,
                         working = state.working,
+                        cancelling = state.cancelling,
                         onRetry = onRetry,
                         onReact = onReact,
                         onAnswer = onAnswer,
+                        onCancelTurn = onCancelTurn,
                         imageLoader = imageLoader,
                     )
                 }
@@ -261,9 +268,11 @@ internal fun ConversationScreenContent(
 private fun MessageList(
     rows: List<ChatRow>,
     working: Boolean,
+    cancelling: Boolean,
     onRetry: () -> Unit,
     onReact: (Long, String) -> Unit,
     onAnswer: (String, String) -> Unit,
+    onCancelTurn: () -> Unit,
     imageLoader: suspend (ChatImage) -> ImageBitmap?,
 ) {
     val listState = rememberLazyListState()
@@ -288,7 +297,10 @@ private fun MessageList(
                     is ChatRow.Message -> {
                         val item = row.item
                         val question = item.question
-                        if (question != null) {
+                        val notice = item.notice
+                        if (notice != null) {
+                            TurnNotice(state = notice, modifier = Modifier.animateItem())
+                        } else if (question != null) {
                             QuestionCard(
                                 question = question,
                                 onAnswer = { value -> onAnswer(question.questionId, value) },
@@ -312,7 +324,7 @@ private fun MessageList(
                 }
             }
             if (working) {
-                item(key = "typing") { TypingBubble() }
+                item(key = "typing") { TypingBubble(cancelling = cancelling, onCancel = onCancelTurn) }
             }
         }
         val atEnd by remember {
@@ -383,11 +395,15 @@ private fun DaySeparator(label: DayLabel) {
 }
 
 @Composable
-private fun TypingBubble() {
+private fun TypingBubble(
+    cancelling: Boolean,
+    onCancel: () -> Unit,
+) {
     val colors = AppTheme.colors
     Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.Start,
+        verticalAlignment = Alignment.CenterVertically,
     ) {
         Row(
             modifier =
@@ -399,6 +415,47 @@ private fun TypingBubble() {
         ) {
             TypingDots()
         }
+        // Stop: the one control over a turn in flight. Same 48 dp target as the other
+        // text actions; it is the only way to end a long turn without waiting.
+        TextButton(
+            onClick = onCancel,
+            enabled = !cancelling,
+            modifier = Modifier.padding(start = Spacing.xs).heightIn(min = 48.dp),
+        ) {
+            Text(
+                text =
+                    stringResource(
+                        if (cancelling) R.string.conversation_stopping_turn else R.string.conversation_stop_turn,
+                    ),
+            )
+        }
+    }
+}
+
+/** A quiet centred notice for a turn that ended without a reply, e.g. the user stopped it. */
+@Composable
+private fun TurnNotice(
+    state: String,
+    modifier: Modifier = Modifier,
+) {
+    val label =
+        stringResource(
+            if (state == "cancelled") R.string.conversation_turn_cancelled else R.string.conversation_turn_ended,
+        )
+    Row(
+        modifier = modifier.fillMaxWidth().padding(vertical = Spacing.xs),
+        horizontalArrangement = Arrangement.Center,
+    ) {
+        Text(
+            text = label.uppercase(),
+            style = MonoLabel.copy(fontSize = 10.sp, letterSpacing = 1.2.sp),
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier =
+                Modifier
+                    .clip(PillShape)
+                    .background(MaterialTheme.colorScheme.surfaceVariant)
+                    .padding(horizontal = Spacing.md, vertical = Spacing.xs),
+        )
     }
 }
 

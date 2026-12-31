@@ -313,6 +313,30 @@ class ScreenshotsTest {
         )
 
     @Test
+    fun conversationStoppedLight() =
+        shoot(
+            "conversation-stopped-light",
+            dark = false,
+            content =
+                conversation(
+                    populatedState().copy(
+                        items =
+                            listOf(
+                                populatedItems[0],
+                                ChatItem(
+                                    "m-2",
+                                    Sender.REPLY,
+                                    "",
+                                    seq = 2,
+                                    timestamp = "2026-12-27 09:40:20",
+                                    notice = "cancelled",
+                                ),
+                            ),
+                    ),
+                ),
+        )
+
+    @Test
     fun conversationFontScale15Light() =
         shoot(
             "conversation-fontscale15-light",

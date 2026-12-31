@@ -39,9 +39,9 @@ UnifiedPush.
   notifies; a notification tap plays the latest unspoken reply once.
 - **A quick, lean chat client.** Open the app and you are in the thread: type a message or
   tap the voice orb, read Markdown replies with easily copied code blocks, keep following up
-  while the agent is still working. Unsent turns queue offline and retry idempotently, day
-  separators and a status pill keep the context honest, and the whole thread replays from
-  your host after a reinstall.
+  while the agent is still working — and tap **Stop** to cancel a long turn. Unsent turns
+  queue offline and retry idempotently, day separators and a status pill keep the context
+  honest, and the whole thread replays from your host after a reinstall.
 - **One-tap reactions.** Long-press a reply from your agent and pick 👍 good bot, 👎 bad bot,
   ✅ agree / confirm or ❓ do not understand — the emoji shows as a pill on the bubble while
   your agent gets a readable text response hidden from the chat. (Long-press also offers Copy.)

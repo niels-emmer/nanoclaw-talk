@@ -16,6 +16,10 @@
     <string name="conversation_unreachable">Can’t reach the host. It will retry automatically.</string>
     <string name="conversation_retry">Retry</string>
     <string name="conversation_send_failed">Not sent.</string>
+    <string name="conversation_stop_turn">Stop</string>
+    <string name="conversation_stopping_turn">Stopping…</string>
+    <string name="conversation_turn_cancelled">Stopped by you</string>
+    <string name="conversation_turn_ended">Turn ended</string>
     <string name="conversation_stop_voice">Stop</string>
     <string name="conversation_listening">Listening…</string>
     <string name="conversation_voice_unavailable">On-device speech recognition is not available on this device.</string>

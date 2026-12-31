@@ -26,7 +26,8 @@ colour). Every screen is built from the tokens and components in `ui/theme` and 
 | `MessageBubble` | User = accent fill, right; agent = bordered surface, left, Markdown-rendered. Max 80 % width, asymmetric radii, long-press copy on user bubbles; agent bubbles open the reaction bar on long-press (four emoji pills + Copy, also TalkBack custom actions) and show a reaction badge pill under the bubble (pending dims, a failed one gets an error outline and retries on tap). A photo bubble shows its image above the caption (max 240×280 dp, 8 dp clip) with a `PHOTO` placeholder block while it loads and a tap-to-retry placeholder when the load failed. Pending / failed states, optional HH:mm label. |
 | `QuestionCard` | An agent question (D26) instead of a bubble: ghost-bordered agent surface, uppercase mono title, Markdown question, one full-width option button per option (≤ 4, outlined; the chosen one filled and locked once sending/sent), a quiet state line (`Sending…` / `Sent` / `Not sent — tap to try again`), HH:mm below. Max 80 % width, same radii as an agent bubble. |
 | `MarkdownText` | `multiplatform-markdown-renderer-m3` 0.46.0 (GFM: headings, lists, tables, quotes, links, alerts) themed to the tokens; fenced code blocks get a terminal header (language + 48 dp copy button). Parsed synchronously (`immediate = true`) — replies are short and screenshot tests stay deterministic. |
-| `TypingDots` | Three fading dots inside an agent bubble. Static alpha steps, not an infinite animation, so Compose tests and screenshots never hang. |
+| `TypingDots` | Three fading dots inside an agent bubble, with the **Stop** text button beside it while a turn is running (48 dp, `Stopping…` and disabled while the cancel is in flight). Static alpha steps, not an infinite animation, so Compose tests and screenshots never hang. |
+| `TurnNotice` | A muted centred pill (uppercase mono, `surfaceVariant`) for a turn that ended without a reply — `STOPPED BY YOU` (D27); an unknown status state reads `TURN ENDED`. |
 | `MicOrb` | 52 dp rounded-square voice control: idle (mic), listening (stop glyph + 2 dp accent ring), speaking state available. |
 | `Composer` | Bordered field with a 48 dp camera button, placeholder and 48 dp send button inside + the orb beside it. `imePadding()` keeps it above the keyboard. |
 | `EmptyState` | Brand mark, explanation, two hints (type / tap the orb). |
@@ -74,11 +75,11 @@ colour). Every screen is built from the tokens and components in `ui/theme` and 
 
 - Tooling: `io.github.takahirom.roborazzi:roborazzi` + `-compose` 1.84.0 (Apache-2.0) under
   Robolectric 4.17 native graphics, Linux container only.
-- Goldens: 27 PNGs in `app/src/test/screenshots/` — conversation (empty, populated, listening,
-  failed, setup, working, reactions, photo, question light/dark), Settings (light, dark, full,
-  token test, voice, public mode), Diagnostics (light, dark), PTT (listening light/dark,
-  permission, error), fontScale 1.5 and 2.0, and the type scale. The directory is the
-  authoritative list.
+- Goldens: 28 PNGs in `app/src/test/screenshots/` — conversation (empty, populated, listening,
+  failed, setup, working, reactions, photo, question light/dark, stopped), Settings (light,
+  dark, full, token test, voice, public mode), Diagnostics (light, dark), PTT (listening
+  light/dark, permission, error), fontScale 1.5 and 2.0, and the type scale. The directory is
+  the authoritative list.
 - **The normal test run verifies** (`roborazzi.test.verify=true` is applied by the Gradle test
   configuration when no roborazzi flag is passed), so the standard gate and CI fail on any
   unrecorded visual change.

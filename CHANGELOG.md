@@ -8,6 +8,11 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- **Stop a running turn.** While the agent works, the typing indicator now carries a **Stop**
+  button. It posts `POST /webhook/mobile/cancel`; the host drops the claimed input, stops
+  the container and records a `status` event, so the thread ends on a "Stopped by you"
+  notice instead of waiting for a reply that will never come. A `status` event is a real
+  row, so replay and a second device agree; an older app skips it (D27).
 - **Agent questions.** When the agent stops to ask something (its `ask_user_question` card),
   the phone gets a `question` event: a card in the conversation with up to four option
   buttons, and — on the push wake — a notification carrying the question and one action per

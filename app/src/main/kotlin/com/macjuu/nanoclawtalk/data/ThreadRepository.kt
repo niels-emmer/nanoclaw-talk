@@ -56,6 +56,11 @@ data class ChatItem(
     val image: ChatImage? = null,
     /** Set on an agent question: the card with its options and this device's answer; never a bubble. */
     val question: ChatQuestion? = null,
+    /**
+     * Set on a `status` event (the turn was stopped): the state token (`cancelled`), rendered
+     * as a quiet centred notice rather than a bubble.
+     */
+    val notice: String? = null,
 )
 
 sealed interface SyncStatus {
@@ -146,10 +151,11 @@ class ThreadRepository
                         .filter { it.reactionEmoji == null }
                         .map { message ->
                             val overlay = pendingReactions[message.seq]
+                            val notice = message.text.takeIf { message.type == "status" }
                             ChatItem(
                                 key = "m-${message.seq}",
                                 sender = if (message.type == "user") Sender.USER else Sender.REPLY,
-                                text = message.text,
+                                text = if (notice != null) "" else message.text,
                                 seq = message.seq,
                                 timestamp = message.timestamp,
                                 reaction = overlay?.reactionEmoji ?: confirmed[message.seq],
@@ -159,6 +165,7 @@ class ThreadRepository
                                         ChatImage.Remote(message.seq, it, message.attachmentMime ?: IMAGE_JPEG)
                                     },
                                 question = questionOf(message),
+                                notice = notice,
                             )
                         }
                 val fromPending =
@@ -335,6 +342,36 @@ class ThreadRepository
                     }
                 }
             }
+
+        /**
+         * Stop the turn that is running: the host drops the claimed inputs, kills the container
+         * and records a `status` event, which the sync that follows applies (so the thread ends
+         * on a "stopped" notice instead of waiting for a reply that will never come). Returns
+         * whether the host said a turn was running.
+         */
+        suspend fun cancel(): Boolean {
+            val settings = settingsRepository.settings.first()
+            val token = settingsRepository.token()
+            if (settings.activeBaseUrl.isBlank() || token.isNullOrBlank()) {
+                _syncStatus.value = SyncStatus.NeedsSetup
+                return false
+            }
+            return when (val outcome = api.cancel(settings.activeBaseUrl, token)) {
+                is ApiOutcome.Success -> {
+                    sync()
+                    outcome.value.cancelled
+                }
+
+                ApiOutcome.Unauthorized -> {
+                    _syncStatus.value = SyncStatus.AuthError
+                    false
+                }
+
+                else -> {
+                    false
+                }
+            }
+        }
 
         /**
          * Answer from the notification: only when this is still the open question (the agent
@@ -583,9 +620,20 @@ class ThreadRepository
         private suspend fun applyEvents(events: List<EventDto>) {
             val messages =
                 events
-                    .filter { it.type == "user" || it.type == "reply" || it.type == "question" }
+                    .filter { it.type == "user" || it.type == "reply" || it.type == "question" || it.type == "status" }
                     .mapNotNull { event ->
                         if (event.type == "question") return@mapNotNull questionRow(event)
+                        // A status event (the turn was stopped): the state token is kept in
+                        // `text` and rendered as a quiet notice. An unknown state still ends the
+                        // turn for the app's "working" derivation.
+                        if (event.type == "status") {
+                            return@mapNotNull MessageEntity(
+                                seq = event.seq,
+                                type = "status",
+                                text = event.state.orEmpty(),
+                                timestamp = event.timestamp,
+                            )
+                        }
                         // A reaction event is cached too (as a `user` row with the reaction
                         // columns) so replay reconstructs the badge; the items flow keeps it
                         // out of the bubble list. Re-validate the echoed emoji against the

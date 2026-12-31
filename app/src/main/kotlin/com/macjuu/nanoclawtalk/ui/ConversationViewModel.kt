@@ -92,6 +92,8 @@ data class ConversationUiState(
     val voice: VoiceRecorder.VoiceUiState = VoiceRecorder.VoiceUiState.Idle,
     val hostLabel: String? = null,
     val speaking: Boolean = false,
+    /** A cancel request is in flight: the Stop button is busy and cannot be tapped again. */
+    val cancelling: Boolean = false,
 )
 
 private data class ConversationSlice(
@@ -115,6 +117,7 @@ class ConversationViewModel
     ) : ViewModel() {
         private val draft = MutableStateFlow("")
         private val resumed = MutableStateFlow(false)
+        private val cancelling = MutableStateFlow(false)
         private var listeningPrefix: String? = null
         private var sentSinceLaunch = false
         private var lastSeenReplySeq: Long? = null
@@ -131,7 +134,8 @@ class ConversationViewModel
                 },
                 settingsRepository.settings,
                 VoiceDiagnostics.metrics,
-            ) { slice, settings, voiceMetrics ->
+                cancelling,
+            ) { slice, settings, voiceMetrics, cancelBusy ->
                 ConversationUiState(
                     items = slice.items,
                     syncStatus = slice.syncStatus,
@@ -144,6 +148,7 @@ class ConversationViewModel
                     voice = slice.voice,
                     hostLabel = hostLabelFor(settings.activeBaseUrl),
                     speaking = voiceMetrics.playbackActive,
+                    cancelling = cancelBusy,
                 )
             }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), ConversationUiState())
         val state: StateFlow<ConversationUiState> = _state
@@ -250,6 +255,22 @@ class ConversationViewModel
         ) {
             viewModelScope.launch {
                 if (repository.react(targetSeq, emoji) != null) sentSinceLaunch = true
+            }
+        }
+
+        /**
+         * Stop the turn that is running. The host cancels it and records a status event, which
+         * the repository's follow-up sync applies (ending the working state on a notice).
+         */
+        fun cancelTurn() {
+            if (cancelling.value) return
+            cancelling.value = true
+            viewModelScope.launch {
+                try {
+                    repository.cancel()
+                } finally {
+                    cancelling.value = false
+                }
             }
         }
 

@@ -56,3 +56,11 @@ beside each line. Longer-running reliability work is on the [roadmap](ROADMAP.md
 | 5.2 | Lock the phone, then have the agent ask a question | The lock screen shows only "A question is waiting — tap to open" (no question or options); after unlocking, the notification shows the question with one action per option, and tapping an option answers it without opening the app |
 | 5.3 | Have the agent ask a question, answer it with **airplane mode on** | The card shows `Not sent — tap to try again` and every option is tappable again |
 | 5.4 | Have the agent ask a question, let it time out (or answer it from another channel), then tap an option | The card shows `Not sent — tap to try again` (the host answered `404`: the question is gone); nothing is sent to the agent |
+
+## 6. Stopping a turn
+
+| # | Do | Expect |
+|---|---|---|
+| 6.1 | Send a message that takes a while, tap **Stop** while the dots are up | The dots go, a `STOPPED BY YOU` notice appears, no reply arrives for it, and the next message is answered normally |
+| 6.2 | Tap Stop when nothing is running (or right after the reply landed) | The thread is unchanged (the host answers `cancelled: false`) |
+| 6.3 | Send a follow-up while the first turn runs, then Stop | The running turn stops; the queued follow-up is dropped too (its message stays in the thread, unanswered) and the agent does not start a new turn until you send again |

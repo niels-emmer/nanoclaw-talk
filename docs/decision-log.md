@@ -447,3 +447,43 @@ question was invisible to a phone user. Now the mobile channel exposes the card:
   minutes, so the question would arrive late or not at all).
 - *Compatibility*: an old app skips the unknown event `type` and still advances its cursor;
   an old host never sends `question` events, and the app simply shows none.
+
+## D27 — Stopping a running turn: a cancel route and a `status` row, no live status feed (2026-12-31)
+
+A long turn had no way out: the transport is async, the agent runs in a container, and the
+phone could only wait. Now the phone can stop it.
+
+- **Host** (`src/channels/mobile.ts`): `POST /webhook/mobile/cancel` resolves the thread's
+  session and calls the turn control. The default implementation requires a running container
+  (`isContainerRunning`), then — in this order — (1) writes the outbound
+  `{"type":"status","state":"cancelled"}` row, because without it the phone could never learn
+  how the turn ended, so a failed write cancels nothing (`cancelled: false`); (2) marks every
+  **pending** `messages_in` row of the thread `failed` — the turn's input is still `pending`
+  when the container has not claimed it yet, and anything left pending would let the host
+  sweep re-run the turn the user just stopped; (3) kills the container
+  (`killContainer(..., 'mobile-cancel', onExit)`) and deletes the orphan `processing_ack`
+  rows only after the process is actually gone (a read-write open of `outbound.db` is safe
+  only then; the sweep is the backstop if the callback never runs). `202 {"cancelled": bool}`
+  reports whether a turn was actually running; `404` means the platform has no session yet.
+- **Events**: an outbound `status` row is a `status` event
+  (`{"seq","type":"status","state":"cancelled","timestamp"}`) — a real row, so the cursor,
+  replay and a second device agree on how the turn ended. It carries no `text`; an older app
+  skips it (its `parseContent` finds nothing to show) and advances its cursor past it, and a
+  newer app's `EventDto.text` defaults to `""`.
+- **App**: a working turn now shows **Stop** beside the typing dots (busy/disabled while the
+  request is in flight). `ThreadRepository.cancel()` posts and then syncs, so the thread ends
+  on a muted centred "Stopped by you" notice instead of waiting for a reply that will never
+  come; an unknown status state reads "Turn ended". The notice is not a pending turn and does
+  not set the working indicator.
+- *Rejected*: a host-side `working`/`idle` field on the events response. The app already
+  derives working from the cached thread (a sent turn or a reaction awaiting a reply), and a
+  heartbeat-derived boolean has no push of its own — it would be stale the moment the agent
+  finished until the next sync, so it could show a Stop button with nothing to stop. The
+  single derived state stays on the phone, and the durable record of an ended turn is a
+  `status` row.
+- *Accepted*: stop drops the queue too. Every pending input of the thread is marked failed,
+  so a follow-up the user sent while the turn ran does not auto-start a new turn after a stop
+  (its message stays in the thread, unanswered; re-sending it is explicit). The alternative —
+  keeping the queue — leaves the window in which the sweep re-runs the very turn the user
+  stopped. Also accepted: the kill uses `docker stop` with a short grace, so a reply the
+  container had already produced can still land after the status row.

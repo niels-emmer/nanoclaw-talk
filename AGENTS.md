@@ -165,6 +165,16 @@ bash scripts/check-readme.sh README.md            # README structure/link/placeh
   to opaque notifications, `VISIBILITY_PRIVATE` so the lock screen shows only "a question is
   waiting"; the ntfy payload still says nothing more. An unanswered question is not a pending
   turn and does not set the working indicator.
+- **Stop is a cancel route and a `status` row (D27)**: while working the typing dots carry a
+  **Stop** button → `POST …/cancel` (no body). The host requires this thread's session and a
+  running container: it writes the outbound `{"type":"status","state":"cancelled"}` row
+  first (a failed write cancels nothing), marks every **pending** `messages_in` row of the
+  thread `failed` — the in-flight input may not be claimed yet, and the queue goes with it —
+  kills the container, and clears the orphan claim only after the process is gone. The row
+  becomes a real `status` event (no `text`) so replay and a second device agree; an older app
+  skips it. The app syncs after the call and renders a muted "Stopped by you" notice instead
+  of a bubble. There is **no** host `working`/`idle` field: the app's own derived working
+  state stays the single source (a heartbeat boolean would be stale until the next sync).
 - **The Room DB `thread.db` is excluded from backup** (cloud + device transfer) alongside the
   datastore; the server is the source of truth, so reinstall re-syncs from cursor 0.
 - **SpeechRecognizer is main-thread only** — `createOnDeviceSpeechRecognizer`, `startListening`,

@@ -12,6 +12,10 @@
     <string name="conversation_unreachable">Kan de host niet bereiken. Het wordt automatisch opnieuw geprobeerd.</string>
     <string name="conversation_retry">Opnieuw</string>
     <string name="conversation_send_failed">Niet verstuurd.</string>
+    <string name="conversation_stop_turn">Stop</string>
+    <string name="conversation_stopping_turn">Stoppen…</string>
+    <string name="conversation_turn_cancelled">Door jou gestopt</string>
+    <string name="conversation_turn_ended">Beurt beëindigd</string>
     <string name="conversation_stop_voice">Stop</string>
     <string name="conversation_listening">Luistert…</string>
     <string name="conversation_voice_unavailable">Spraakherkenning op het toestel is niet beschikbaar.</string>

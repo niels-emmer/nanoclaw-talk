@@ -1333,6 +1333,107 @@ class ThreadRepositoryTest {
         }
 
     @Test
+    fun `a status event ends a waiting turn on a stopped notice`() =
+        runBlocking {
+            val page =
+                """{"events":[
+                    {"seq":2,"type":"user","text":"hello","timestamp":"t2"},
+                    {"seq":3,"type":"status","state":"cancelled","timestamp":"t3"}
+                ],"next_cursor":3}"""
+            val repository = seededRepository(configuredSettings(), scriptedHost(listOf(page)))
+
+            assertTrue(repository.sync())
+
+            val items = repository.items.first()
+            assertEquals(2, items.size)
+            assertEquals("cancelled", items[1].notice)
+            assertEquals("", items[1].text)
+            assertFalse(isWorking(items))
+        }
+
+    @Test
+    fun `cancel asks the host to stop the turn and syncs the stopped notice`() =
+        runBlocking {
+            var cancelCalls = 0
+            val handler: suspend MockRequestHandleScope.(HttpRequestData) -> HttpResponseData =
+                { request ->
+                    when {
+                        request.url.encodedPath.endsWith("/cancel") -> {
+                            cancelCalls += 1
+                            respond(
+                                content = """{"cancelled":true}""",
+                                status = HttpStatusCode.Accepted,
+                                headers = jsonHeaders(),
+                            )
+                        }
+
+                        request.url.encodedPath.endsWith("/events") -> {
+                            val after = request.url.parameters["after"]?.toLongOrNull() ?: 0
+                            val body =
+                                when {
+                                    after == 0L -> {
+                                        """{"events":[{"seq":2,"type":"user","text":"hello","timestamp":"t2"}],"next_cursor":2}"""
+                                    }
+
+                                    // The status page exists only once the host was asked to cancel.
+                                    after == 2L && cancelCalls > 0 -> {
+                                        """{"events":[{"seq":3,"type":"status","state":"cancelled","timestamp":"t3"}],"next_cursor":3}"""
+                                    }
+
+                                    else -> {
+                                        """{"events":[],"next_cursor":$after}"""
+                                    }
+                                }
+                            respond(content = body, status = HttpStatusCode.OK, headers = jsonHeaders())
+                        }
+
+                        else -> {
+                            respond(content = "", status = HttpStatusCode.NotFound)
+                        }
+                    }
+                }
+            val repository = seededRepository(configuredSettings(), handler)
+            repository.sync()
+            assertTrue(isWorking(repository.items.first()))
+
+            assertTrue(repository.cancel())
+
+            assertEquals(1, cancelCalls)
+            assertFalse(isWorking(repository.items.first()))
+            assertEquals(
+                "cancelled",
+                repository.items
+                    .first()
+                    .last()
+                    .notice,
+            )
+        }
+
+    @Test
+    fun `cancel reports false when the host had nothing running`() =
+        runBlocking {
+            val handler: suspend MockRequestHandleScope.(HttpRequestData) -> HttpResponseData =
+                { request ->
+                    if (request.url.encodedPath.endsWith("/cancel")) {
+                        respond(
+                            content = """{"cancelled":false}""",
+                            status = HttpStatusCode.Accepted,
+                            headers = jsonHeaders(),
+                        )
+                    } else {
+                        respond(
+                            content = """{"events":[],"next_cursor":0}""",
+                            status = HttpStatusCode.OK,
+                            headers = jsonHeaders(),
+                        )
+                    }
+                }
+            val repository = seededRepository(configuredSettings(), handler)
+
+            assertFalse(repository.cancel())
+        }
+
+    @Test
     fun `a question stuck in sending is freed by the next sync`() =
         runBlocking {
             val answers = mutableListOf<String>()
