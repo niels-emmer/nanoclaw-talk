@@ -44,7 +44,8 @@ colour). Every screen is built from the tokens and components in `ui/theme` and 
 - **Conversation** — `AppTopBar`; `LazyColumn` of day separators (`TODAY`, `YESTERDAY`,
   localized date) and bubbles with animated item placement; typing-dots bubble while working;
   floating scroll-to-latest button when not at the end; `StatusCard`s above the composer;
-  composer with `imePadding()`. Status pill: Set up / Offline / Working / Connected.
+  composer with `imePadding()` (the activity declares `windowSoftInputMode="adjustResize"`,
+  D35, so the IME is padded once). Status pill: Set up / Offline / Working / Connected.
 - **Settings** — Connection card (`FilterChip` method: Tailscale / Public HTTPS, the selected
   method's URL field — Tailscale URL or Public URL — plus a note on the public path, token with
   show/hide, inline validation, **Test** button calling the events endpoint, Save);

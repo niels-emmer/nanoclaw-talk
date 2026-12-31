@@ -4,6 +4,14 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Fixed
+
+- **Keyboard no longer shifts the conversation twice.** `MainActivity` declares
+  `windowSoftInputMode="adjustResize"` so Compose's `imePadding()` is the only IME offset
+  (D35); the Settings form also pads above the keyboard.
+
 ## [1.3.0] — 2026-12-31
 
 ### Added

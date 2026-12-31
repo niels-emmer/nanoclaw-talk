@@ -653,3 +653,20 @@ icon buttons beside **Stop**.
   `singleTask` and its `onStop` cancels the overlay, so the capture result would be lost);
   removing `noHistory` (changes the lock-screen/task behaviour of the overlay); a second
   composer inside the overlay (the app already has the composer, the keyboard and the outbox).
+
+## D35 — The keyboard shifts the conversation once, not twice (2026-12-31)
+
+With the keyboard open the conversation jumped up too far: the composer sat higher than the
+keyboard and the whole screen moved with it. `MainActivity` declared no
+`windowSoftInputMode`, so the system default (`adjustUnspecified`) could pick `adjustPan` and
+translate the window while Compose's `imePadding()` also padded for the IME — two shifts.
+
+- **App**: `MainActivity` declares `android:windowSoftInputMode="adjustResize"`. With
+  `enableEdgeToEdge()` the window never resizes; `adjustResize` only makes the IME insets
+  available to the app, so `imePadding()` stays the single applier on the conversation column.
+  The Settings scroll column also takes `imePadding()`: with no window panning any more, its
+  fields would otherwise sit behind the keyboard.
+- *Rejected*: `adjustNothing` (same single-applier result, but it contradicts the edge-to-edge
+  setup guide and hides the IME from any future View-based screen); dropping `imePadding()` and
+  relying on window resize (edge-to-edge does not resize on API 30+ and the top bar would be
+  pushed off screen).

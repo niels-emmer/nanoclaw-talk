@@ -39,6 +39,7 @@ beside each line. Longer-running reliability work is on the [roadmap](ROADMAP.md
 | 3.7 | Open the static **Talk** shortcut while unlocked | The overlay listens immediately (a launcher-shaped entry); tapping the orb stops listening |
 | 3.8 | While the PTT overlay is listening, tap the keyboard icon beside Stop | The overlay closes without sending; the app opens on the conversation with the composer focused and the keyboard up |
 | 3.9 | While the PTT overlay is listening, tap the camera icon beside Stop | The overlay closes; the system camera opens; capturing sends a photo turn and the app shows it, cancelling returns to the app without sending |
+| 3.10 | Tap the composer (and use the PTT keyboard hand-off) | The composer sits directly above the keyboard with no extra gap; the top bar and thread stay in place instead of jumping up; Settings fields scroll above the keyboard |
 
 ## 4. State and recovery
 

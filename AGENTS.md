@@ -104,6 +104,11 @@ bash scripts/check-readme.sh README.md            # README structure/link/placeh
   compileSdk 37.0; 0.47+ pulls Compose 1.13 and needs compileSdk 37.1 (not in the image).
 - **No infinite animations in Compose UI** — the typing dots and voice orb rings are static
   states so compose tests and Roborazzi captures never hang on `waitForIdle`.
+- **Keyboard insets (D35)** — `MainActivity` declares `android:windowSoftInputMode="adjustResize"`;
+  with `enableEdgeToEdge()` the window never resizes, so `imePadding()` is the single IME
+  applier. Do not remove it: the default (`adjustUnspecified`) can pick `adjustPan`, which
+  translates the whole window on top of `imePadding()` and shifts the screen up twice. Settings
+  keeps `imePadding()` on its scroll column for the same reason.
 - **The token is sealed with a Keystore AES-GCM key** (`AndroidKeystoreCipher`) and never
   stored or logged in plaintext. A blank token input means "leave the stored token alone".
 - **No adb anywhere**: no `adb install`, logcat, dumpsys or instrumented tests. Evidence is CI
