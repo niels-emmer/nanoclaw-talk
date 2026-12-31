@@ -347,6 +347,60 @@ class MobileApiTest {
         }
 
     @Test
+    fun `answer posts the question id and option value and parses 202`() =
+        runBlocking {
+            var path = ""
+            var auth = ""
+            var body = ""
+            val api =
+                mockApi { request ->
+                    path = request.url.encodedPath
+                    auth = request.headers[HttpHeaders.Authorization] ?: ""
+                    body = bodyText(request.body)
+                    respond(
+                        content = """{"ok":true}""",
+                        status = HttpStatusCode.Accepted,
+                        headers = jsonHeaders(),
+                    )
+                }
+
+            val outcome = api.answer("https://host.example.ts.net/nanoclaw/", "secret-token", "msg-1", "talk-1")
+
+            assertTrue(outcome is ApiOutcome.Success)
+            assertEquals("/nanoclaw/webhook/mobile/answer", path)
+            assertEquals("Bearer secret-token", auth)
+            assertEquals("""{"question_id":"msg-1","value":"talk-1"}""", body)
+        }
+
+    @Test
+    fun `events parse a question event with its title and options`() =
+        runBlocking {
+            val api =
+                mockApi {
+                    respond(
+                        content =
+                            """{"events":[
+                                {"seq":3,"type":"question","text":"Which repo?","timestamp":"t3",
+                                 "question_id":"msg-1","title":"Pick a repo",
+                                 "options":[{"label":"Talk","value":"talk-1"},{"label":"Other","value":"other-2"}]}
+                            ],"next_cursor":3}""",
+                        status = HttpStatusCode.OK,
+                        headers = jsonHeaders(),
+                    )
+                }
+
+            val outcome = api.events("https://host", "token", after = 0)
+
+            val event = (outcome as ApiOutcome.Success).value.events.single()
+            assertEquals("question", event.type)
+            assertEquals("msg-1", event.questionId)
+            assertEquals("Pick a repo", event.title)
+            assertEquals("Which repo?", event.text)
+            assertEquals(listOf("Talk", "Other"), event.options.map { it.label })
+            assertEquals(listOf("talk-1", "other-2"), event.options.map { it.value })
+        }
+
+    @Test
     fun `a transport failure maps to Unreachable`() =
         runBlocking {
             val api = mockApi { throw java.io.IOException("no route to host") }

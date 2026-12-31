@@ -5,6 +5,7 @@ import androidx.test.core.app.ApplicationProvider
 import com.macjuu.nanoclawtalk.settings.ConnectionMode
 import com.macjuu.nanoclawtalk.settings.SettingsRepository
 import com.macjuu.nanoclawtalk.settings.testSettingsRepository
+import com.macjuu.nanoclawtalk.ui.isWorking
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.MockRequestHandleScope
@@ -1134,5 +1135,214 @@ class ThreadRepositoryTest {
                 }
             assertNull(repository.resolveImage(image))
             assertFalse(attachments.cacheFile(4, "photo-9.jpg")!!.exists())
+        }
+
+    private val questionPage =
+        """{"events":[
+            {"seq":2,"type":"user","text":"hello","timestamp":"t2"},
+            {"seq":3,"type":"question","text":"Which repo should I look at?","timestamp":"t3",
+             "question_id":"msg-1","title":"Pick a repo",
+             "options":[{"label":"Talk","value":"talk-1"},{"label":"Other","value":"other-2"}]}
+        ],"next_cursor":3}"""
+
+    /** A host that accepts the answer (202) and returns the events page; records the answer body. */
+    private fun answeringHost(
+        answers: MutableList<String>,
+        status: HttpStatusCode = HttpStatusCode.Accepted,
+    ): suspend MockRequestHandleScope.(HttpRequestData) -> HttpResponseData =
+        { request ->
+            val path = request.url.encodedPath
+            when {
+                path.endsWith("/answer") -> {
+                    answers.add(bodyText(request.body))
+                    respond(
+                        content = if (status == HttpStatusCode.Accepted) """{"ok":true}""" else "",
+                        status = status,
+                        headers = jsonHeaders(),
+                    )
+                }
+
+                path.endsWith("/events") -> {
+                    val after = request.url.parameters["after"]?.toLongOrNull() ?: 0
+                    respond(
+                        content = if (after == 0L) questionPage else """{"events":[],"next_cursor":$after}""",
+                        status = HttpStatusCode.OK,
+                        headers = jsonHeaders(),
+                    )
+                }
+
+                else -> {
+                    respond(content = "", status = HttpStatusCode.NotFound)
+                }
+            }
+        }
+
+    @Test
+    fun `a question event is cached as a card with its options and never as a bubble`() =
+        runBlocking {
+            val repository = seededRepository(configuredSettings(), answeringHost(mutableListOf()))
+
+            assertTrue(repository.sync())
+
+            val items = repository.items.first()
+            assertEquals(2, items.size)
+            assertEquals(Sender.USER, items[0].sender)
+            val question = items[1].question!!
+            assertEquals("msg-1", question.questionId)
+            assertEquals("Pick a repo", question.title)
+            assertEquals("Which repo should I look at?", question.text)
+            assertEquals(listOf("Talk", "Other"), question.options.map { it.label })
+            assertEquals(listOf("talk-1", "other-2"), question.options.map { it.value })
+            assertNull(question.answeredValue)
+            assertNull(question.answerState)
+            // A question means the agent is waiting on us, not that a reply is still coming.
+            assertFalse(isWorking(items))
+        }
+
+    @Test
+    fun `a question event without usable options is skipped, leaving the cursor advanced`() =
+        runBlocking {
+            val page =
+                """{"events":[
+                    {"seq":3,"type":"question","text":"Which?","timestamp":"t3","question_id":"msg-1",
+                     "title":"Pick","options":[]},
+                    {"seq":4,"type":"reply","text":"hi back","timestamp":"t4"}
+                ],"next_cursor":4}"""
+            val repository = seededRepository(configuredSettings(), scriptedHost(listOf(page)))
+
+            assertTrue(repository.sync())
+
+            val items = repository.items.first()
+            assertEquals(listOf("hi back"), items.map { it.text })
+            assertNull(items.single().question)
+            assertEquals(4L, dao.cursor())
+        }
+
+    @Test
+    fun `answering a question posts the option value and marks the card sent`() =
+        runBlocking {
+            val answers = mutableListOf<String>()
+            val repository = seededRepository(configuredSettings(), answeringHost(answers))
+            repository.sync()
+
+            assertTrue(repository.answer("msg-1", "talk-1"))
+
+            assertEquals(1, answers.size)
+            assertEquals("""{"question_id":"msg-1","value":"talk-1"}""", answers.single())
+            val question = repository.items.first()[1].question!!
+            assertEquals("talk-1", question.answeredValue)
+            assertEquals(AnswerState.SENT, question.answerState)
+            assertEquals("talk-1", dao.latestQuestion()?.answeredValue)
+            // Answered: no longer offered by the notification path.
+            assertNull(repository.openQuestion())
+        }
+
+    @Test
+    fun `a rejected answer leaves the card failed so it can be tapped again`() =
+        runBlocking {
+            val answers = mutableListOf<String>()
+            val repository =
+                seededRepository(configuredSettings(), answeringHost(answers, HttpStatusCode.NotFound))
+            repository.sync()
+
+            assertFalse(repository.answer("msg-1", "talk-1"))
+
+            val question =
+                repository.items
+                    .first()
+                    .last()
+                    .question!!
+            assertEquals("talk-1", question.answeredValue)
+            assertEquals(AnswerState.FAILED, question.answerState)
+        }
+
+    @Test
+    fun `a question with no credentials fails without calling the host`() =
+        runBlocking {
+            val answers = mutableListOf<String>()
+            val repository = seededRepository(settingsRepository(), answeringHost(answers))
+
+            assertFalse(repository.answer("msg-1", "talk-1"))
+
+            assertTrue(answers.isEmpty())
+            assertEquals(SyncStatus.NeedsSetup, repository.syncStatus.value)
+        }
+
+    @Test
+    fun `openQuestion offers the newest unanswered question only while it is still live`() =
+        runBlocking {
+            val repository = seededRepository(configuredSettings(), answeringHost(mutableListOf()))
+            repository.sync()
+
+            val open = repository.openQuestion()!!
+            assertEquals("msg-1", open.questionId)
+            assertEquals(2, open.options.size)
+
+            // A reply after the question means the agent moved on (timeout, or answered elsewhere).
+            dao.upsertMessages(
+                listOf(MessageEntity(seq = 4, type = "reply", text = "never mind", timestamp = "t4")),
+            )
+            assertNull(repository.openQuestion())
+        }
+
+    @Test
+    fun `answering twice posts once and the second tap is a no-op`() =
+        runBlocking {
+            val answers = mutableListOf<String>()
+            val repository = seededRepository(configuredSettings(), answeringHost(answers))
+            repository.sync()
+
+            assertTrue(repository.answer("msg-1", "talk-1"))
+            assertTrue(repository.answer("msg-1", "talk-1"))
+
+            assertEquals(1, answers.size)
+            assertEquals(
+                AnswerState.SENT,
+                repository.items
+                    .first()[1]
+                    .question
+                    ?.answerState,
+            )
+        }
+
+    @Test
+    fun `answerIfOpen drops a stale notification tap without a request`() =
+        runBlocking {
+            val answers = mutableListOf<String>()
+            val repository = seededRepository(configuredSettings(), answeringHost(answers))
+            repository.sync()
+
+            // The agent moved on: the notification's buttons must not resolve anything now.
+            dao.upsertMessages(
+                listOf(MessageEntity(seq = 4, type = "reply", text = "never mind", timestamp = "t4")),
+            )
+            assertFalse(repository.answerIfOpen("msg-1", "talk-1"))
+            assertTrue(answers.isEmpty())
+        }
+
+    @Test
+    fun `answerIfOpen refuses a value that is not one of the question's options`() =
+        runBlocking {
+            val answers = mutableListOf<String>()
+            val repository = seededRepository(configuredSettings(), answeringHost(answers))
+            repository.sync()
+
+            assertFalse(repository.answerIfOpen("msg-1", "not-an-option"))
+            assertTrue(answers.isEmpty())
+            assertEquals("msg-1", repository.openQuestion()?.questionId)
+        }
+
+    @Test
+    fun `a question stuck in sending is freed by the next sync`() =
+        runBlocking {
+            val answers = mutableListOf<String>()
+            val repository = seededRepository(configuredSettings(), answeringHost(answers))
+            repository.sync()
+            dao.setQuestionAnswer("msg-1", "talk-1", AnswerState.SENDING.name)
+
+            assertTrue(repository.sync())
+
+            val question = repository.items.first()[1].question!!
+            assertEquals(AnswerState.FAILED, question.answerState)
         }
 }

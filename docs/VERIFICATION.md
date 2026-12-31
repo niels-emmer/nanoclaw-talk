@@ -47,3 +47,12 @@ beside each line. Longer-running reliability work is on the [roadmap](ROADMAP.md
 | 4.3 | Rotate the phone while the camera is open, then capture | The photo still sends |
 | 4.4 | While the PTT overlay is listening, press the trigger again or switch app | The session is dismissed and no microphone service is left running |
 | 4.5 | Lock the phone, press the hardware trigger (**Talk** launcher entry) | The overlay listens immediately with the screen dark; the transcript is sent |
+
+## 5. Agent questions
+
+| # | Do | Expect |
+|---|---|---|
+| 5.1 | Have the agent ask a multiple-choice question (`ask_user_question`) | A card appears in the thread with its title and one button per option; tapping one shows it chosen, then `Sent`, and the agent continues |
+| 5.2 | Lock the phone, then have the agent ask a question | The lock screen shows only "A question is waiting — tap to open" (no question or options); after unlocking, the notification shows the question with one action per option, and tapping an option answers it without opening the app |
+| 5.3 | Have the agent ask a question, answer it with **airplane mode on** | The card shows `Not sent — tap to try again` and every option is tappable again |
+| 5.4 | Have the agent ask a question, let it time out (or answer it from another channel), then tap an option | The card shows `Not sent — tap to try again` (the host answered `404`: the question is gone); nothing is sent to the agent |

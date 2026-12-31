@@ -60,8 +60,11 @@ class ThreadDatabaseMigrationTest {
             val database =
                 Room
                     .databaseBuilder(context, ThreadDatabase::class.java, dbName)
-                    .addMigrations(ThreadDatabase.MIGRATION_1_2, ThreadDatabase.MIGRATION_2_3)
-                    .allowMainThreadQueries()
+                    .addMigrations(
+                        ThreadDatabase.MIGRATION_1_2,
+                        ThreadDatabase.MIGRATION_2_3,
+                        ThreadDatabase.MIGRATION_3_4,
+                    ).allowMainThreadQueries()
                     .build()
             try {
                 val db = database.openHelper.writableDatabase
@@ -157,8 +160,11 @@ class ThreadDatabaseMigrationTest {
             val database =
                 Room
                     .databaseBuilder(context, ThreadDatabase::class.java, name)
-                    .addMigrations(ThreadDatabase.MIGRATION_1_2, ThreadDatabase.MIGRATION_2_3)
-                    .allowMainThreadQueries()
+                    .addMigrations(
+                        ThreadDatabase.MIGRATION_1_2,
+                        ThreadDatabase.MIGRATION_2_3,
+                        ThreadDatabase.MIGRATION_3_4,
+                    ).allowMainThreadQueries()
                     .build()
             try {
                 val db = database.openHelper.writableDatabase
@@ -198,6 +204,97 @@ class ThreadDatabaseMigrationTest {
                     ),
                 )
                 assertEquals("/tmp/photo-x.jpg", dao.pendingTurn("k2")?.imagePath)
+            } finally {
+                database.close()
+            }
+        }
+
+    @Test
+    fun `v3 database migrates to v4 keeping rows and adding the question columns`() =
+        runBlocking {
+            val context = ApplicationProvider.getApplicationContext<Context>()
+            val name = "migration-v3-test.db"
+            val file = context.getDatabasePath(name)
+            file.parentFile?.mkdirs()
+            context.deleteDatabase(name)
+            SQLiteDatabase.openOrCreateDatabase(file, null).use { db ->
+                db.execSQL(
+                    "CREATE TABLE `messages` (`seq` INTEGER NOT NULL, `type` TEXT NOT NULL, " +
+                        "`text` TEXT NOT NULL, `timestamp` TEXT NOT NULL, `clientKey` TEXT, " +
+                        "`reactionEmoji` TEXT, `reactionTargetSeq` INTEGER, `attachmentName` TEXT, " +
+                        "`attachmentMime` TEXT, PRIMARY KEY(`seq`))",
+                )
+                db.execSQL(
+                    "CREATE TABLE `pending_turns` (`idempotencyKey` TEXT NOT NULL, `text` TEXT NOT NULL, " +
+                        "`createdAt` TEXT NOT NULL, `status` TEXT NOT NULL, `jobId` TEXT, `error` TEXT, " +
+                        "`reactionEmoji` TEXT, `reactionTargetSeq` INTEGER, `imagePath` TEXT, " +
+                        "`imageName` TEXT, `imageMime` TEXT, PRIMARY KEY(`idempotencyKey`))",
+                )
+                db.execSQL(
+                    "CREATE TABLE `sync_state` (`id` INTEGER NOT NULL, `cursor` INTEGER NOT NULL, PRIMARY KEY(`id`))",
+                )
+                db.execSQL(
+                    "INSERT INTO messages (seq, type, text, timestamp) VALUES (3, 'reply', 'hello there', 't3')",
+                )
+                db.execSQL(
+                    "INSERT INTO messages (seq, type, text, timestamp, attachmentName, attachmentMime) " +
+                        "VALUES (5, 'user', '', 't5', 'photo-1.jpg', 'image/jpeg')",
+                )
+                db.execSQL("INSERT INTO sync_state (id, cursor) VALUES (1, 5)")
+                db.version = 3
+                assertEquals(2, count(db, "messages"))
+            }
+
+            val database =
+                Room
+                    .databaseBuilder(context, ThreadDatabase::class.java, name)
+                    .addMigrations(
+                        ThreadDatabase.MIGRATION_1_2,
+                        ThreadDatabase.MIGRATION_2_3,
+                        ThreadDatabase.MIGRATION_3_4,
+                    ).allowMainThreadQueries()
+                    .build()
+            try {
+                val db = database.openHelper.writableDatabase
+                assertEquals(2, count(db, "messages"))
+                db.query("PRAGMA integrity_check").use { cursor ->
+                    cursor.moveToFirst()
+                    assertEquals("ok", cursor.getString(0))
+                }
+                val dao = database.threadDao()
+                assertEquals("hello there", dao.message(3)?.text)
+                assertEquals("photo-1.jpg", dao.message(5)?.attachmentName)
+                assertNull(dao.message(3)?.questionId)
+                assertNull(dao.message(3)?.questionOptions)
+                assertNull(dao.latestQuestion())
+                assertEquals(5L, dao.cursor())
+
+                // The new columns are writable and queryable after the migration.
+                dao.upsertMessages(
+                    listOf(
+                        MessageEntity(
+                            seq = 6,
+                            type = "question",
+                            text = "Which repo?",
+                            timestamp = "t6",
+                            questionId = "msg-1",
+                            questionTitle = "Pick a repo",
+                            questionOptions =
+                                Questions.encode(
+                                    listOf(QuestionOption("Talk", "Talk"), QuestionOption("Other", "other")),
+                                ),
+                        ),
+                    ),
+                )
+                val question = dao.latestQuestion()!!
+                assertEquals("msg-1", question.questionId)
+                assertEquals("Pick a repo", question.questionTitle)
+                assertEquals(2, Questions.decode(question.questionOptions).size)
+
+                dao.setQuestionAnswer("msg-1", "Talk", AnswerState.SENT.name)
+                val answered = dao.latestQuestion()!!
+                assertEquals("Talk", answered.answeredValue)
+                assertEquals(AnswerState.SENT.name, answered.answerState)
             } finally {
                 database.close()
             }

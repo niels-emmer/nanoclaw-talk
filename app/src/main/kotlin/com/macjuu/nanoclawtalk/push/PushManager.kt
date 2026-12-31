@@ -168,7 +168,9 @@ class PushManager
             if (outcome != ReplyAnnouncer.Outcome.SPOKE) {
                 VoiceService.stopPlayback(context)
             }
-            notifier.notifyReply(syncFailed = false)
+            // A pending question replaces the opaque "new reply" notification with the question
+            // and its answer buttons.
+            notifier.notifyReply(syncFailed = false, question = repository.openQuestion())
             PushDiagnostics.update { it.copy(lastOutcome = outcome.label) }
         }
 

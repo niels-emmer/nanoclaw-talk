@@ -49,6 +49,10 @@ UnifiedPush.
   compressed on the device (≤ 1280 px JPEG, EXIF/GPS stripped) and sent with the current
   draft as an optional caption. The photo shows in the conversation as a bubble and is
   fetched back from your host on replay.
+- **Answer your agent's questions.** When your agent stops to ask something, the question
+  arrives as a card with up to four option buttons — and as a notification with the same
+  buttons, so you can answer without opening the app. Your agent picks the answer up and
+  carries on.
 - **Voice that stays on the phone.** Android's on-device `SpeechRecognizer` (live partials
   in the composer, VAD auto-stop, editable transcript before sending) and system
   `TextToSpeech` (Markdown stripped to prose, configurable speech rate, engine picker).

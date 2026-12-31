@@ -14,9 +14,12 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
+import com.macjuu.nanoclawtalk.data.AnswerState
 import com.macjuu.nanoclawtalk.data.ChatImage
 import com.macjuu.nanoclawtalk.data.ChatItem
+import com.macjuu.nanoclawtalk.data.ChatQuestion
 import com.macjuu.nanoclawtalk.data.PendingVisual
+import com.macjuu.nanoclawtalk.data.QuestionOption
 import com.macjuu.nanoclawtalk.data.Sender
 import com.macjuu.nanoclawtalk.data.SyncStatus
 import com.macjuu.nanoclawtalk.ui.theme.NanoClawTalkTheme
@@ -56,6 +59,7 @@ class ConversationScreenTest {
         onOpenDiagnostics: () -> Unit = {},
         onRetry: () -> Unit = {},
         onReact: (Long, String) -> Unit = { _, _ -> },
+        onAnswer: (String, String) -> Unit = { _, _ -> },
         onCameraClick: () -> Unit = {},
         imageLoader: suspend (ChatImage) -> ImageBitmap? = { null },
     ) {
@@ -70,6 +74,7 @@ class ConversationScreenTest {
                     onOrbClick = onOrbClick,
                     onRetry = onRetry,
                     onReact = onReact,
+                    onAnswer = onAnswer,
                     onCameraClick = onCameraClick,
                     imageLoader = imageLoader,
                 )
@@ -390,5 +395,71 @@ class ConversationScreenTest {
 
         compose.onNodeWithText("Set the server URL and access token in Settings to connect.").assertIsDisplayed()
         compose.onNodeWithText("On-device speech recognition is not available on this device.").assertIsDisplayed()
+    }
+
+    private fun questionItem(
+        answerState: AnswerState? = null,
+        answeredValue: String? = null,
+    ): ChatItem =
+        ChatItem(
+            key = "m-3",
+            sender = Sender.REPLY,
+            text = "Which repo should I look at?",
+            seq = 3,
+            timestamp = "2026-12-31T09:00:00Z",
+            question =
+                ChatQuestion(
+                    questionId = "msg-1",
+                    title = "Pick a repo",
+                    text = "Which repo should I look at?",
+                    options =
+                        listOf(
+                            QuestionOption("Talk", "talk-1"),
+                            QuestionOption("Other", "other-2"),
+                        ),
+                    answeredValue = answeredValue,
+                    answerState = answerState,
+                ),
+        )
+
+    @Test
+    fun `a question renders as a card and tapping an option reports the choice`() {
+        val answers = mutableListOf<Pair<String, String>>()
+        show(
+            ConversationUiState(items = listOf(ChatItem("m-2", Sender.USER, "hello", seq = 2), questionItem())),
+            onAnswer = { questionId, value -> answers.add(questionId to value) },
+        )
+
+        compose.onNodeWithText("PICK A REPO").assertIsDisplayed()
+        compose.onNodeWithText("Talk").assertIsEnabled().performClick()
+
+        assertEquals(listOf("msg-1" to "talk-1"), answers)
+        compose.onNodeWithText("Other").assertIsEnabled()
+    }
+
+    @Test
+    fun `an answered question locks the card on the chosen option`() {
+        show(
+            ConversationUiState(items = listOf(questionItem(answerState = AnswerState.SENT, answeredValue = "talk-1"))),
+        )
+
+        compose.onNodeWithText("Sent").assertIsDisplayed()
+        compose.onNodeWithText("Talk").assertIsNotEnabled()
+        compose.onNodeWithText("Other").assertIsNotEnabled()
+    }
+
+    @Test
+    fun `a failed answer is reported and the options are tappable again`() {
+        val answers = mutableListOf<Pair<String, String>>()
+        show(
+            ConversationUiState(
+                items = listOf(questionItem(answerState = AnswerState.FAILED, answeredValue = "talk-1")),
+            ),
+            onAnswer = { questionId, value -> answers.add(questionId to value) },
+        )
+
+        compose.onNodeWithText("Not sent — tap to try again").assertIsDisplayed()
+        compose.onNodeWithText("Talk").assertIsEnabled().performClick()
+        assertEquals(listOf("msg-1" to "talk-1"), answers)
     }
 }

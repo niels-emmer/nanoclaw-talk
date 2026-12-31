@@ -28,6 +28,11 @@
     <string name="reply_notification_retry">Nieuw antwoord — tik om opnieuw te proberen</string>
     <string name="reply_notification_stop">Stop met spreken</string>
 
+    <string name="question_notification_public">Er wacht een vraag — tik om te openen</string>
+    <string name="question_sending">Versturen…</string>
+    <string name="question_sent">Verzonden</string>
+    <string name="question_failed">Niet verstuurd — tik om het opnieuw te proberen</string>
+
     <string name="action_settings">Instellingen</string>
     <string name="action_diagnostics">Diagnostiek</string>
     <string name="action_back">Terug</string>

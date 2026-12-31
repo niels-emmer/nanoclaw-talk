@@ -253,6 +253,14 @@ class ConversationViewModel
             }
         }
 
+        /** Answer an agent question: the host resolves its pending ask and wakes the agent. */
+        fun answer(
+            questionId: String,
+            value: String,
+        ) {
+            viewModelScope.launch { repository.answer(questionId, value) }
+        }
+
         fun startListening() {
             val prefix = draft.value
             listeningPrefix = prefix

@@ -77,6 +77,29 @@ data class EventDto(
     val reaction: ReactionDto? = null,
     /** Set on a `user` event that carried an image; fetch the bytes by this event's seq. */
     val attachments: List<AttachmentDto> = emptyList(),
+    /** Set on a `question` event (the agent's ask_user_question card): its id, title, options. */
+    @SerialName("question_id") val questionId: String? = null,
+    val title: String? = null,
+    val options: List<QuestionOptionDto> = emptyList(),
+)
+
+/** One answer button of an agent question: the label shown and the value sent back. */
+@Serializable
+data class QuestionOptionDto(
+    val label: String,
+    val value: String,
+)
+
+/** The app's answer to an agent question (POST /webhook/mobile/answer). */
+@Serializable
+data class AnswerRequest(
+    @SerialName("question_id") val questionId: String,
+    val value: String,
+)
+
+@Serializable
+data class AnswerResponse(
+    val ok: Boolean = true,
 )
 
 @Serializable
@@ -196,6 +219,25 @@ class MobileApi(
                 header(HttpHeaders.Authorization, "Bearer $token")
                 contentType(ContentType.Application.Json)
                 setBody(PushRegistrationRequest(transport = "unifiedpush", endpoint = endpoint))
+            }
+        }
+
+    /**
+     * Answer an agent question (POST /webhook/mobile/answer): the host resolves its pending
+     * ask_user_question with this option value. 404 means the question is gone (answered
+     * elsewhere or expired) — the card is stale.
+     */
+    suspend fun answer(
+        baseUrl: String,
+        token: String,
+        questionId: String,
+        value: String,
+    ): ApiOutcome<AnswerResponse> =
+        execute {
+            http.post(baseUrl.trimEnd('/') + "/webhook/mobile/answer") {
+                header(HttpHeaders.Authorization, "Bearer $token")
+                contentType(ContentType.Application.Json)
+                setBody(AnswerRequest(questionId, value))
             }
         }
 

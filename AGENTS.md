@@ -151,6 +151,20 @@ bash scripts/check-readme.sh README.md            # README structure/link/placeh
   (base64). Echoed `user` events carry `attachments: [{name, mimeType}]` and allow empty text;
   photo bubbles resolve through `ChatImage.Local` (own file) or `ChatImage.Remote` (sent copy →
   cached download → `GET …/attachments?seq=&name=`). Room v3, `MIGRATION_2_3`.
+- **Questions are cards, not bubbles (D26)**: the agent's `ask_user_question` card
+  (messages_out, kind `chat-sdk`) becomes a `question` event (`question_id`, `title`,
+  `options` ≤ 4 with `label`/`value`). A delivered question pings at once
+  (`… asks a question — tap to open`) instead of through the idle-waiting notifier, because
+  the agent is blocked, not finishing. The app caches it on the message row
+  (`questionId`/`questionTitle`/`questionOptions` + local `answeredValue`/`answerState`,
+  Room v4, `MIGRATION_3_4`), renders `QuestionCard` instead of a bubble, and posts the pick
+  to `POST …/answer` (bearer; the host requires a pending question of this channel and a
+  value from its stored options, and refuses an id an approval row owns; `404` = gone, shown
+  as a failed answer). `ReplyNotifier` swaps the opaque reply notification for the question
+  plus one action per option through the unexported `AnswerReceiver` — the local exception
+  to opaque notifications, `VISIBILITY_PRIVATE` so the lock screen shows only "a question is
+  waiting"; the ntfy payload still says nothing more. An unanswered question is not a pending
+  turn and does not set the working indicator.
 - **The Room DB `thread.db` is excluded from backup** (cloud + device transfer) alongside the
   datastore; the server is the source of truth, so reinstall re-syncs from cursor 0.
 - **SpeechRecognizer is main-thread only** — `createOnDeviceSpeechRecognizer`, `startListening`,
@@ -190,7 +204,9 @@ bash scripts/check-readme.sh README.md            # README structure/link/placeh
   proxy — a new service on it must be added to the NPM Advanced config explicitly. Tasker is
   retired: `/webhook/tasker` is not whitelisted and the host's `TASKER_WEBHOOK_TOKEN` was
   removed (the adapter no longer registers).
-- **The ntfy ping stays opaque** — no reply text, no spoken summary in the payload.
+- **The ntfy ping stays opaque** — no reply text, no spoken summary in the payload (a question
+  ping says only that a question is waiting; the question itself is read from the synced
+  thread for the local notification).
 - **Idempotency key is stable across retries** (the same key re-sent must never duplicate a turn).
 - **Host limits**: text-only request body ≤ 64 KiB (413 above); with one image attachment the
   body may be ≤ 4 MiB (image ≤ 2 MiB decoded, jpeg/png, ≤ 4096 px a side, magic + header

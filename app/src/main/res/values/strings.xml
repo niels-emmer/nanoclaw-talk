@@ -34,6 +34,12 @@
     <string name="reply_notification_retry">New reply — tap to retry</string>
     <string name="reply_notification_stop">Stop speaking</string>
 
+    <!-- Agent question card (the agent's ask_user_question) -->
+    <string name="question_notification_public">A question is waiting — tap to open</string>
+    <string name="question_sending">Sending…</string>
+    <string name="question_sent">Sent</string>
+    <string name="question_failed">Not sent — tap to try again</string>
+
     <!-- Top bar actions -->
     <string name="action_settings">Settings</string>
     <string name="action_diagnostics">Diagnostics</string>

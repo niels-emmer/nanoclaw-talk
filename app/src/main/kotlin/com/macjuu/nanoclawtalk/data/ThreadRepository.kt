@@ -9,6 +9,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.time.Instant
@@ -52,6 +54,8 @@ data class ChatItem(
     val awaitingReply: Boolean = false,
     /** The photo on this bubble (optimistic local file or the host attachment); null = text only. */
     val image: ChatImage? = null,
+    /** Set on an agent question: the card with its options and this device's answer; never a bubble. */
+    val question: ChatQuestion? = null,
 )
 
 sealed interface SyncStatus {
@@ -107,6 +111,9 @@ class ThreadRepository
         private val _syncStatus = MutableStateFlow<SyncStatus>(SyncStatus.Idle)
         val syncStatus: StateFlow<SyncStatus> = _syncStatus.asStateFlow()
 
+        /** Serialises question answers: a second tap sees the first one's result, not a race. */
+        private val answerMutex = Mutex()
+
         val items: Flow<List<ChatItem>> =
             combine(dao.messages(), dao.pendingTurns()) { messages, pending ->
                 val serverKeys = messages.mapNotNull { it.clientKey }.toSet()
@@ -151,6 +158,7 @@ class ThreadRepository
                                     message.attachmentName?.let {
                                         ChatImage.Remote(message.seq, it, message.attachmentMime ?: IMAGE_JPEG)
                                     },
+                                question = questionOf(message),
                             )
                         }
                 val fromPending =
@@ -286,6 +294,80 @@ class ThreadRepository
             return key
         }
 
+        /**
+         * Answer an agent question: posts the chosen option value to the host, which resolves
+         * the agent's pending ask_user_question and wakes the container. The card shows the
+         * choice as sending, then sent — or failed (tap again). Returns whether the host took
+         * it (a 404 means the question is gone: already answered or expired). Serialised per
+         * repository: a second tap while the first is in flight waits and then finds the
+         * question already sent instead of posting again.
+         */
+        suspend fun answer(
+            questionId: String,
+            value: String,
+        ): Boolean =
+            answerMutex.withLock {
+                // Already accepted by the host: nothing left to send.
+                if (dao.question(questionId)?.answerState == AnswerState.SENT.name) return@withLock true
+                val settings = settingsRepository.settings.first()
+                val token = settingsRepository.token()
+                if (settings.activeBaseUrl.isBlank() || token.isNullOrBlank()) {
+                    dao.setQuestionAnswer(questionId, value, AnswerState.FAILED.name)
+                    _syncStatus.value = SyncStatus.NeedsSetup
+                    return@withLock false
+                }
+                dao.setQuestionAnswer(questionId, value, AnswerState.SENDING.name)
+                when (api.answer(settings.activeBaseUrl, token, questionId, value)) {
+                    is ApiOutcome.Success -> {
+                        dao.setQuestionAnswer(questionId, value, AnswerState.SENT.name)
+                        true
+                    }
+
+                    ApiOutcome.Unauthorized -> {
+                        dao.setQuestionAnswer(questionId, value, AnswerState.FAILED.name)
+                        _syncStatus.value = SyncStatus.AuthError
+                        false
+                    }
+
+                    else -> {
+                        dao.setQuestionAnswer(questionId, value, AnswerState.FAILED.name)
+                        false
+                    }
+                }
+            }
+
+        /**
+         * Answer from the notification: only when this is still the open question (the agent
+         * has not moved past it) and the value is one of its options. A stale tap is dropped
+         * without a request.
+         */
+        suspend fun answerIfOpen(
+            questionId: String,
+            value: String,
+        ): Boolean {
+            val open = openQuestion() ?: return false
+            if (open.questionId != questionId) return false
+            if (open.options.none { it.value == value }) return false
+            return answer(questionId, value)
+        }
+
+        /**
+         * The newest question the agent is still waiting on — not answered here and not yet
+         * passed by a later reply — for the push notification's answer buttons. Null when
+         * nothing is pending, the newest question was answered (SENT), or the agent has moved
+         * on (a newer event, i.e. a reply arrived without an answer from this device).
+         */
+        suspend fun openQuestion(): ChatQuestion? {
+            val row = dao.latestQuestion() ?: return null
+            if (row.answerState == AnswerState.SENT.name) return null
+            val question = questionOf(row) ?: return null
+            // An answer still being posted is ours to finish; anything else after the question
+            // means the agent moved on (a timeout, or an answer from another channel).
+            val inFlight = row.answerState == AnswerState.SENDING.name
+            if (!inFlight && (dao.newestSeq() ?: 0L) > row.seq) return null
+            return question
+        }
+
         /** Attempt one pending turn. Called by the worker; returns whether WorkManager should retry. */
         suspend fun processPendingTurn(key: String): ProcessResult {
             val turn = dao.pendingTurn(key) ?: return ProcessResult.DONE
@@ -378,6 +460,9 @@ class ThreadRepository
                 return false
             }
             _syncStatus.value = SyncStatus.Syncing
+            // An answer that was still sending when the process died can never complete: free
+            // the card so its options are tappable again.
+            dao.resetSendingAnswers()
             val baseUrl = settings.activeBaseUrl
             var cursor = dao.cursor() ?: 0L
             repeat(MAX_PAGES_PER_SYNC) {
@@ -498,8 +583,9 @@ class ThreadRepository
         private suspend fun applyEvents(events: List<EventDto>) {
             val messages =
                 events
-                    .filter { it.type == "user" || it.type == "reply" }
-                    .map { event ->
+                    .filter { it.type == "user" || it.type == "reply" || it.type == "question" }
+                    .mapNotNull { event ->
+                        if (event.type == "question") return@mapNotNull questionRow(event)
                         // A reaction event is cached too (as a `user` row with the reaction
                         // columns) so replay reconstructs the badge; the items flow keeps it
                         // out of the bubble list. Re-validate the echoed emoji against the
@@ -525,6 +611,7 @@ class ThreadRepository
                             reactionTargetSeq = reaction?.targetSeq,
                             attachmentName = attachment?.name,
                             attachmentMime = attachment?.let { it.mimeType.ifBlank { IMAGE_JPEG } },
+                            questionId = null,
                         )
                     }
             if (messages.isNotEmpty()) dao.upsertMessages(messages)
@@ -589,6 +676,44 @@ class ThreadRepository
 
         private fun visualFor(status: String): PendingVisual =
             if (status == PendingStatus.FAILED) PendingVisual.FAILED else PendingVisual.SENDING
+
+        /**
+         * Cache a `question` event: only a card with an id and at least one usable option is
+         * worth showing (the host caps the options at four; the app re-checks). A question row
+         * carries no text of its own beyond the question body.
+         */
+        private fun questionRow(event: EventDto): MessageEntity? {
+            val id = event.questionId?.takeIf { it.isNotBlank() } ?: return null
+            val options =
+                Questions.sanitize(
+                    event.options.map { QuestionOption(label = it.label, value = it.value) },
+                )
+            if (options.isEmpty()) return null
+            return MessageEntity(
+                seq = event.seq,
+                type = "question",
+                text = event.text,
+                timestamp = event.timestamp,
+                questionId = id,
+                questionTitle = event.title.orEmpty(),
+                questionOptions = Questions.encode(options),
+            )
+        }
+
+        /** The card view of a cached question row; null for any other message type. */
+        private fun questionOf(message: MessageEntity): ChatQuestion? {
+            val id = message.questionId ?: return null
+            val options = Questions.decode(message.questionOptions)
+            if (options.isEmpty()) return null
+            return ChatQuestion(
+                questionId = id,
+                title = message.questionTitle.orEmpty(),
+                text = message.text,
+                options = options,
+                answeredValue = message.answeredValue,
+                answerState = message.answerState?.let { raw -> AnswerState.entries.firstOrNull { it.name == raw } },
+            )
+        }
 
         /** ISO-8601 with or without fractional seconds: compare as instants, not as text. */
         private fun parsedInstant(raw: String): Instant = runCatching { Instant.parse(raw) }.getOrDefault(Instant.EPOCH)

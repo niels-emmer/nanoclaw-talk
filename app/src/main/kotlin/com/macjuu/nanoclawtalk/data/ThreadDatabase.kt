@@ -29,6 +29,13 @@ data class MessageEntity(
     val reactionTargetSeq: Long? = null,
     val attachmentName: String? = null,
     val attachmentMime: String? = null,
+    /** An agent question (type `question`): its id, title and JSON-encoded options. */
+    val questionId: String? = null,
+    val questionTitle: String? = null,
+    val questionOptions: String? = null,
+    /** The option value this device answered with, and how the answer went (AnswerState name). */
+    val answeredValue: String? = null,
+    val answerState: String? = null,
 )
 
 /**
@@ -93,6 +100,30 @@ interface ThreadDao {
     @Query("SELECT * FROM messages WHERE reactionTargetSeq = :targetSeq ORDER BY seq DESC LIMIT 1")
     suspend fun latestReactionEvent(targetSeq: Long): MessageEntity?
 
+    /** The newest question event (for the push notification's answer buttons), or null. */
+    @Query("SELECT * FROM messages WHERE type = 'question' ORDER BY seq DESC LIMIT 1")
+    suspend fun latestQuestion(): MessageEntity?
+
+    @Query("SELECT * FROM messages WHERE type = 'question' AND questionId = :questionId LIMIT 1")
+    suspend fun question(questionId: String): MessageEntity?
+
+    @Query("SELECT MAX(seq) FROM messages")
+    suspend fun newestSeq(): Long?
+
+    @Query(
+        "UPDATE messages SET answeredValue = :value, answerState = :state " +
+            "WHERE type = 'question' AND questionId = :questionId",
+    )
+    suspend fun setQuestionAnswer(
+        questionId: String,
+        value: String,
+        state: String,
+    )
+
+    /** Free a question whose answer was still in flight when the process died. */
+    @Query("UPDATE messages SET answerState = 'FAILED' WHERE type = 'question' AND answerState = 'SENDING'")
+    suspend fun resetSendingAnswers()
+
     @Query("SELECT * FROM pending_turns ORDER BY createdAt ASC")
     suspend fun pendingTurnsOnce(): List<PendingTurnEntity>
 
@@ -119,7 +150,7 @@ interface ThreadDao {
 
 @Database(
     entities = [MessageEntity::class, PendingTurnEntity::class, SyncStateEntity::class],
-    version = 3,
+    version = 4,
     exportSchema = false,
 )
 abstract class ThreadDatabase : RoomDatabase() {
@@ -146,6 +177,18 @@ abstract class ThreadDatabase : RoomDatabase() {
                     db.execSQL("ALTER TABLE pending_turns ADD COLUMN imagePath TEXT")
                     db.execSQL("ALTER TABLE pending_turns ADD COLUMN imageName TEXT")
                     db.execSQL("ALTER TABLE pending_turns ADD COLUMN imageMime TEXT")
+                }
+            }
+
+        /** v4 adds the question card columns; existing rows keep null (not a question). */
+        val MIGRATION_3_4: Migration =
+            object : Migration(3, 4) {
+                override fun migrate(db: SupportSQLiteDatabase) {
+                    db.execSQL("ALTER TABLE messages ADD COLUMN questionId TEXT")
+                    db.execSQL("ALTER TABLE messages ADD COLUMN questionTitle TEXT")
+                    db.execSQL("ALTER TABLE messages ADD COLUMN questionOptions TEXT")
+                    db.execSQL("ALTER TABLE messages ADD COLUMN answeredValue TEXT")
+                    db.execSQL("ALTER TABLE messages ADD COLUMN answerState TEXT")
                 }
             }
     }

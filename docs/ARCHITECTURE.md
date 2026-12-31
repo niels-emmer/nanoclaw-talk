@@ -68,9 +68,10 @@ component view.
   finish, with `showWhenLocked` + `turnScreenOn=false`; leaving the overlay cancels.
 - **Push (`push/`)** — `PushManager` (UnifiedPush registration + endpoint upload + wake
   handler), `PushServiceImpl` (internal connector sink), `ReplyAnnouncer` (single
-  `last_spoken_seq` owner), `ReplyNotifier` (opaque notification + Stop speaking action),
-  `StopSpeechReceiver`, `PushStateStore` (endpoint + last_spoken_seq), `PushDiagnostics`,
-  `TapToPlaySignal`, `PushEndpointValidation`.
+  `last_spoken_seq` owner), `ReplyNotifier` (opaque notification + Stop speaking action; the
+  question notification with its answer buttons), `StopSpeechReceiver`, `AnswerReceiver`
+  (an answer button → `ThreadRepository.answer`), `PushStateStore` (endpoint +
+  last_spoken_seq), `PushDiagnostics`, `TapToPlaySignal`, `PushEndpointValidation`.
 
 ## Transport contract
 
@@ -149,6 +150,21 @@ stops advancing and stores the cursor locally. The host's own ntfy ping is publi
 the agent's heartbeat goes stale after a delivered reply: one opaque ping per completed
 turn (`<assistant> replied — tap to open`, click URL `nanoclawtalk://open`).
 
+A `question` event is the agent's `ask_user_question` card (a `messages_out` row the
+container writes with kind `chat-sdk`), and the agent is blocked on its answer:
+
+```json
+{ "seq": 12, "type": "question", "text": "Which repo should I look at?", "timestamp": "…",
+  "question_id": "msg-…", "title": "Pick a repo",
+  "options": [ { "label": "Talk", "value": "Talk" }, { "label": "Other", "value": "other" } ] }
+```
+
+The host caps the options at four and normalises them (a bare string option uses the label as
+its value); a card with no usable option produces no event. A delivered question pings the
+phone at once — the agent is waiting, not finishing — with `<assistant> asks a question — tap
+to open`. The app skips a `question` event with no usable id or options, still advancing the
+cursor past it.
+
 The host-side routes are mounted on the existing webhook server (`WEBHOOK_PORT`, default
 3000) under `/webhook/mobile/*`. They are exposed two ways, and the app stores one base URL
 per method:
@@ -174,6 +190,21 @@ Returns the stored image bytes with the stored `Content-Type` (`200`), `400` for
 host refuses anything that is not a regular non-symlink file whose real path stays inside the
 session inbox and whose MIME is an allowed image type.
 
+**Answer a question** — `POST …/answer`
+
+```json
+{ "question_id": "msg-…", "value": "Talk" }
+```
+
+→ `202 { "ok": true }`. The host looks up the pending `ask_question` row, requires that it
+belongs to this channel and this platform and that `value` is one of its stored option
+values (`400` otherwise), then hands the answer to the same `onAction` path the chat-sdk
+bridge uses for its buttons — the interactive module writes the `question_response` system
+row into the session's inbound queue and wakes the container. `404` for an unknown,
+already-answered or other-channel question; `400` for a malformed body; `401` without the
+bearer token. A question answered on another channel (or timed out) answers `404` here, which
+the app shows as a failed answer on the card.
+
 ## Client behaviour
 
 - **Outbound queue** — unsent/submitted turns persist in Room (`thread.db`: `pending_turns`,
@@ -189,6 +220,13 @@ session inbox and whose MIME is an allowed image type.
   is a no-op; a failed reaction gets an error-outlined badge that taps to retry; an echoed
   reaction keeps "working…" up until the agent's reply arrives. Everything lives in
   `Reactions.kt` (allowlist, meanings, text).
+- **Questions (D26)** — a `question` event is a card in the conversation, not a bubble:
+  title, question body and one button per option (at most four). Tapping an option posts
+  `POST …/answer` and the card reports sending → sent, or not sent (tap again to retry,
+  which re-enables every option). The choice is cached on the question row
+  (`answeredValue`/`answerState`, Room v4 `MIGRATION_3_4`) so a replay after answering still
+  shows it; the newest question with no answer is what the push path offers as notification
+  actions. A question is not a pending turn and does not set the working indicator.
 - **Photos (D19)** — the composer has a camera button that launches the system camera into a
   cache file through the unexported `FileProvider` (no `CAMERA` permission is declared).
   `AndroidPhotoCompressor` re-encodes the capture with `ImageDecoder` to a JPEG of at most
@@ -227,7 +265,12 @@ session inbox and whose MIME is an allowed image type.
 - **Notifications** — the ntfy app shows the plain-topic notification; the app also registers
   a UnifiedPush endpoint (connector 3.3.6) for wake-and-speak, and handles the deep link
   (`nanoclawtalk://open`, `MainActivity` `singleTop` + VIEW intent filter), replaying the
-  cursor on resume (`LifecycleResumeEffect` in the conversation screen).
+  cursor on resume (`LifecycleResumeEffect` in the conversation screen). The app's own
+  notification is opaque for a reply (fixed text, Stop speaking), but for a pending question
+  it carries the question and one action per option, each a broadcast to the unexported
+  `AnswerReceiver` — answering needs no Activity. It is `VISIBILITY_PRIVATE`: while the phone
+  is locked the notification shows only a redacted "a question is waiting" version. The ntfy
+  payload itself stays opaque.
 - **HTTPS enforced by the platform** — `network_security_config.xml` disables cleartext
   except loopback; `usesCleartextTraffic="false"`.
 - **UI** — fixed brand palette in light and dark (no dynamic colour),
@@ -264,7 +307,10 @@ session inbox and whose MIME is an allowed image type.
 
 - **Watching the host** — the "working…" indicator is derived from the cached thread (a
   reply is awaited after a sent turn or a reaction), not from the telemetry dashboard.
-- **No approval surface**: approval prompts are handled on the host's other channels.
+- **Questions are the approval surface**: the agent's own `ask_user_question` cards reach the
+  phone (card + notification), and any host process that sends an `ask_question` to the mobile
+  channel becomes an answerable card here (D26). Other approval prompts still belong to the
+  host's other channels.
 - **Landing page** — `site/` is a static GitHub Pages page (no build step, no CDN) deployed by
   `.github/workflows/pages.yml` at <https://niels-emmer.github.io/nanoclaw-talk/>; its hero
   download button points at the latest GitHub release. README structure/link checks run in

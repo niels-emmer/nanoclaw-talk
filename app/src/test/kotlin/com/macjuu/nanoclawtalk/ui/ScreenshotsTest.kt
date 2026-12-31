@@ -24,7 +24,9 @@ import androidx.compose.ui.unit.Density
 import com.github.takahirom.roborazzi.captureRoboImage
 import com.macjuu.nanoclawtalk.data.ChatImage
 import com.macjuu.nanoclawtalk.data.ChatItem
+import com.macjuu.nanoclawtalk.data.ChatQuestion
 import com.macjuu.nanoclawtalk.data.PendingVisual
+import com.macjuu.nanoclawtalk.data.QuestionOption
 import com.macjuu.nanoclawtalk.data.Sender
 import com.macjuu.nanoclawtalk.data.SyncStatus
 import com.macjuu.nanoclawtalk.diagnostics.DiagnosticsFormatter
@@ -220,6 +222,42 @@ class ScreenshotsTest {
     @Test
     fun conversationPopulatedDark() =
         shoot("conversation-populated-dark", dark = true, content = conversation(populatedState()))
+
+    private val questionItem =
+        ChatItem(
+            "m-3",
+            Sender.REPLY,
+            "Which repo should I look at?",
+            seq = 3,
+            timestamp = "2026-12-27 09:41:30",
+            question =
+                ChatQuestion(
+                    questionId = "msg-1",
+                    title = "Pick a repo",
+                    text = "Which repo should I look at?",
+                    options =
+                        listOf(
+                            QuestionOption("Talk", "talk-1"),
+                            QuestionOption("Other", "other-2"),
+                        ),
+                ),
+        )
+
+    @Test
+    fun conversationQuestionLight() =
+        shoot(
+            "conversation-question-light",
+            dark = false,
+            content = conversation(populatedState().copy(items = listOf(populatedItems[0], questionItem))),
+        )
+
+    @Test
+    fun conversationQuestionDark() =
+        shoot(
+            "conversation-question-dark",
+            dark = true,
+            content = conversation(populatedState().copy(items = listOf(populatedItems[0], questionItem))),
+        )
 
     @Test
     fun conversationListeningLight() =

@@ -126,6 +126,11 @@
             android:name=".push.StopSpeechReceiver"
             android:exported="false" />
 
+        <!-- Answer buttons on the question notification (answer without opening the app). -->
+        <receiver
+            android:name=".push.AnswerReceiver"
+            android:exported="false" />
+
         <!--
           D19: the system camera app writes a photo into our cache through this FileProvider.
           Unexported; only the single camera-capture URI is granted, and the app declares no

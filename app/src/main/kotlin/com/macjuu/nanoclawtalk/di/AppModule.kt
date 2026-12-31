@@ -51,8 +51,11 @@ object AppModule {
     ): ThreadDatabase =
         Room
             .databaseBuilder(context, ThreadDatabase::class.java, "thread.db")
-            .addMigrations(ThreadDatabase.MIGRATION_1_2, ThreadDatabase.MIGRATION_2_3)
-            .build()
+            .addMigrations(
+                ThreadDatabase.MIGRATION_1_2,
+                ThreadDatabase.MIGRATION_2_3,
+                ThreadDatabase.MIGRATION_3_4,
+            ).build()
 
     @Provides
     @Singleton

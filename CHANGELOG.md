@@ -6,6 +6,20 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- **Agent questions.** When the agent stops to ask something (its `ask_user_question` card),
+  the phone gets a `question` event: a card in the conversation with up to four option
+  buttons, and — on the push wake — a notification carrying the question and one action per
+  option, answerable without opening the app. The answer is posted to the new
+  `POST /webhook/mobile/answer` route, which resolves the host's pending question through the
+  same `onAction` path the other channels' buttons use, so the agent continues where it
+  stopped. The card shows sending / sent / not sent (tap again to retry); the room schema
+  moves to v4 (`MIGRATION_3_4`). An old host simply never sends `question` events, and an old
+  app skips the unknown event type.
+- **A question ping.** A delivered ask_question pings the phone at once instead of waiting
+  for the agent to go idle, with its own opaque ntfy text (`… asks a question — tap to open`).
+
 ## [1.1.3] — 2026-12-31
 
 ### Fixed

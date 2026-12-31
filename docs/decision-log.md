@@ -406,3 +406,44 @@ the stack (app version, time, thread, exception chain — never message text or 
 posts a notification with the first 1500 characters; then the previous handler runs, so the
 process still stops as Android expects. The Downloads file is readable in the phone's Files
 app without storage permission.
+
+## D26 — Agent questions reach the phone as a card and notification buttons (2026-12-31)
+
+`ask_user_question` (the container's MCP tool) writes an `ask_question` card to
+`messages_out` and blocks the agent until a response lands in `messages_in`. Only the
+chat-sdk channels rendered it; the mobile thread got nothing, so an agent blocked on a
+question was invisible to a phone user. Now the mobile channel exposes the card:
+
+- **Host** (`src/channels/mobile.ts`): outbound reads include `chat-sdk` rows and
+  `parseQuestion` maps an `ask_question` card to a `question` event
+  (`text` = the question, `question_id`, `title`, ≤ 4 normalised `options` of
+  `{label, value}`). A delivered question pings at once — not through the idle-waiting
+  `CompletionNotifier`, because the agent is blocked, not finishing — with its own opaque
+  ntfy text (`… asks a question — tap to open`). `POST /webhook/mobile/answer
+  {question_id, value}` validates the pending `pending_questions` row (this channel, this
+  platform, `value` one of its stored option values) and calls `config.onAction(...)`, the
+  same path chat-sdk buttons use: the interactive module writes the `question_response`
+  system row and wakes the container.
+- **App**: a `question` event is cached as a message row with `questionId/questionTitle/
+  questionOptions` plus the local `answeredValue/answerState` (Room v4, `MIGRATION_3_4`),
+  rendered by `QuestionCard` as a card with one button per option (never a bubble) —
+  sending → sent, or not sent with every option tappable again. An unanswered question has
+  no pending turn and does not set the working indicator. `ReplyNotifier` replaces the
+  opaque reply notification with the question and one action per option, each a broadcast to
+  the unexported `AnswerReceiver`, so a locked phone can answer without opening the app.
+- *Accepted trade-off*: the local question notification carries the question and its option
+  labels — an intentional exception to the opaque-notification rule, because without the
+  labels there is nothing to answer. It is `VISIBILITY_PRIVATE` with a redacted public
+  version, so a locked screen shows only "A question is waiting — tap to open"; the ntfy
+  payload itself stays opaque (it only says a question is waiting).
+- *Hardening*: the host's `onAction` path is shared with approval cards, so the answer route
+  refuses an id that any approval table owns and accepts only a pending question of this
+  channel with one of its stored option values; the app's notification path re-checks the
+  question is still open and the value one of its options before posting, and a tap that
+  loses the race is dropped without a request.
+- *Rejected*: a new answer endpoint per option (chat-sdk button callbacks); rendering the
+  question as a plain reply bubble (the agent has no way to make it clickable); waking the
+  phone through the idle-waiting notifier (a blocked agent's heartbeat can stay fresh for
+  minutes, so the question would arrive late or not at all).
+- *Compatibility*: an old app skips the unknown event `type` and still advances its cursor;
+  an old host never sends `question` events, and the app simply shows none.

@@ -64,6 +64,7 @@ import com.macjuu.nanoclawtalk.ui.components.EmptyState
 import com.macjuu.nanoclawtalk.ui.components.MessageBubble
 import com.macjuu.nanoclawtalk.ui.components.MicOrb
 import com.macjuu.nanoclawtalk.ui.components.OrbState
+import com.macjuu.nanoclawtalk.ui.components.QuestionCard
 import com.macjuu.nanoclawtalk.ui.components.StatusCard
 import com.macjuu.nanoclawtalk.ui.components.StatusCardTone
 import com.macjuu.nanoclawtalk.ui.components.StatusTone
@@ -165,6 +166,7 @@ fun ConversationScreen(
         onOrbClick = onOrbClick,
         onRetry = viewModel::retryFailed,
         onReact = viewModel::react,
+        onAnswer = viewModel::answer,
         onCameraClick = onCameraClick,
         imageLoader = viewModel::loadImage,
     )
@@ -180,6 +182,7 @@ internal fun ConversationScreenContent(
     onOrbClick: () -> Unit,
     onRetry: () -> Unit,
     onReact: (Long, String) -> Unit = { _, _ -> },
+    onAnswer: (String, String) -> Unit = { _, _ -> },
     onCameraClick: () -> Unit = {},
     imageLoader: suspend (ChatImage) -> ImageBitmap? = { null },
     today: LocalDate = LocalDate.now(),
@@ -230,6 +233,7 @@ internal fun ConversationScreenContent(
                         working = state.working,
                         onRetry = onRetry,
                         onReact = onReact,
+                        onAnswer = onAnswer,
                         imageLoader = imageLoader,
                     )
                 }
@@ -259,6 +263,7 @@ private fun MessageList(
     working: Boolean,
     onRetry: () -> Unit,
     onReact: (Long, String) -> Unit,
+    onAnswer: (String, String) -> Unit,
     imageLoader: suspend (ChatImage) -> ImageBitmap?,
 ) {
     val listState = rememberLazyListState()
@@ -282,17 +287,27 @@ private fun MessageList(
 
                     is ChatRow.Message -> {
                         val item = row.item
-                        MessageBubble(
-                            item = item,
-                            onRetry = onRetry,
-                            timestampLabel = row.timeLabel,
-                            modifier = Modifier.animateItem(),
-                            onReact = { emoji ->
-                                val seq = item.seq
-                                if (seq != null && item.sender == Sender.REPLY) onReact(seq, emoji)
-                            },
-                            imageLoader = imageLoader,
-                        )
+                        val question = item.question
+                        if (question != null) {
+                            QuestionCard(
+                                question = question,
+                                onAnswer = { value -> onAnswer(question.questionId, value) },
+                                timestampLabel = row.timeLabel,
+                                modifier = Modifier.animateItem(),
+                            )
+                        } else {
+                            MessageBubble(
+                                item = item,
+                                onRetry = onRetry,
+                                timestampLabel = row.timeLabel,
+                                modifier = Modifier.animateItem(),
+                                onReact = { emoji ->
+                                    val seq = item.seq
+                                    if (seq != null && item.sender == Sender.REPLY) onReact(seq, emoji)
+                                },
+                                imageLoader = imageLoader,
+                            )
+                        }
                     }
                 }
             }
