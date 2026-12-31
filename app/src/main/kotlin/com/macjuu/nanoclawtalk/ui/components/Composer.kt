@@ -18,6 +18,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -44,6 +46,7 @@ fun Composer(
     modifier: Modifier = Modifier,
     orbEnabled: Boolean = true,
     onCameraClick: () -> Unit = {},
+    focusRequester: FocusRequester? = null,
 ) {
     val colors = AppTheme.colors
     val placeholder = stringResource(R.string.conversation_input_hint)
@@ -90,7 +93,13 @@ fun Composer(
                     Modifier
                         .weight(1f)
                         .padding(vertical = Spacing.md)
-                        .semantics { contentDescription = placeholder },
+                        .then(
+                            if (focusRequester != null) {
+                                Modifier.focusRequester(focusRequester)
+                            } else {
+                                Modifier
+                            },
+                        ).semantics { contentDescription = placeholder },
                 decorationBox = { innerTextField ->
                     Box(contentAlignment = Alignment.CenterStart) {
                         if (value.isEmpty()) {

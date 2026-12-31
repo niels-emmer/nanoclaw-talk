@@ -45,13 +45,16 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLocale
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -127,6 +130,10 @@ fun ConversationScreen(
     onOpenSettings: () -> Unit,
     onOpenDiagnostics: () -> Unit,
     viewModel: ConversationViewModel = hiltViewModel(),
+    focusComposer: Boolean = false,
+    onFocusComposerConsumed: () -> Unit = {},
+    openCamera: Boolean = false,
+    onOpenCameraConsumed: () -> Unit = {},
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     // Every return to the foreground (including a notification tap) replays the cursor;
@@ -177,6 +184,30 @@ fun ConversationScreen(
             Toast.makeText(context, R.string.conversation_camera_unavailable, Toast.LENGTH_SHORT).show()
         }
     }
+    // Hand-off from the PTT overlay: keyboard → the composer focused and the keyboard up;
+    // camera → the system camera, whose capture becomes a photo turn (D34).
+    val composerFocusRequester = remember { FocusRequester() }
+    val keyboard = LocalSoftwareKeyboardController.current
+    LaunchedEffect(focusComposer) {
+        if (focusComposer) {
+            if (!state.archived) {
+                withFrameNanos { }
+                try {
+                    composerFocusRequester.requestFocus()
+                    keyboard?.show()
+                } catch (_: IllegalStateException) {
+                    // The field is not attached (e.g. the screen switched away): nothing to focus.
+                }
+            }
+            onFocusComposerConsumed()
+        }
+    }
+    LaunchedEffect(openCamera) {
+        if (openCamera) {
+            onCameraClick()
+            onOpenCameraConsumed()
+        }
+    }
     ConversationScreenContent(
         state = state,
         onOpenSettings = onOpenSettings,
@@ -194,6 +225,7 @@ fun ConversationScreen(
         onNewSession = viewModel::newSession,
         onCompact = viewModel::compactContext,
         imageLoader = viewModel::loadImage,
+        composerFocusRequester = composerFocusRequester,
     )
 }
 
@@ -215,6 +247,7 @@ internal fun ConversationScreenContent(
     onNewSession: () -> Unit = {},
     onCompact: () -> Unit = {},
     imageLoader: suspend (ChatImage) -> ImageBitmap? = { null },
+    composerFocusRequester: FocusRequester? = null,
     today: LocalDate = LocalDate.now(),
     zone: ZoneId = ZoneId.systemDefault(),
     now: Instant = Instant.now(),
@@ -379,6 +412,7 @@ internal fun ConversationScreenContent(
                     onOrbClick = onOrbClick,
                     orbState = orbState,
                     onCameraClick = onCameraClick,
+                    focusRequester = composerFocusRequester,
                 )
             }
         }

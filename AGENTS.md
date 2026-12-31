@@ -11,9 +11,11 @@ on the reference host). Bring-your-own-host: configurable server URL + bearer to
 uses Android's **on-device** system STT/TTS. Transport is async (202 + cursor replay).
 Distribution: signed APK on GitHub Releases; Play Store is a later option.
 
-**NanoClaw Talk 1.0 is feature-complete** (scaffold, settings, diagnostics; async transport +
+**NanoClaw Talk 1.2 is feature-complete** (scaffold, settings, diagnostics; async transport +
 chat; voice; UI design system; hardware-key PTT + UnifiedPush wake-and-speak; ntfy prefill/test,
-voice controls, TTS engine picker, theme switcher; message reactions; photos).
+voice controls, TTS engine picker, theme switcher; message reactions; photos; questions,
+stop/cancel, share sheet, notification reply, unread count, quick nudges, search, state chip,
+sessions; PTT hand-off to keyboard and camera).
 Forward-looking items are in [`docs/ROADMAP.md`](docs/ROADMAP.md); the device check is
 [`docs/VERIFICATION.md`](docs/VERIFICATION.md). Architecture:
 [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md); visual system:
@@ -238,6 +240,13 @@ bash scripts/check-readme.sh README.md            # README structure/link/placeh
   state (`PttPhase.READY`) — do not give them instant capture. While locked, non-launcher
   intents are refused. `onStop` cancels a live recording; `onNewIntent` dismisses it.
   `showWhenLocked=true` + `turnScreenOn=false` (fallback: unlocked-only if One UI blocks mic).
+  **Hand-off buttons (D34)**: beside Stop while listening, small keyboard/camera icons
+  (`ic_keyboard`, `ic_camera`) start `MainActivity` with `nanoclawtalk://open?act=compose`
+  or `?act=camera` and cancel the overlay. `MainActivity` reads `act` from the open deep
+  link into `DeepLinkBus` (`composerFocus` / `cameraRequest` StateFlows); the root switches
+  to the conversation; `ConversationScreen` focuses the composer (`Composer.focusRequester`)
+  + shows the keyboard, or runs the existing `onCameraClick` capture → `sendPhoto`. These
+  links skip the tap-to-play request — only a plain `nanoclawtalk://open` tap plays.
 - **Push wake path**: start the `mediaPlayback` FGS synchronously in `PushManager.onPushMessage`
   (inside the distributor's ~5 s raise window), sync over the selected connection method for the short wakelock,
   speak via `ReplyAnnouncer`, post the opaque notification. Host route

@@ -1,7 +1,8 @@
 # Architecture
 
-> NanoClaw Talk 1.0 is a self-hosted Android client for a NanoClaw agent: async transport +
-> chat, on-device voice, hardware-key push-to-talk, wake-and-speak, settings, one-tap
+> NanoClaw Talk 1.2 is a self-hosted Android client for a NanoClaw agent: async transport +
+> chat, on-device voice, hardware-key push-to-talk, wake-and-speak, questions, stop/cancel,
+> search, nudges, state chip, sessions, share sheet, notification reply, settings, one-tap
 > reactions and photos. Forward-looking items live in [`ROADMAP.md`](ROADMAP.md); the
 > device check is [`VERIFICATION.md`](VERIFICATION.md). Decisions and rejected alternatives
 > are in [`decision-log.md`](decision-log.md); the visual system is in
@@ -37,7 +38,10 @@ component view.
 
 ### Components
 
-- **App (`:app`)** — single module. `settings/` owns the two host URLs and the selected
+- **App (`:app`)** — single module. `data/` holds `MobileApi`, the Room v5 database
+  (`thread.db`: messages, pending turns, sync cursors per session), `ThreadRepository`
+  (sync, cursor, outbox, photo queue), `Reactions`, `PhotoCompressor` and `AttachmentFiles`.
+  `settings/` owns the two host URLs and the selected
   connection method, the sealed access token, the appearance/voice preferences and the
   notification (ntfy) settings
   (`SettingsRepository`, `NtfyApi`, `SettingsViewModel`/`SettingsScreen`). `diagnostics/` renders the app/device facts and the share-sheet report. `ui/` holds
@@ -63,9 +67,14 @@ component view.
   locked.
 - **PTT (`ptt/`)** — `PttActivity` + `PttViewModel` + `PttScreen`: the hardware-key/shortcut/
   deep-link entry point (`com.macjuu.nanoclawtalk.action.PTT`, `nanoclawtalk://ptt`, the
-  **Talk** launcher alias, static `ptt` shortcut). Only the launcher entry auto-listens;
-  other entry points wait in a *Tap to talk* state. Listen → VAD auto-stop → auto-send →
-  finish, with `showWhenLocked` + `turnScreenOn=false`; leaving the overlay cancels.
+  **Talk** launcher alias, static `ptt` shortcut). Only the launcher-shaped entries (the
+  Talk alias and the static `ptt` shortcut) auto-listen; `action.PTT` and the deep link wait
+  in a *Tap to talk* state. Listen → VAD auto-stop → auto-send → finish, with `showWhenLocked` +
+  `turnScreenOn=false`; leaving the overlay cancels. While listening, two small buttons
+  beside Stop hand off without sending the transcript: keyboard opens `MainActivity` via
+  `nanoclawtalk://open?act=compose` (composer focused, keyboard up) and camera via
+  `?act=camera` (system camera → photo turn), handled by `DeepLinkBus` and the conversation
+  screen (D34).
 - **Push (`push/`)** — `PushManager` (UnifiedPush registration + endpoint upload + wake
   handler), `PushServiceImpl` (internal connector sink), `ReplyAnnouncer` (single
   `last_spoken_seq` owner), `ReplyNotifier` (opaque notification + Stop speaking action; the
@@ -277,8 +286,8 @@ not one of them); absent means the active session.
   scrolls the thread to that message. No schema change, no server call.
 - **State chip (D32)** — one muted monospace line under the top bar (`StateChip`):
   agent · model · `CTX n%` · relative last activity, loaded by `refreshHostState()` on each
-  successful resume and hidden while searching. Read-only: nothing on the chip changes host
-  state.
+  successful resume and hidden while searching or browsing sessions. Read-only: nothing on
+  the chip changes host state.
 - **Unread count (D31)** — `PushStateStore.last_seen_seq` advances when the conversation is
   on screen; the push wake hands `unreadReplyCount(replies, seen)` to `ReplyNotifier`, which
   sets the notification's number (launcher badge) and, above one, reads "%d new replies —

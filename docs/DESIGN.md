@@ -57,12 +57,14 @@ colour). Every screen is built from the tokens and components in `ui/theme` and 
 - **Diagnostics** — App / Voice / Report cards built from `DiagnosticsFormatter.sections`;
   monospace report block; Copy (snackbar confirmation) and Share.
 - **Shell** — `AnimatedContent` cross-fade between the three destinations, BackHandler on the
-  secondary screens, deep link `nanoclawtalk://open`, splash screen (brand mark on slate) and
-  adaptive icon (cyan `//` foreground, slate background, monochrome layer).
+  secondary screens, deep link `nanoclawtalk://open` (and `?act=compose` / `?act=camera` from
+  the PTT overlay), splash screen (brand mark on slate) and adaptive icon (shorter cyan `//`
+  foreground, `#15323D` teal-slate background, monochrome layer).
 - **PTT overlay** — `ptt/PttScreen.kt`: translucent dimmed scrim with a centred
-  card (wordmark, 48 dp ✕, `MicOrb`, live partial in a bordered field, Stop button, or the
-  permission ask / error phase). Tap outside or Back cancels; the screen stays dark when
-  triggered from the lock screen.
+  card (wordmark, 48 dp ✕, `MicOrb`, live partial in a bordered field, Stop button with two
+  44 dp tonal icon buttons beside it — keyboard = open the app with the composer focused,
+  camera = system camera → photo turn — or the permission ask / error phase). Tap outside or
+  Back cancels; the screen stays dark when triggered from the lock screen.
 
 ## Accessibility & i18n
 
@@ -71,6 +73,8 @@ colour). Every screen is built from the tokens and components in `ui/theme` and 
   photo "Photo"); copy and the four reaction actions exposed through the bubble's custom
   accessibility actions; status labels are text, not colour alone.
 - All UI copy lives in `values/strings.xml` and `values-nl/strings.xml`.
+- PTT overlay hand-off buttons: 44 dp `FilledTonalIconButton`s beside Stop, content
+  descriptions "Type instead" and "Take a photo".
 - fontScale 1.5 and 2.0 are part of the screenshot matrix; long titles ellipsize rather than
   clip.
 - The diagnostics **report** block stays English (it is a technical artefact shared as text);
@@ -80,9 +84,9 @@ colour). Every screen is built from the tokens and components in `ui/theme` and 
 
 - Tooling: `io.github.takahirom.roborazzi:roborazzi` + `-compose` 1.84.0 (Apache-2.0) under
   Robolectric 4.17 native graphics, Linux container only.
-- Goldens: 33 PNGs in `app/src/test/screenshots/` — conversation (empty, populated, listening,
-  failed, setup, working, reactions, photo, question light/dark, stopped, queued, search,
-  state, sessions, archived), Settings
+- Goldens: 35 PNGs in `app/src/test/screenshots/` — conversation (empty, populated, listening,
+  failed, setup, working, reactions light/dark, photo, question light/dark, stopped, queued,
+  search, state, sessions, archived, PTT overlay light), Settings
   (light, dark, full, token test, voice, public mode), Diagnostics (light, dark), PTT
   (listening light/dark, permission, error), fontScale 1.5 and 2.0, and the type scale. The
   directory is the authoritative list.
@@ -94,7 +98,8 @@ colour). Every screen is built from the tokens and components in `ui/theme` and 
   `build/outputs/roborazzi/goldens/` (copied back by the build script); copy them into
   `app/src/test/screenshots/` and review. Never record on macOS — the container is the
   reference renderer.
-- `docs/screenshots/` holds the selected references linked from the README.
+- `docs/screenshots/` holds the four hero images linked from the README (conversation dark,
+  reactions light, Talk overlay light, settings dark).
 
 ## Dependencies
 

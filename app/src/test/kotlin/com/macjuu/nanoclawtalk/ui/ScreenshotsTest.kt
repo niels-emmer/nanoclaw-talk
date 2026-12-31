@@ -480,6 +480,17 @@ class ScreenshotsTest {
             content = conversation(populatedState().copy(items = reactionItems)),
         )
 
+    @Test
+    fun conversationReactionsLight() =
+        shoot(
+            "conversation-reactions-light",
+            dark = false,
+            beforeCapture = {
+                compose.onNodeWithText("Tagged v0.4.0. I'll remind you at 16:00.").performTouchInput { longClick() }
+            },
+            content = conversation(populatedState().copy(items = reactionItems)),
+        )
+
     private val settingsState =
         SettingsUiState(
             serverUrl = "https://your-host.tailnet.ts.net/nanoclaw",
@@ -702,5 +713,28 @@ class ScreenshotsTest {
             "ptt-error-dark",
             dark = true,
             content = ptt(PttUiState(phase = PttPhase.ERROR, error = PttError.TOO_LONG)),
+        )
+
+    @Test
+    fun conversationPttLight() =
+        shoot(
+            "conversation-ptt-light",
+            dark = false,
+            content = {
+                Box(modifier = Modifier.fillMaxSize()) {
+                    val chat = conversation(populatedState())
+                    chat()
+                    PttScreenContent(
+                        state =
+                            PttUiState(
+                                phase = PttPhase.LISTENING,
+                                partial = "remind me to call the dentist at four",
+                            ),
+                        onAllowMicrophone = {},
+                        onStop = {},
+                        onCancel = {},
+                    )
+                }
+            },
         )
 }

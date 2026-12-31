@@ -53,6 +53,8 @@ class MainActivity : ComponentActivity() {
         requestNotificationPermissionIfNeeded()
         setContent {
             val themeMode by settingsRepository.themeMode.collectAsStateWithLifecycle(initialValue = ThemeMode.SYSTEM)
+            val focusComposer by deepLinkBus.composerFocus.collectAsStateWithLifecycle()
+            val openCamera by deepLinkBus.cameraRequest.collectAsStateWithLifecycle()
             val darkTheme =
                 when (themeMode) {
                     ThemeMode.SYSTEM -> isSystemInDarkTheme()
@@ -60,7 +62,13 @@ class MainActivity : ComponentActivity() {
                     ThemeMode.DARK -> true
                 }
             NanoClawTalkTheme(darkTheme = darkTheme) {
-                NanoClawTalkRoot(openConversationRequests = deepLinkBus.opens)
+                NanoClawTalkRoot(
+                    openConversationRequests = deepLinkBus.opens,
+                    focusComposer = focusComposer,
+                    onFocusComposerConsumed = deepLinkBus::consumeComposerFocus,
+                    openCamera = openCamera,
+                    onOpenCameraConsumed = deepLinkBus::consumeCamera,
+                )
             }
         }
     }
@@ -94,15 +102,22 @@ class MainActivity : ComponentActivity() {
 
     /**
      * `nanoclawtalk://open` (the ntfy ping's click URL) only asks for the conversation screen;
-     * a share-sheet send hands its content to the conversation and opens it.
+     * a share-sheet send hands its content to the conversation and opens it. The PTT overlay
+     * appends `?act=compose` (focus the composer) or `?act=camera` (start a photo turn).
      */
     private fun handleIntent(intent: Intent?) {
         val data = intent?.data
         if (intent?.action == Intent.ACTION_VIEW && data?.scheme == "nanoclawtalk" && data.host == "open") {
             deepLinkBus.openConversation()
-            // One-shot tap-to-play: speak the latest unspoken reply on the next resume when the
-            // push was missed or suppressed (silent mode).
-            tapToPlaySignal.request()
+            when (data.getQueryParameter("act")) {
+                "compose" -> deepLinkBus.requestComposerFocus()
+
+                "camera" -> deepLinkBus.requestCamera()
+
+                // One-shot tap-to-play: speak the latest unspoken reply on the next resume when
+                // the push was missed or suppressed (silent mode).
+                else -> tapToPlaySignal.request()
+            }
         }
         if (intent?.action == Intent.ACTION_SEND) handleShare(intent)
     }

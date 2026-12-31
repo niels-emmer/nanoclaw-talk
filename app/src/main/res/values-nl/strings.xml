@@ -165,6 +165,7 @@
     <string name="ptt_permission_body">NanoClaw Talk luistert op het toestel om je bericht te versturen. Audio verlaat de telefoon nooit, behalve als tekst naar je host.</string>
     <string name="ptt_permission_allow">Microfoon toestaan</string>
     <string name="ptt_cancel">Annuleren</string>
+    <string name="ptt_open_composer">Typ in plaats daarvan</string>
     <string name="ptt_listening_hint">Zeg wat je je agent wilt vertellen…</string>
     <string name="ptt_error_too_long">Dat bericht is te lang.</string>
     <string name="settings_section_notifications">Meldingen</string>

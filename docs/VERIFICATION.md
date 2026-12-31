@@ -36,7 +36,9 @@ beside each line. Longer-running reliability work is on the [roadmap](ROADMAP.md
 | 3.4 | Send a photo with a caption, then a captionless photo | The photo bubble shows the image (above the caption when present); the agent describes the image |
 | 3.5 | Send a photo while offline, then reconnect | One retry with the same key; delivered once |
 | 3.6 | Uninstall + reinstall, enter URL + token | History, reaction badges and photos replay from cursor 0 (photos fetched from the host) |
-| 3.7 | Open the static **Talk** shortcut (unlocked) | The overlay waits in *Tap to talk*; tapping the orb starts listening |
+| 3.7 | Open the static **Talk** shortcut while unlocked | The overlay listens immediately (a launcher-shaped entry); tapping the orb stops listening |
+| 3.8 | While the PTT overlay is listening, tap the keyboard icon beside Stop | The overlay closes without sending; the app opens on the conversation with the composer focused and the keyboard up |
+| 3.9 | While the PTT overlay is listening, tap the camera icon beside Stop | The overlay closes; the system camera opens; capturing sends a photo turn and the app shows it, cancelling returns to the app without sending |
 
 ## 4. State and recovery
 
@@ -92,6 +94,7 @@ beside each line. Longer-running reliability work is on the [roadmap](ROADMAP.md
 | 9.2 | Send a message and come back to the app | The chip refreshes (the age goes to `NOW`, the context percentage reflects the last turn) |
 | 9.3 | Open the overflow → Search | The chip is hidden while searching; the thread returns with the chip after closing |
 | 9.4 | Point the app at a host with no session yet | No chip line at all (the chip renders nothing until state arrives) |
+| 9.5 | Open overflow → **Sessions** | The state chip is hidden while the session panel is open and returns when the panel closes |
 
 ## 10. Sessions
 

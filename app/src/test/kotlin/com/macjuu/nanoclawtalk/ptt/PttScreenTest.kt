@@ -26,6 +26,8 @@ class PttScreenTest {
         onStop: () -> Unit = {},
         onCancel: () -> Unit = {},
         onStart: () -> Unit = {},
+        onOpenComposer: () -> Unit = {},
+        onTakePhoto: () -> Unit = {},
     ) {
         compose.setContent {
             NanoClawTalkTheme(darkTheme = false) {
@@ -35,6 +37,8 @@ class PttScreenTest {
                     onStop = onStop,
                     onCancel = onCancel,
                     onStart = onStart,
+                    onOpenComposer = onOpenComposer,
+                    onTakePhoto = onTakePhoto,
                 )
             }
         }
@@ -68,6 +72,23 @@ class PttScreenTest {
         compose.waitForIdle()
         assertEquals(1, stopped)
         assertEquals(1, cancelled)
+    }
+
+    @Test
+    fun `listening offers the keyboard and camera hand-off beside stop`() {
+        var typed = 0
+        var photo = 0
+        show(
+            PttUiState(phase = PttPhase.LISTENING, partial = "call the dentist"),
+            onOpenComposer = { typed++ },
+            onTakePhoto = { photo++ },
+        )
+
+        compose.onNodeWithContentDescription("Type instead").assertIsDisplayed().performClick()
+        compose.onNodeWithContentDescription("Take a photo").assertIsDisplayed().performClick()
+        compose.waitForIdle()
+        assertEquals(1, typed)
+        assertEquals(1, photo)
     }
 
     @Test

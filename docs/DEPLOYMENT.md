@@ -75,7 +75,9 @@ tailscale serve --bg --set-path=/nanoclaw http://127.0.0.1:3000
 The serve prefix is stripped before proxying, so the app's base URL is
 `https://your-host.tailnet.ts.net/nanoclaw` and the endpoints are
 `{base}/webhook/mobile/messages`, `{base}/webhook/mobile/events`,
-`{base}/webhook/mobile/attachments`, `{base}/webhook/mobile/push` and
+`{base}/webhook/mobile/attachments`, `{base}/webhook/mobile/answer`,
+`{base}/webhook/mobile/cancel`, `{base}/webhook/mobile/state`,
+`{base}/webhook/mobile/sessions`, `{base}/webhook/mobile/push` and
 `{base}/webhook/mobile/notifications`.
 
 ### 4. Public HTTPS route (optional)
@@ -152,6 +154,9 @@ the event cursor and idempotency keys are shared across the two.
      deep link open the same overlay in a *Tap to talk* state. While the keyguard is locked
      those explicit intents are refused — use the **Talk** launcher entry for lock-screen PTT.
    - The normal NanoClaw Talk icon opens the full app; **Talk** opens only the PTT overlay.
+     While it is listening, the keyboard button beside **Stop** opens the app with the
+     composer focused and the keyboard up; the camera button opens the camera and sends the
+     capture as a photo turn.
 4. **Lock screen**: PTT works with the screen locked and keeps it dark (`showWhenLocked` +
    `turnScreenOn=false`). If a vendor ROM blocks microphone capture over the keyguard,
    `PttActivity` still works unlocked.
