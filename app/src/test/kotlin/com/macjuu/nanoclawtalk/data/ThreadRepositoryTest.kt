@@ -5,6 +5,7 @@ import androidx.test.core.app.ApplicationProvider
 import com.macjuu.nanoclawtalk.settings.ConnectionMode
 import com.macjuu.nanoclawtalk.settings.SettingsRepository
 import com.macjuu.nanoclawtalk.settings.testSettingsRepository
+import com.macjuu.nanoclawtalk.ui.isWorking
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.MockRequestHandleScope
@@ -145,7 +146,13 @@ class ThreadRepositoryTest {
     ): suspend MockRequestHandleScope.(HttpRequestData) -> HttpResponseData =
         { request ->
             val path = request.url.encodedPath
-            if (path.endsWith("/webhook/mobile/messages")) {
+            if (path.endsWith("/webhook/mobile/sessions")) {
+                respond(
+                    content = """{"sessions":[]}""",
+                    status = HttpStatusCode.OK,
+                    headers = jsonHeaders(),
+                )
+            } else if (path.endsWith("/webhook/mobile/messages")) {
                 onRequest(request, bodyText(request.body))
                 respond(
                     content = """{"job_id":"mobile-1","cursor":0}""",
@@ -323,6 +330,14 @@ class ThreadRepositoryTest {
             assertEquals(ThreadRepository.ProcessResult.RETRY, repository.processPendingTurn(key))
             assertEquals(PendingStatus.QUEUED, dao.pendingTurn(key)?.status)
             assertTrue(repository.syncStatus.value is SyncStatus.Unreachable)
+            // The outbox is not a failure: the bubble reads as queued, and it keeps working.
+            assertEquals(
+                PendingVisual.QUEUED,
+                repository.items
+                    .first()
+                    .single()
+                    .pending,
+            )
 
             assertEquals(ThreadRepository.ProcessResult.DONE, repository.processPendingTurn(key))
             assertEquals(2, bodies.size)
@@ -383,25 +398,29 @@ class ThreadRepositoryTest {
             val asks = mutableListOf<Long>()
             val handler: suspend MockRequestHandleScope.(HttpRequestData) -> HttpResponseData =
                 { request ->
-                    val after = request.url.parameters["after"]?.toLongOrNull() ?: 0
-                    asks.add(after)
-                    val body =
-                        when (after) {
-                            0L -> {
-                                """{"events":[{"seq":2,"type":"user","text":"one","timestamp":"t2"}],""" +
-                                    """"next_cursor":2}"""
-                            }
+                    if (request.url.encodedPath.endsWith("/sessions")) {
+                        respond(content = """{"sessions":[]}""", status = HttpStatusCode.OK, headers = jsonHeaders())
+                    } else {
+                        val after = request.url.parameters["after"]?.toLongOrNull() ?: 0
+                        asks.add(after)
+                        val body =
+                            when (after) {
+                                0L -> {
+                                    """{"events":[{"seq":2,"type":"user","text":"one","timestamp":"t2"}],""" +
+                                        """"next_cursor":2}"""
+                                }
 
-                            2L -> {
-                                """{"events":[{"seq":3,"type":"reply","text":"two","timestamp":"t3"}],""" +
-                                    """"next_cursor":3}"""
-                            }
+                                2L -> {
+                                    """{"events":[{"seq":3,"type":"reply","text":"two","timestamp":"t3"}],""" +
+                                        """"next_cursor":3}"""
+                                }
 
-                            else -> {
-                                """{"events":[],"next_cursor":$after}"""
+                                else -> {
+                                    """{"events":[],"next_cursor":$after}"""
+                                }
                             }
-                        }
-                    respond(content = body, status = HttpStatusCode.OK, headers = jsonHeaders())
+                        respond(content = body, status = HttpStatusCode.OK, headers = jsonHeaders())
+                    }
                 }
             val repository = seededRepository(configuredSettings(), handler)
 
@@ -463,26 +482,30 @@ class ThreadRepositoryTest {
             val asks = mutableListOf<Long>()
             val handler: suspend MockRequestHandleScope.(HttpRequestData) -> HttpResponseData =
                 { request ->
-                    val after = request.url.parameters["after"]?.toLongOrNull() ?: 0
-                    asks.add(after)
-                    val body =
-                        when (after) {
-                            // next_cursor claims 5 although only seq 2 carried text (3 and 4 were skipped rows).
-                            0L -> {
-                                """{"events":[{"seq":2,"type":"user","text":"one","timestamp":"t2"}],""" +
-                                    """"next_cursor":5}"""
-                            }
+                    if (request.url.encodedPath.endsWith("/sessions")) {
+                        respond(content = """{"sessions":[]}""", status = HttpStatusCode.OK, headers = jsonHeaders())
+                    } else {
+                        val after = request.url.parameters["after"]?.toLongOrNull() ?: 0
+                        asks.add(after)
+                        val body =
+                            when (after) {
+                                // next_cursor claims 5 although only seq 2 carried text (3 and 4 were skipped rows).
+                                0L -> {
+                                    """{"events":[{"seq":2,"type":"user","text":"one","timestamp":"t2"}],""" +
+                                        """"next_cursor":5}"""
+                                }
 
-                            2L -> {
-                                """{"events":[{"seq":5,"type":"reply","text":"two","timestamp":"t5"}],""" +
-                                    """"next_cursor":5}"""
-                            }
+                                2L -> {
+                                    """{"events":[{"seq":5,"type":"reply","text":"two","timestamp":"t5"}],""" +
+                                        """"next_cursor":5}"""
+                                }
 
-                            else -> {
-                                """{"events":[],"next_cursor":$after}"""
+                                else -> {
+                                    """{"events":[],"next_cursor":$after}"""
+                                }
                             }
-                        }
-                    respond(content = body, status = HttpStatusCode.OK, headers = jsonHeaders())
+                        respond(content = body, status = HttpStatusCode.OK, headers = jsonHeaders())
+                    }
                 }
             val repository = seededRepository(configuredSettings(), handler)
 
@@ -1134,5 +1157,618 @@ class ThreadRepositoryTest {
                 }
             assertNull(repository.resolveImage(image))
             assertFalse(attachments.cacheFile(4, "photo-9.jpg")!!.exists())
+        }
+
+    private val questionPage =
+        """{"events":[
+            {"seq":2,"type":"user","text":"hello","timestamp":"t2"},
+            {"seq":3,"type":"question","text":"Which repo should I look at?","timestamp":"t3",
+             "question_id":"msg-1","title":"Pick a repo",
+             "options":[{"label":"Talk","value":"talk-1"},{"label":"Other","value":"other-2"}]}
+        ],"next_cursor":3}"""
+
+    /** A host that accepts the answer (202) and returns the events page; records the answer body. */
+    private fun answeringHost(
+        answers: MutableList<String>,
+        status: HttpStatusCode = HttpStatusCode.Accepted,
+    ): suspend MockRequestHandleScope.(HttpRequestData) -> HttpResponseData =
+        { request ->
+            val path = request.url.encodedPath
+            when {
+                path.endsWith("/answer") -> {
+                    answers.add(bodyText(request.body))
+                    respond(
+                        content = if (status == HttpStatusCode.Accepted) """{"ok":true}""" else "",
+                        status = status,
+                        headers = jsonHeaders(),
+                    )
+                }
+
+                path.endsWith("/events") -> {
+                    val after = request.url.parameters["after"]?.toLongOrNull() ?: 0
+                    respond(
+                        content = if (after == 0L) questionPage else """{"events":[],"next_cursor":$after}""",
+                        status = HttpStatusCode.OK,
+                        headers = jsonHeaders(),
+                    )
+                }
+
+                else -> {
+                    respond(content = "", status = HttpStatusCode.NotFound)
+                }
+            }
+        }
+
+    @Test
+    fun `a question event is cached as a card with its options and never as a bubble`() =
+        runBlocking {
+            val repository = seededRepository(configuredSettings(), answeringHost(mutableListOf()))
+
+            assertTrue(repository.sync())
+
+            val items = repository.items.first()
+            assertEquals(2, items.size)
+            assertEquals(Sender.USER, items[0].sender)
+            val question = items[1].question!!
+            assertEquals("msg-1", question.questionId)
+            assertEquals("Pick a repo", question.title)
+            assertEquals("Which repo should I look at?", question.text)
+            assertEquals(listOf("Talk", "Other"), question.options.map { it.label })
+            assertEquals(listOf("talk-1", "other-2"), question.options.map { it.value })
+            assertNull(question.answeredValue)
+            assertNull(question.answerState)
+            // A question means the agent is waiting on us, not that a reply is still coming.
+            assertFalse(isWorking(items))
+        }
+
+    @Test
+    fun `a question event without usable options is skipped, leaving the cursor advanced`() =
+        runBlocking {
+            val page =
+                """{"events":[
+                    {"seq":3,"type":"question","text":"Which?","timestamp":"t3","question_id":"msg-1",
+                     "title":"Pick","options":[]},
+                    {"seq":4,"type":"reply","text":"hi back","timestamp":"t4"}
+                ],"next_cursor":4}"""
+            val repository = seededRepository(configuredSettings(), scriptedHost(listOf(page)))
+
+            assertTrue(repository.sync())
+
+            val items = repository.items.first()
+            assertEquals(listOf("hi back"), items.map { it.text })
+            assertNull(items.single().question)
+            assertEquals(4L, dao.cursor())
+        }
+
+    @Test
+    fun `answering a question posts the option value and marks the card sent`() =
+        runBlocking {
+            val answers = mutableListOf<String>()
+            val repository = seededRepository(configuredSettings(), answeringHost(answers))
+            repository.sync()
+
+            assertTrue(repository.answer("msg-1", "talk-1"))
+
+            assertEquals(1, answers.size)
+            assertEquals("""{"question_id":"msg-1","value":"talk-1"}""", answers.single())
+            val question = repository.items.first()[1].question!!
+            assertEquals("talk-1", question.answeredValue)
+            assertEquals(AnswerState.SENT, question.answerState)
+            assertEquals("talk-1", dao.latestQuestion()?.answeredValue)
+            // Answered: no longer offered by the notification path.
+            assertNull(repository.openQuestion())
+        }
+
+    @Test
+    fun `a rejected answer leaves the card failed so it can be tapped again`() =
+        runBlocking {
+            val answers = mutableListOf<String>()
+            val repository =
+                seededRepository(configuredSettings(), answeringHost(answers, HttpStatusCode.NotFound))
+            repository.sync()
+
+            assertFalse(repository.answer("msg-1", "talk-1"))
+
+            val question =
+                repository.items
+                    .first()
+                    .last()
+                    .question!!
+            assertEquals("talk-1", question.answeredValue)
+            assertEquals(AnswerState.FAILED, question.answerState)
+        }
+
+    @Test
+    fun `a question with no credentials fails without calling the host`() =
+        runBlocking {
+            val answers = mutableListOf<String>()
+            val repository = seededRepository(settingsRepository(), answeringHost(answers))
+
+            assertFalse(repository.answer("msg-1", "talk-1"))
+
+            assertTrue(answers.isEmpty())
+            assertEquals(SyncStatus.NeedsSetup, repository.syncStatus.value)
+        }
+
+    @Test
+    fun `openQuestion offers the newest unanswered question only while it is still live`() =
+        runBlocking {
+            val repository = seededRepository(configuredSettings(), answeringHost(mutableListOf()))
+            repository.sync()
+
+            val open = repository.openQuestion()!!
+            assertEquals("msg-1", open.questionId)
+            assertEquals(2, open.options.size)
+
+            // A reply after the question means the agent moved on (timeout, or answered elsewhere).
+            dao.upsertMessages(
+                listOf(MessageEntity(seq = 4, type = "reply", text = "never mind", timestamp = "t4")),
+            )
+            assertNull(repository.openQuestion())
+        }
+
+    @Test
+    fun `answering twice posts once and the second tap is a no-op`() =
+        runBlocking {
+            val answers = mutableListOf<String>()
+            val repository = seededRepository(configuredSettings(), answeringHost(answers))
+            repository.sync()
+
+            assertTrue(repository.answer("msg-1", "talk-1"))
+            assertTrue(repository.answer("msg-1", "talk-1"))
+
+            assertEquals(1, answers.size)
+            assertEquals(
+                AnswerState.SENT,
+                repository.items
+                    .first()[1]
+                    .question
+                    ?.answerState,
+            )
+        }
+
+    @Test
+    fun `answerIfOpen drops a stale notification tap without a request`() =
+        runBlocking {
+            val answers = mutableListOf<String>()
+            val repository = seededRepository(configuredSettings(), answeringHost(answers))
+            repository.sync()
+
+            // The agent moved on: the notification's buttons must not resolve anything now.
+            dao.upsertMessages(
+                listOf(MessageEntity(seq = 4, type = "reply", text = "never mind", timestamp = "t4")),
+            )
+            assertFalse(repository.answerIfOpen("msg-1", "talk-1"))
+            assertTrue(answers.isEmpty())
+        }
+
+    @Test
+    fun `answerIfOpen refuses a value that is not one of the question's options`() =
+        runBlocking {
+            val answers = mutableListOf<String>()
+            val repository = seededRepository(configuredSettings(), answeringHost(answers))
+            repository.sync()
+
+            assertFalse(repository.answerIfOpen("msg-1", "not-an-option"))
+            assertTrue(answers.isEmpty())
+            assertEquals("msg-1", repository.openQuestion()?.questionId)
+        }
+
+    @Test
+    fun `a status event ends a waiting turn on a stopped notice`() =
+        runBlocking {
+            val page =
+                """{"events":[
+                    {"seq":2,"type":"user","text":"hello","timestamp":"t2"},
+                    {"seq":3,"type":"status","state":"cancelled","timestamp":"t3"}
+                ],"next_cursor":3}"""
+            val repository = seededRepository(configuredSettings(), scriptedHost(listOf(page)))
+
+            assertTrue(repository.sync())
+
+            val items = repository.items.first()
+            assertEquals(2, items.size)
+            assertEquals("cancelled", items[1].notice)
+            assertEquals("", items[1].text)
+            assertFalse(isWorking(items))
+        }
+
+    @Test
+    fun `cancel asks the host to stop the turn and syncs the stopped notice`() =
+        runBlocking {
+            var cancelCalls = 0
+            val handler: suspend MockRequestHandleScope.(HttpRequestData) -> HttpResponseData =
+                { request ->
+                    when {
+                        request.url.encodedPath.endsWith("/cancel") -> {
+                            cancelCalls += 1
+                            respond(
+                                content = """{"cancelled":true}""",
+                                status = HttpStatusCode.Accepted,
+                                headers = jsonHeaders(),
+                            )
+                        }
+
+                        request.url.encodedPath.endsWith("/events") -> {
+                            val after = request.url.parameters["after"]?.toLongOrNull() ?: 0
+                            val body =
+                                when {
+                                    after == 0L -> {
+                                        """{"events":[{"seq":2,"type":"user","text":"hello","timestamp":"t2"}],"next_cursor":2}"""
+                                    }
+
+                                    // The status page exists only once the host was asked to cancel.
+                                    after == 2L && cancelCalls > 0 -> {
+                                        """{"events":[{"seq":3,"type":"status","state":"cancelled","timestamp":"t3"}],"next_cursor":3}"""
+                                    }
+
+                                    else -> {
+                                        """{"events":[],"next_cursor":$after}"""
+                                    }
+                                }
+                            respond(content = body, status = HttpStatusCode.OK, headers = jsonHeaders())
+                        }
+
+                        else -> {
+                            respond(content = "", status = HttpStatusCode.NotFound)
+                        }
+                    }
+                }
+            val repository = seededRepository(configuredSettings(), handler)
+            repository.sync()
+            assertTrue(isWorking(repository.items.first()))
+
+            assertTrue(repository.cancel())
+
+            assertEquals(1, cancelCalls)
+            assertFalse(isWorking(repository.items.first()))
+            assertEquals(
+                "cancelled",
+                repository.items
+                    .first()
+                    .last()
+                    .notice,
+            )
+        }
+
+    @Test
+    fun `cancel reports false when the host had nothing running`() =
+        runBlocking {
+            val handler: suspend MockRequestHandleScope.(HttpRequestData) -> HttpResponseData =
+                { request ->
+                    if (request.url.encodedPath.endsWith("/cancel")) {
+                        respond(
+                            content = """{"cancelled":false}""",
+                            status = HttpStatusCode.Accepted,
+                            headers = jsonHeaders(),
+                        )
+                    } else {
+                        respond(
+                            content = """{"events":[],"next_cursor":0}""",
+                            status = HttpStatusCode.OK,
+                            headers = jsonHeaders(),
+                        )
+                    }
+                }
+            val repository = seededRepository(configuredSettings(), handler)
+
+            assertFalse(repository.cancel())
+        }
+
+    @Test
+    fun `refreshHostState loads the read-only state and keeps the last one when unreachable`() =
+        runBlocking {
+            var fail = false
+            val handler: suspend MockRequestHandleScope.(HttpRequestData) -> HttpResponseData =
+                { request ->
+                    assertTrue(request.url.encodedPath.endsWith("/webhook/mobile/state"))
+                    if (fail) {
+                        respond(content = """{"error":"boom"}""", status = HttpStatusCode.InternalServerError)
+                    } else {
+                        respond(
+                            content =
+                                """{"session_id":"sess-1","agent":"Marvin","provider":"anthropic",""" +
+                                    """"model":"claude-sonnet-4-5-20250929","context_tokens":24000,""" +
+                                    """"context_max":200000,"context_percent":12,"container":"idle",""" +
+                                    """"last_active":"2026-12-31T09:58:00.000Z"}""",
+                            status = HttpStatusCode.OK,
+                            headers = jsonHeaders(),
+                        )
+                    }
+                }
+            val repository = seededRepository(configuredSettings(), handler)
+            assertNull(repository.hostState.value)
+
+            repository.refreshHostState()
+            val state = repository.hostState.value!!
+            assertEquals("Marvin", state.agent)
+            assertEquals("claude-sonnet-4-5-20250929", state.model)
+            assertEquals(12, state.contextPercent)
+            assertEquals("2026-12-31T09:58:00.000Z", state.lastActive)
+
+            // A failed refresh leaves the last known state in place.
+            fail = true
+            repository.refreshHostState()
+            assertEquals(state, repository.hostState.value)
+        }
+
+    @Test
+    fun `refreshSessions lists the host sessions and adopts cached rows onto the active one`() =
+        runBlocking {
+            val handler: suspend MockRequestHandleScope.(HttpRequestData) -> HttpResponseData =
+                { request ->
+                    assertTrue(request.url.encodedPath.endsWith("/webhook/mobile/sessions"))
+                    respond(
+                        content =
+                            """{"sessions":[""" +
+                                """{"id":"sess-2","created_at":"2026-12-31T10:00:00Z","active":true},""" +
+                                """{"id":"sess-1","created_at":"2026-12-27T09:00:00Z","active":false}]}""",
+                        status = HttpStatusCode.OK,
+                        headers = jsonHeaders(),
+                    )
+                }
+            val repository = seededRepository(configuredSettings(), handler)
+            // Rows cached before any session id was known (a v4 database, an offline turn).
+            dao.upsertMessages(listOf(MessageEntity(3, "reply", "hello there", "t3")))
+            dao.setCursor(SyncStateEntity(cursor = 3))
+
+            assertTrue(repository.refreshSessions())
+
+            assertEquals(listOf("sess-2", "sess-1"), repository.sessions.value.map { it.id })
+            assertEquals(
+                "sess-2",
+                repository.sessions.value
+                    .first { it.active }
+                    .id,
+            )
+            assertEquals("hello there", dao.message(3, "sess-2")?.text)
+            assertNull(dao.message(3, ""))
+            assertEquals(3L, dao.cursor("sess-2"))
+            assertNull(dao.cursor(""))
+            assertEquals(
+                "hello there",
+                repository.items
+                    .first()
+                    .single()
+                    .text,
+            )
+        }
+
+    @Test
+    fun `a selected session syncs with its own cursor and the active one keeps its own`() =
+        runBlocking {
+            val requested = mutableListOf<Pair<String?, Long>>()
+            val handler: suspend MockRequestHandleScope.(HttpRequestData) -> HttpResponseData =
+                { request ->
+                    val path = request.url.encodedPath
+                    when {
+                        path.endsWith("/sessions") -> {
+                            respond(
+                                content =
+                                    """{"sessions":[""" +
+                                        """{"id":"sess-2","created_at":"2026-12-31T10:00:00Z","active":true},""" +
+                                        """{"id":"sess-1","created_at":"2026-12-27T09:00:00Z","active":false}]}""",
+                                status = HttpStatusCode.OK,
+                                headers = jsonHeaders(),
+                            )
+                        }
+
+                        path.endsWith("/events") -> {
+                            val session = request.url.parameters["session"]
+                            val after = request.url.parameters["after"]?.toLongOrNull() ?: 0L
+                            requested.add(session to after)
+                            val page =
+                                if (session == "sess-1" && after == 0L) {
+                                    """{"events":[
+                                        {"seq":2,"type":"reply","text":"old thread","timestamp":"t2"}
+                                    ],"next_cursor":2}"""
+                                } else if (session == "sess-2" && after == 0L) {
+                                    """{"events":[
+                                        {"seq":4,"type":"reply","text":"live thread","timestamp":"t4"}
+                                    ],"next_cursor":4}"""
+                                } else {
+                                    """{"events":[],"next_cursor":$after}"""
+                                }
+                            respond(content = page, status = HttpStatusCode.OK, headers = jsonHeaders())
+                        }
+
+                        else -> {
+                            respond(
+                                content = """{"events":[],"next_cursor":0}""",
+                                status = HttpStatusCode.OK,
+                                headers = jsonHeaders(),
+                            )
+                        }
+                    }
+                }
+            val settings = configuredSettings()
+            val repository = seededRepository(settings, handler)
+            repository.refreshSessions()
+            assertTrue(repository.sync())
+            assertEquals(listOf("live thread"), repository.items.first().map { it.text })
+
+            repository.selectSession("sess-1")
+            assertEquals(listOf("old thread"), repository.items.first().map { it.text })
+            assertEquals(2L, dao.cursor("sess-1"))
+            assertEquals(4L, dao.cursor("sess-2"))
+            assertTrue(requested.contains("sess-1" to 0L))
+            assertTrue(requested.contains("sess-2" to 4L))
+
+            // Back to the active session: its cache and cursor are still there.
+            repository.selectSession(null)
+            assertEquals(listOf("live thread"), repository.items.first().map { it.text })
+            assertNull(settings.selectedSessionId.first())
+        }
+
+    @Test
+    fun `a submit carries the active session id, and newSession follows the fresh one`() =
+        runBlocking {
+            val bodies = mutableListOf<String>()
+            var created = false
+            val handler: suspend MockRequestHandleScope.(HttpRequestData) -> HttpResponseData =
+                { request ->
+                    val path = request.url.encodedPath
+                    when {
+                        path.endsWith("/messages") -> {
+                            bodies.add(bodyText(request.body))
+                            respond(
+                                content = """{"job_id":"mobile-1","cursor":0}""",
+                                status = HttpStatusCode.Accepted,
+                                headers = jsonHeaders(),
+                            )
+                        }
+
+                        path.endsWith("/sessions") && request.method.value == "POST" -> {
+                            created = true
+                            respond(
+                                content =
+                                    """{"session":{"id":"sess-2","created_at":"2026-12-31T10:00:00Z","active":true}}""",
+                                status = HttpStatusCode.Created,
+                                headers = jsonHeaders(),
+                            )
+                        }
+
+                        path.endsWith("/sessions") -> {
+                            val sessions =
+                                if (created) {
+                                    """{"id":"sess-2","created_at":"2026-12-31T10:00:00Z","active":true},""" +
+                                        """{"id":"sess-1","created_at":"2026-12-27T09:00:00Z","active":false}"""
+                                } else {
+                                    """{"id":"sess-1","created_at":"2026-12-27T09:00:00Z","active":true}"""
+                                }
+                            respond(
+                                content = """{"sessions":[$sessions]}""",
+                                status = HttpStatusCode.OK,
+                                headers = jsonHeaders(),
+                            )
+                        }
+
+                        path.endsWith("/state") -> {
+                            respond(
+                                content = """{"session_id":"sess-2","agent":"Marvin"}""",
+                                status = HttpStatusCode.OK,
+                                headers = jsonHeaders(),
+                            )
+                        }
+
+                        else -> {
+                            respond(
+                                content = """{"events":[],"next_cursor":0}""",
+                                status = HttpStatusCode.OK,
+                                headers = jsonHeaders(),
+                            )
+                        }
+                    }
+                }
+            val settings = configuredSettings()
+            val repository = seededRepository(settings, handler)
+            repository.refreshSessions()
+            val key = repository.send("hello live")!!
+            assertEquals("sess-1", dao.pendingTurn(key)?.sessionId)
+            assertEquals(ThreadRepository.ProcessResult.DONE, repository.processPendingTurn(key))
+            assertTrue(bodies.single().contains("\"session_id\":\"sess-1\""))
+
+            assertTrue(repository.newSession())
+            assertEquals(
+                "sess-2",
+                repository.sessions.value
+                    .first { it.active }
+                    .id,
+            )
+            assertEquals(listOf("sess-2", "sess-1"), repository.sessions.value.map { it.id })
+            assertNull(settings.selectedSessionId.first())
+            val after = repository.send("on the new session")!!
+            assertEquals("sess-2", dao.pendingTurn(after)?.sessionId)
+        }
+
+    @Test
+    fun `a 409 submit marks the turn ended by its session and never retries it`() =
+        runBlocking {
+            val handler: suspend MockRequestHandleScope.(HttpRequestData) -> HttpResponseData =
+                { request ->
+                    if (request.url.encodedPath.endsWith("/messages")) {
+                        respond(
+                            content = """{"error":"session closed"}""",
+                            status = HttpStatusCode.Conflict,
+                            headers = jsonHeaders(),
+                        )
+                    } else {
+                        respond(
+                            content = """{"events":[],"next_cursor":0}""",
+                            status = HttpStatusCode.OK,
+                            headers = jsonHeaders(),
+                        )
+                    }
+                }
+            val repository = seededRepository(configuredSettings(), handler)
+            val key = repository.send("too late")!!
+
+            assertEquals(ThreadRepository.ProcessResult.PERMANENT, repository.processPendingTurn(key))
+            assertEquals(PendingStatus.FAILED, dao.pendingTurn(key)?.status)
+            assertEquals(
+                PendingVisual.ENDED,
+                repository.items
+                    .first()
+                    .single()
+                    .pending,
+            )
+
+            repository.retryFailed()
+            assertEquals(PendingStatus.FAILED, dao.pendingTurn(key)?.status)
+            assertTrue(scheduler.calls.none { it.replace })
+        }
+
+    @Test
+    fun `an archived session is read-only for reactions and its dispatch goes to the active one`() =
+        runBlocking {
+            val handler: suspend MockRequestHandleScope.(HttpRequestData) -> HttpResponseData =
+                { request ->
+                    when {
+                        request.url.encodedPath.endsWith("/sessions") -> {
+                            respond(
+                                content =
+                                    """{"sessions":[""" +
+                                        """{"id":"sess-2","created_at":"2026-12-31T10:00:00Z","active":true},""" +
+                                        """{"id":"sess-1","created_at":"2026-12-27T09:00:00Z","active":false}]}""",
+                                status = HttpStatusCode.OK,
+                                headers = jsonHeaders(),
+                            )
+                        }
+
+                        else -> {
+                            respond(
+                                content = """{"events":[],"next_cursor":0}""",
+                                status = HttpStatusCode.OK,
+                                headers = jsonHeaders(),
+                            )
+                        }
+                    }
+                }
+            val settings = configuredSettings()
+            val repository = seededRepository(settings, handler)
+            repository.refreshSessions()
+            dao.upsertMessages(listOf(MessageEntity(3, "reply", "old reply", "t3", sessionId = "sess-1")))
+            repository.selectSession("sess-1")
+
+            // A reaction in the archived thread is refused: a closed session takes no turns.
+            assertNull(repository.react(3, Reactions.GOOD_BOT))
+
+            // A plain send still targets the active session, never the archived one.
+            val key = repository.send("hi")!!
+            assertEquals("sess-2", dao.pendingTurn(key)?.sessionId)
+        }
+
+    @Test
+    fun `a question stuck in sending is freed by the next sync`() =
+        runBlocking {
+            val answers = mutableListOf<String>()
+            val repository = seededRepository(configuredSettings(), answeringHost(answers))
+            repository.sync()
+            dao.setQuestionAnswer("msg-1", "talk-1", AnswerState.SENDING.name)
+
+            assertTrue(repository.sync())
+
+            val question = repository.items.first()[1].question!!
+            assertEquals(AnswerState.FAILED, question.answerState)
         }
 }

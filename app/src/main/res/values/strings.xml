@@ -10,12 +10,30 @@
     <string name="conversation_send">Send</string>
     <string name="conversation_working">Working…</string>
     <string name="conversation_pending">Sending…</string>
+    <string name="conversation_queued">Queued — will retry</string>
+    <string name="nudge_status">status?</string>
+    <string name="nudge_continue">continue</string>
+    <string name="search_hint">Search this thread</string>
+    <string name="search_close">Close search</string>
+    <string name="search_no_results">No matches</string>
+    <string name="search_sender_you">You</string>
+    <string name="search_sender_agent">Agent</string>
+    <string name="state_chip_context">ctx %1$d%%</string>
+    <string name="state_chip_active_now">now</string>
+    <string name="state_chip_active_minutes">%1$dm ago</string>
+    <string name="state_chip_active_hours">%1$dh ago</string>
+    <string name="state_chip_active_days">%1$dd ago</string>
     <string name="conversation_needs_setup">Set the server URL and access token in Settings to connect.</string>
     <string name="conversation_open_settings">Open settings</string>
     <string name="conversation_auth_error">The host rejected the access token. Check it in Settings.</string>
     <string name="conversation_unreachable">Can’t reach the host. It will retry automatically.</string>
     <string name="conversation_retry">Retry</string>
     <string name="conversation_send_failed">Not sent.</string>
+    <string name="conversation_session_ended">Session ended.</string>
+    <string name="conversation_stop_turn">Stop</string>
+    <string name="conversation_stopping_turn">Stopping…</string>
+    <string name="conversation_turn_cancelled">Stopped by you</string>
+    <string name="conversation_turn_ended">Turn ended</string>
     <string name="conversation_stop_voice">Stop</string>
     <string name="conversation_listening">Listening…</string>
     <string name="conversation_voice_unavailable">On-device speech recognition is not available on this device.</string>
@@ -33,11 +51,34 @@
     <string name="reply_notification_text">New reply — tap to open</string>
     <string name="reply_notification_retry">New reply — tap to retry</string>
     <string name="reply_notification_stop">Stop speaking</string>
+    <string name="reply_notification_reply">Reply</string>
+    <plurals name="reply_notification_many">
+        <item quantity="one">%d new reply — tap to open</item>
+        <item quantity="other">%d new replies — tap to open</item>
+    </plurals>
+
+    <!-- Agent question card (the agent's ask_user_question) -->
+    <string name="question_notification_public">A question is waiting — tap to open</string>
+    <string name="question_sending">Sending…</string>
+    <string name="question_sent">Sent</string>
+    <string name="question_failed">Not sent — tap to try again</string>
 
     <!-- Top bar actions -->
+    <string name="action_search">Search</string>
+    <string name="action_sessions">Sessions</string>
+    <string name="action_new_session">New session</string>
+    <string name="action_compact">Compact context</string>
     <string name="action_settings">Settings</string>
     <string name="action_diagnostics">Diagnostics</string>
     <string name="action_back">Back</string>
+
+    <!-- Sessions (D33) -->
+    <string name="sessions_title">Sessions</string>
+    <string name="sessions_close">Close sessions</string>
+    <string name="sessions_current">Current</string>
+    <string name="sessions_empty">No sessions yet</string>
+    <string name="session_archived">Older session — history only</string>
+    <string name="session_back_to_current">Current session</string>
 
     <!-- Settings -->
     <string name="settings_title">Settings</string>

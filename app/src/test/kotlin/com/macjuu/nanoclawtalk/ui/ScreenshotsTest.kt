@@ -16,15 +16,22 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.longClick
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.Density
 import com.github.takahirom.roborazzi.captureRoboImage
 import com.macjuu.nanoclawtalk.data.ChatImage
 import com.macjuu.nanoclawtalk.data.ChatItem
+import com.macjuu.nanoclawtalk.data.ChatQuestion
+import com.macjuu.nanoclawtalk.data.HostSession
+import com.macjuu.nanoclawtalk.data.HostState
 import com.macjuu.nanoclawtalk.data.PendingVisual
+import com.macjuu.nanoclawtalk.data.QuestionOption
 import com.macjuu.nanoclawtalk.data.Sender
 import com.macjuu.nanoclawtalk.data.SyncStatus
 import com.macjuu.nanoclawtalk.diagnostics.DiagnosticsFormatter
@@ -46,6 +53,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneOffset
 import java.util.Locale
@@ -67,6 +75,7 @@ class ScreenshotsTest {
 
     private val today = LocalDate.of(2026, 12, 27)
     private val utc = ZoneOffset.UTC
+    private val now: Instant = Instant.parse("2026-12-27T09:45:00Z")
     private lateinit var previousLocale: Locale
 
     @org.junit.Before
@@ -122,6 +131,7 @@ class ScreenshotsTest {
                 imageLoader = imageLoader,
                 today = today,
                 zone = utc,
+                now = now,
             )
         }
 
@@ -221,6 +231,113 @@ class ScreenshotsTest {
     fun conversationPopulatedDark() =
         shoot("conversation-populated-dark", dark = true, content = conversation(populatedState()))
 
+    private val sessions =
+        listOf(
+            HostSession("sess-2", "2026-12-27T09:30:00Z", active = true),
+            HostSession("sess-1", "2026-12-26T14:05:00Z", active = false),
+        )
+
+    @Test
+    fun conversationSessionsLight() =
+        shoot(
+            "conversation-sessions-light",
+            dark = false,
+            beforeCapture = {
+                compose.onNodeWithContentDescription("More options").performClick()
+                compose.waitForIdle()
+                compose.onNodeWithText("Sessions").performClick()
+                compose.waitForIdle()
+            },
+            content = conversation(populatedState().copy(sessions = sessions)),
+        )
+
+    @Test
+    fun conversationArchivedLight() =
+        shoot(
+            "conversation-archived-light",
+            dark = false,
+            content =
+                conversation(
+                    populatedState().copy(
+                        sessions = sessions,
+                        selectedSessionId = "sess-1",
+                        archived = true,
+                    ),
+                ),
+        )
+
+    @Test
+    fun conversationStateLight() =
+        shoot(
+            "conversation-state-light",
+            dark = false,
+            content =
+                conversation(
+                    populatedState().copy(
+                        hostState =
+                            HostState(
+                                agent = "Marvin",
+                                model = "claude-sonnet-4-5-20250929",
+                                contextPercent = 12,
+                                container = "idle",
+                                lastActive = "2026-12-27T09:41:00Z",
+                            ),
+                    ),
+                ),
+        )
+
+    @Test
+    fun conversationSearchLight() =
+        shoot(
+            "conversation-search-light",
+            dark = false,
+            beforeCapture = {
+                compose.onNodeWithContentDescription("More options").performClick()
+                compose.waitForIdle()
+                compose.onNodeWithText("Search").performClick()
+                compose.waitForIdle()
+                compose.onNodeWithContentDescription("Search this thread").performTextInput("release")
+                compose.waitForIdle()
+            },
+            content = conversation(populatedState()),
+        )
+
+    private val questionItem =
+        ChatItem(
+            "m-3",
+            Sender.REPLY,
+            "Which repo should I look at?",
+            seq = 3,
+            timestamp = "2026-12-27 09:41:30",
+            question =
+                ChatQuestion(
+                    questionId = "msg-1",
+                    title = "Pick a repo",
+                    text = "Which repo should I look at?",
+                    options =
+                        listOf(
+                            QuestionOption("Talk", "talk-1"),
+                            QuestionOption("Other", "other-2"),
+                        ),
+                ),
+        )
+
+    @Test
+    fun conversationQuestionLight() =
+        shoot(
+            "conversation-question-light",
+            dark = false,
+            content = conversation(populatedState().copy(items = listOf(populatedItems[0], questionItem))),
+        )
+
+    @Test
+    fun conversationQuestionDark() =
+        shoot(
+            "conversation-question-dark",
+            dark = true,
+            content = conversation(populatedState().copy(items = listOf(populatedItems[0], questionItem))),
+        )
+
     @Test
     fun conversationListeningLight() =
         shoot(
@@ -272,6 +389,47 @@ class ScreenshotsTest {
             "conversation-working-dark",
             dark = true,
             content = conversation(populatedState().copy(working = true)),
+        )
+
+    @Test
+    fun conversationQueuedLight() =
+        shoot(
+            "conversation-queued-light",
+            dark = false,
+            content =
+                conversation(
+                    populatedState().copy(
+                        items =
+                            listOf(
+                                populatedItems[0],
+                                ChatItem("p-2", Sender.USER, "Are you there?", pending = PendingVisual.QUEUED),
+                            ),
+                    ),
+                ),
+        )
+
+    @Test
+    fun conversationStoppedLight() =
+        shoot(
+            "conversation-stopped-light",
+            dark = false,
+            content =
+                conversation(
+                    populatedState().copy(
+                        items =
+                            listOf(
+                                populatedItems[0],
+                                ChatItem(
+                                    "m-2",
+                                    Sender.REPLY,
+                                    "",
+                                    seq = 2,
+                                    timestamp = "2026-12-27 09:40:20",
+                                    notice = "cancelled",
+                                ),
+                            ),
+                    ),
+                ),
         )
 
     @Test
@@ -385,7 +543,7 @@ class ScreenshotsTest {
                 onSpeakPolicyChange = {},
                 onTtsEngineChange = {},
                 onOpenSystemTts = {},
-                versionLabel = "1.1.3 (17)",
+                versionLabel = "1.2.0 (18)",
             )
         }
 
@@ -433,8 +591,8 @@ class ScreenshotsTest {
 
     private val diagnosticsSnapshot =
         DiagnosticsSnapshot(
-            appVersionName = "1.1.3",
-            appVersionCode = 17,
+            appVersionName = "1.2.0",
+            appVersionCode = 18,
             manufacturer = "samsung",
             model = "SM-S928B",
             androidRelease = "16",

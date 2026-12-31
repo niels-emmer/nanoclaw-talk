@@ -151,6 +151,73 @@ bash scripts/check-readme.sh README.md            # README structure/link/placeh
   (base64). Echoed `user` events carry `attachments: [{name, mimeType}]` and allow empty text;
   photo bubbles resolve through `ChatImage.Local` (own file) or `ChatImage.Remote` (sent copy →
   cached download → `GET …/attachments?seq=&name=`). Room v3, `MIGRATION_2_3`.
+- **Questions are cards, not bubbles (D26)**: the agent's `ask_user_question` card
+  (messages_out, kind `chat-sdk`) becomes a `question` event (`question_id`, `title`,
+  `options` ≤ 4 with `label`/`value`). A delivered question pings at once
+  (`… asks a question — tap to open`) instead of through the idle-waiting notifier, because
+  the agent is blocked, not finishing. The app caches it on the message row
+  (`questionId`/`questionTitle`/`questionOptions` + local `answeredValue`/`answerState`,
+  Room v4, `MIGRATION_3_4`), renders `QuestionCard` instead of a bubble, and posts the pick
+  to `POST …/answer` (bearer; the host requires a pending question of this channel and a
+  value from its stored options, and refuses an id an approval row owns; `404` = gone, shown
+  as a failed answer). `ReplyNotifier` swaps the opaque reply notification for the question
+  plus one action per option through the unexported `AnswerReceiver` — the local exception
+  to opaque notifications, `VISIBILITY_PRIVATE` so the lock screen shows only "a question is
+  waiting"; the ntfy payload still says nothing more. An unanswered question is not a pending
+  turn and does not set the working indicator.
+- **Stop is a cancel route and a `status` row (D27)**: while working the typing dots carry a
+  **Stop** button → `POST …/cancel` (no body). The host requires this thread's session and a
+  running container: it writes the outbound `{"type":"status","state":"cancelled"}` row
+  first (a failed write cancels nothing), marks every **pending** `messages_in` row of the
+  thread `failed` — the in-flight input may not be claimed yet, and the queue goes with it —
+  kills the container, and clears the orphan claim only after the process is gone. The row
+  becomes a real `status` event (no `text`) so replay and a second device agree; an older app
+  skips it. The app syncs after the call and renders a muted "Stopped by you" notice instead
+  of a bubble. There is **no** host `working`/`idle` field: the app's own derived working
+  state stays the single source (a heartbeat boolean would be stale until the next sync).
+- **Queued is not failed (D28)**: `PendingVisual.QUEUED` = a turn tried and the host was
+  unreachable (status `queued` **with** an error) — the bubble reads `Queued — will retry` and
+  still counts as working; only permanent rejections (4xx, auth, malformed 2xx, lost image) are
+  `FAILED` with Retry. The outbox is the existing Room `pending_turns` + WorkManager worker
+  (CONNECTED constraint, exponential backoff, same idempotency key).
+- **Reply from the shade + share sheet (D28)**: the reply notification carries a `RemoteInput`
+  action; the unexported `ReplyReceiver` reads only `RemoteInput.getResultsFromIntent` and calls
+  `ThreadRepository.send` (same caps/outbox as the composer). `MainActivity` accepts `ACTION_SEND`
+  for `text/plain` and `image/*` only: text → composer via `ShareTarget` (a `StateFlow`, never
+  auto-sent); image → cache copy ≤ 20 MiB → `sendImage(caption = shared text)`; the cache file is
+  deleted after queueing.
+- **Quick nudges (D29)**: two `AssistChip`s (`status?`, `continue`) sit above the composer
+  when the draft is blank and send that text at once through `ThreadRepository.send`; a draft
+  hides them. No host side.
+- **Search is in memory (D30)**: `searchMessages` is a case-insensitive substring match over
+  the cached item list (no Room query, no FTS); overflow → **Search** swaps the top bar for a
+  field and the list for the matches, and a tap jumps to the message's `seq`. Notices and
+  seq-less pending turns are never results.
+- **Unread count (D31)**: `PushStateStore.last_seen_seq` (forward-only `markSeenThrough`) is
+  advanced by the conversation screen while resumed — never reuse `last_spoken_seq` for it
+  (silent mode leaves that unclaimed). `unreadReplyCount(replies, seen)` → the reply
+  notification's `setNumber` badge + `%d new replies` text; a question notification has no
+  count.
+- **Sessions (D33)**: host `GET/POST /webhook/mobile/sessions` (list; close active + start
+  fresh), `session_id` on the submit (404 unknown, 409 closed), `?session=` on events/state/
+  cancel/attachments, and an `InboundEvent.sessionId` pin honoured by `deliverToAgent` only
+  when it is active + same agent group + same messaging group + thread null. App: Room v5
+  scopes `messages`/`pending_turns`/`sync_state` by `sessionId` (`UNSCOPED_SESSION = ""` holds
+  v4 rows and offline turns until the active id is learned, then `adoptMessages`/
+  `adoptPendingTurns`/`adoptCursor` move them); `selected_session` in DataStore (null follows
+  the active one); the view session is resolved by `resolveViewSession` — vanish from the
+  list → selection cleared. Turns always target the **active** session (`targetSession()`),
+  an archived view is read-only (`isViewingArchived`), the push wake syncs the active session
+  (`syncActive`), and each session keeps its own cursor (never reuse a cursor across ids).
+  `PendingVisual.ENDED` (submit 409) renders `Session ended.` without Retry and is skipped by
+  `retryFailed`. `/compact` is the host's admin-gated command: the mobile sender
+  (`mobile:<platformId>`) needs an admin/owner row in `user_roles`.
+- **State chip (D32)**: `GET /webhook/mobile/state` is read-only — model/context come from the
+  newest assistant turn in the agent group's `.claude-shared/projects` transcript (fallback:
+  container config model), `context_max` is 200k. The app refreshes it best-effort on each
+  successful resume (`refreshHostState`), renders nothing until loaded, and hides the chip
+  while searching. `now` is a parameter of `ConversationScreenContent` so goldens stay
+  deterministic.
 - **The Room DB `thread.db` is excluded from backup** (cloud + device transfer) alongside the
   datastore; the server is the source of truth, so reinstall re-syncs from cursor 0.
 - **SpeechRecognizer is main-thread only** — `createOnDeviceSpeechRecognizer`, `startListening`,
@@ -190,7 +257,9 @@ bash scripts/check-readme.sh README.md            # README structure/link/placeh
   proxy — a new service on it must be added to the NPM Advanced config explicitly. Tasker is
   retired: `/webhook/tasker` is not whitelisted and the host's `TASKER_WEBHOOK_TOKEN` was
   removed (the adapter no longer registers).
-- **The ntfy ping stays opaque** — no reply text, no spoken summary in the payload.
+- **The ntfy ping stays opaque** — no reply text, no spoken summary in the payload (a question
+  ping says only that a question is waiting; the question itself is read from the synced
+  thread for the local notification).
 - **Idempotency key is stable across retries** (the same key re-sent must never duplicate a turn).
 - **Host limits**: text-only request body ≤ 64 KiB (413 above); with one image attachment the
   body may be ≤ 4 MiB (image ≤ 2 MiB decoded, jpeg/png, ≤ 4096 px a side, magic + header

@@ -6,12 +6,30 @@
     <string name="conversation_send">Versturen</string>
     <string name="conversation_working">Bezig…</string>
     <string name="conversation_pending">Versturen…</string>
+    <string name="conversation_queued">In wachtrij — wordt opnieuw geprobeerd</string>
+    <string name="nudge_status">status?</string>
+    <string name="nudge_continue">continue</string>
+    <string name="search_hint">Zoek in dit gesprek</string>
+    <string name="search_close">Zoeken sluiten</string>
+    <string name="search_no_results">Geen resultaten</string>
+    <string name="search_sender_you">Jij</string>
+    <string name="search_sender_agent">Agent</string>
+    <string name="state_chip_context">ctx %1$d%%</string>
+    <string name="state_chip_active_now">nu</string>
+    <string name="state_chip_active_minutes">%1$dm geleden</string>
+    <string name="state_chip_active_hours">%1$du geleden</string>
+    <string name="state_chip_active_days">%1$dd geleden</string>
     <string name="conversation_needs_setup">Vul de server-URL en toegangstoken in bij Instellingen om te verbinden.</string>
     <string name="conversation_open_settings">Instellingen openen</string>
     <string name="conversation_auth_error">De host heeft de toegangstoken geweigerd. Controleer hem bij Instellingen.</string>
     <string name="conversation_unreachable">Kan de host niet bereiken. Het wordt automatisch opnieuw geprobeerd.</string>
     <string name="conversation_retry">Opnieuw</string>
     <string name="conversation_send_failed">Niet verstuurd.</string>
+    <string name="conversation_session_ended">Sessie beëindigd.</string>
+    <string name="conversation_stop_turn">Stop</string>
+    <string name="conversation_stopping_turn">Stoppen…</string>
+    <string name="conversation_turn_cancelled">Door jou gestopt</string>
+    <string name="conversation_turn_ended">Beurt beëindigd</string>
     <string name="conversation_stop_voice">Stop</string>
     <string name="conversation_listening">Luistert…</string>
     <string name="conversation_voice_unavailable">Spraakherkenning op het toestel is niet beschikbaar.</string>
@@ -27,10 +45,32 @@
     <string name="reply_notification_text">Nieuw antwoord — tik om te openen</string>
     <string name="reply_notification_retry">Nieuw antwoord — tik om opnieuw te proberen</string>
     <string name="reply_notification_stop">Stop met spreken</string>
+    <string name="reply_notification_reply">Antwoorden</string>
+    <plurals name="reply_notification_many">
+        <item quantity="one">%d nieuw antwoord — tik om te openen</item>
+        <item quantity="other">%d nieuwe antwoorden — tik om te openen</item>
+    </plurals>
 
+    <string name="question_notification_public">Er wacht een vraag — tik om te openen</string>
+    <string name="question_sending">Versturen…</string>
+    <string name="question_sent">Verzonden</string>
+    <string name="question_failed">Niet verstuurd — tik om het opnieuw te proberen</string>
+
+    <string name="action_search">Zoeken</string>
+    <string name="action_sessions">Sessies</string>
+    <string name="action_new_session">Nieuwe sessie</string>
+    <string name="action_compact">Context comprimeren</string>
     <string name="action_settings">Instellingen</string>
     <string name="action_diagnostics">Diagnostiek</string>
     <string name="action_back">Terug</string>
+
+    <!-- Sessies (D33) -->
+    <string name="sessions_title">Sessies</string>
+    <string name="sessions_close">Sessies sluiten</string>
+    <string name="sessions_current">Actueel</string>
+    <string name="sessions_empty">Nog geen sessies</string>
+    <string name="session_archived">Oudere sessie — alleen geschiedenis</string>
+    <string name="session_back_to_current">Actuele sessie</string>
 
     <string name="settings_title">Instellingen</string>
     <string name="crash_channel">Crash-rapporten</string>

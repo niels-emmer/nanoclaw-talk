@@ -33,7 +33,8 @@ import com.macjuu.nanoclawtalk.ui.theme.Spacing
 
 /**
  * Top bar: brand mark, wordmark + host label, connection status pill and an overflow menu
- * (Settings, Diagnostics). Replaces the earlier two text buttons.
+ * (Search, Sessions, New session, Compact context, Settings, Diagnostics). Replaces the
+ * earlier two text buttons.
  */
 @Composable
 fun AppTopBar(
@@ -41,6 +42,12 @@ fun AppTopBar(
     statusTone: StatusTone,
     onOpenSettings: () -> Unit,
     onOpenDiagnostics: () -> Unit,
+    onSearch: () -> Unit = {},
+    onSessions: () -> Unit = {},
+    onNewSession: () -> Unit = {},
+    onCompact: () -> Unit = {},
+    /** Compact is a turn for the active session: disabled while an older one is shown (D33). */
+    compactEnabled: Boolean = true,
     modifier: Modifier = Modifier,
     title: String = stringResource(R.string.app_name),
     subtitle: String? = null,
@@ -92,6 +99,47 @@ fun AppTopBar(
                 onDismissRequest = { menuOpen = false },
                 containerColor = MaterialTheme.colorScheme.surface,
             ) {
+                DropdownMenuItem(
+                    text = { Text(stringResource(R.string.action_search)) },
+                    leadingIcon = {
+                        Icon(painterResource(R.drawable.ic_search), contentDescription = null)
+                    },
+                    onClick = {
+                        menuOpen = false
+                        onSearch()
+                    },
+                )
+                DropdownMenuItem(
+                    text = { Text(stringResource(R.string.action_sessions)) },
+                    leadingIcon = {
+                        Icon(painterResource(R.drawable.ic_sessions), contentDescription = null)
+                    },
+                    onClick = {
+                        menuOpen = false
+                        onSessions()
+                    },
+                )
+                DropdownMenuItem(
+                    text = { Text(stringResource(R.string.action_new_session)) },
+                    leadingIcon = {
+                        Icon(painterResource(R.drawable.ic_add), contentDescription = null)
+                    },
+                    onClick = {
+                        menuOpen = false
+                        onNewSession()
+                    },
+                )
+                DropdownMenuItem(
+                    text = { Text(stringResource(R.string.action_compact)) },
+                    leadingIcon = {
+                        Icon(painterResource(R.drawable.ic_compact), contentDescription = null)
+                    },
+                    enabled = compactEnabled,
+                    onClick = {
+                        menuOpen = false
+                        onCompact()
+                    },
+                )
                 DropdownMenuItem(
                     text = { Text(stringResource(R.string.action_settings)) },
                     leadingIcon = {

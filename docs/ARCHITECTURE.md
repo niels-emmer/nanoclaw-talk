@@ -68,9 +68,11 @@ component view.
   finish, with `showWhenLocked` + `turnScreenOn=false`; leaving the overlay cancels.
 - **Push (`push/`)** — `PushManager` (UnifiedPush registration + endpoint upload + wake
   handler), `PushServiceImpl` (internal connector sink), `ReplyAnnouncer` (single
-  `last_spoken_seq` owner), `ReplyNotifier` (opaque notification + Stop speaking action),
-  `StopSpeechReceiver`, `PushStateStore` (endpoint + last_spoken_seq), `PushDiagnostics`,
-  `TapToPlaySignal`, `PushEndpointValidation`.
+  `last_spoken_seq` owner), `ReplyNotifier` (opaque notification + Stop speaking action; the
+  question notification with its answer buttons), `StopSpeechReceiver`, `AnswerReceiver`
+  (an answer button → `ThreadRepository.answer`), `ReplyReceiver` (the notification's
+  direct-reply text → `ThreadRepository.send`), `PushStateStore` (endpoint +
+  last_spoken_seq), `PushDiagnostics`, `TapToPlaySignal`, `PushEndpointValidation`.
 
 ## Transport contract
 
@@ -82,8 +84,12 @@ from the retired Tasker channel's.
 **Submit an utterance** — `POST …/messages`
 
 ```json
-{ "idempotency_key": "uuid-v4", "text": "…", "client_timestamp": "2026-12-27T07:53:00Z" }
+{ "idempotency_key": "uuid-v4", "text": "…", "client_timestamp": "2026-12-27T07:53:00Z",
+  "session_id": "sess-…" }
 ```
+
+`session_id` is optional (D33): absent means the platform's active session. A closed session
+answers `409` (history is read-only), an id that is not this thread's answers `404`.
 
 → `202 Accepted` in well under a second:
 
@@ -149,6 +155,27 @@ stops advancing and stores the cursor locally. The host's own ntfy ping is publi
 the agent's heartbeat goes stale after a delivered reply: one opaque ping per completed
 turn (`<assistant> replied — tap to open`, click URL `nanoclawtalk://open`).
 
+A `question` event is the agent's `ask_user_question` card (a `messages_out` row the
+container writes with kind `chat-sdk`), and the agent is blocked on its answer:
+
+```json
+{ "seq": 12, "type": "question", "text": "Which repo should I look at?", "timestamp": "…",
+  "question_id": "msg-…", "title": "Pick a repo",
+  "options": [ { "label": "Talk", "value": "Talk" }, { "label": "Other", "value": "other" } ] }
+```
+
+The host caps the options at four and normalises them (a bare string option uses the label as
+its value); a card with no usable option produces no event. A delivered question pings the
+phone at once — the agent is waiting, not finishing — with `<assistant> asks a question — tap
+to open`. The app skips a `question` event with no usable id or options, still advancing the
+cursor past it.
+
+A `status` event records how a turn ended when it did not end in a reply — today only a
+cancel the phone asked for (`{"seq": 14, "type": "status", "state": "cancelled",
+"timestamp": "…"}`, no `text`). It is a real `messages_out` row (kind `chat`, written by the
+host), so replay and a second device see it; an app that predates it skips the unknown type
+and advances its cursor.
+
 The host-side routes are mounted on the existing webhook server (`WEBHOOK_PORT`, default
 3000) under `/webhook/mobile/*`. They are exposed two ways, and the app stores one base URL
 per method:
@@ -174,11 +201,105 @@ Returns the stored image bytes with the stored `Content-Type` (`200`), `400` for
 host refuses anything that is not a regular non-symlink file whose real path stays inside the
 session inbox and whose MIME is an allowed image type.
 
+**Answer a question** — `POST …/answer`
+
+```json
+{ "question_id": "msg-…", "value": "Talk" }
+```
+
+→ `202 { "ok": true }`. The host looks up the pending `ask_question` row, requires that it
+belongs to this channel and this platform and that `value` is one of its stored option
+values (`400` otherwise), then hands the answer to the same `onAction` path the chat-sdk
+bridge uses for its buttons — the interactive module writes the `question_response` system
+row into the session's inbound queue and wakes the container. `404` for an unknown,
+already-answered or other-channel question; `400` for a malformed body; `401` without the
+bearer token. A question answered on another channel (or timed out) answers `404` here, which
+the app shows as a failed answer on the card.
+
+**Stop the running turn** — `POST …/cancel` (no body)
+
+→ `202 { "cancelled": true|false }`. The host requires this thread's session (`404`
+otherwise) and a running container. It writes the `status` row (`state: "cancelled"`) first —
+if that write fails nothing is cancelled (`cancelled: false`) — then marks every pending
+`messages_in` row of the thread `failed` (the in-flight input may not be claimed yet, and a
+pending row would let the sweep re-run the stopped turn), kills the container, and clears the
+orphan `processing_ack` rows once the process is gone. `cancelled: false` means nothing was
+running — the turn may already have finished. A follow-up queued while the turn ran is
+dropped with it (the message stays in the thread, unanswered).
+
+**Read the host state** — `GET …/state`
+
+```json
+{ "session_id": "…", "agent": "Marvin", "provider": "anthropic",
+  "model": "claude-sonnet-4-5-20250929", "context_tokens": 24000, "context_max": 200000,
+  "context_percent": 12, "container": "idle", "last_active": "2026-12-31T09:58:00.000Z" }
+```
+
+Read-only: every field is `null` when this platform has no session yet. Model and context
+come from the newest assistant turn in the agent's Claude transcript, else the container
+config's model. Nothing is written and nothing wakes the agent (D32).
+
+**List sessions** — `GET …/sessions`
+
+```json
+{ "sessions": [ { "id": "sess-…", "created_at": "2026-12-31T10:00:00.000Z",
+                  "last_active": null, "active": true },
+                { "id": "sess-…", "created_at": "2026-12-27T09:00:00.000Z",
+                  "last_active": "2026-12-30T08:00:00.000Z", "active": false } ] }
+```
+
+Newest first; exactly one session is `active` (D33). Sessions are the mobile thread's
+sequential contexts — one messaging group, one active session, the rest closed history.
+
+**Start a new session** — `POST …/sessions`
+
+→ `201 { "session": { "id": "sess-…", "created_at": "…", "last_active": null, "active": true } }`
+(`409 { "error": "no agent wired" }` when this thread has no agent yet).
+
+The active session is closed (`status: closed`) and a fresh one is created with its own
+session files; the closed one stays readable. A turn still running in it is not killed — its
+reply lands in the closed history. `?session=<id>` on `GET …/events`, `GET …/attachments`,
+`GET …/state` and `POST …/cancel` addresses one of the thread's sessions (`404` when it is
+not one of them); absent means the active session.
+
 ## Client behaviour
 
 - **Outbound queue** — unsent/submitted turns persist in Room (`thread.db`: `pending_turns`,
   `messages`, `sync_state`); a `CoroutineWorker` retries with the same `idempotency_key`
-  when connectivity returns; a failed turn stays visible with a Retry action.
+  when connectivity returns; a failed turn stays visible with a Retry action. A turn that was
+  tried and could not reach the host stays `QUEUED` and reads `Queued — will retry` under the
+  bubble (still "working"); only a permanent rejection is `FAILED` with Retry (D28).
+- **Quick nudges (D29)** — with the composer empty, two `AssistChip`s above it (`status?`,
+  `continue`) send that text as an ordinary turn through the normal outbox; a draft hides them.
+- **Thread search (D30)** — the overflow menu's **Search** swaps the top bar for a search
+  field and the list for the matches (`searchMessages` over the in-memory item list, newest
+  first, notices and seq-less pending turns excluded). Tapping a result closes search and
+  scrolls the thread to that message. No schema change, no server call.
+- **State chip (D32)** — one muted monospace line under the top bar (`StateChip`):
+  agent · model · `CTX n%` · relative last activity, loaded by `refreshHostState()` on each
+  successful resume and hidden while searching. Read-only: nothing on the chip changes host
+  state.
+- **Unread count (D31)** — `PushStateStore.last_seen_seq` advances when the conversation is
+  on screen; the push wake hands `unreadReplyCount(replies, seen)` to `ReplyNotifier`, which
+  sets the notification's number (launcher badge) and, above one, reads "%d new replies —
+  tap to open".
+- **Sessions (D33)** — the overflow's **Sessions** opens a panel of the host's sessions
+  (`GET …/sessions`), the active one tagged `CURRENT`; tapping a row shows that session.
+  The cache, the outbox and the cursor are scoped per session (Room v5: `sessionId` on
+  `messages`, `pending_turns`, `sync_state`); every read route and the submit carry the
+  session. The selected session is stored in DataStore (`selected_session`), null following
+  the active one. A closed session opens read-only: the composer and nudges are replaced by
+  an `Older session — history only` card with one action back to the current session.
+  **New session** (`POST …/sessions`) makes a fresh active session the thread; **Compact
+  context** sends the admin-gated `/compact` command as a normal turn to the active session.
+  Turns always target the active session, whatever session is on screen; the push wake
+  syncs the active session (`syncActive`) so a background notification still speaks replies.
+  Rows cached before any session id was known live under the unscoped `''` key and are moved
+  onto the active session id the first time the host lists it (`adoptUnscoped`).
+- **Share sheet (D28)** — `MainActivity` accepts `ACTION_SEND` for `text/plain` and `image/*`:
+  shared text lands in the composer (`ShareTarget`), a shared image is copied into the cache
+  (≤ 20 MiB, refused above) and queued as a photo turn with the shared text as its caption.
+  Both switch to the conversation; no other type is accepted.
 - **Reactions (D18)** — long-pressing an agent bubble opens a reaction bar: the four fixed
   emoji (👍 good bot, 👎 bad bot, ✅ agree / confirm, ❓ I do not understand) plus Copy (all as
   TalkBack custom actions too). A tap queues a hidden user turn through the same pending-turn
@@ -189,6 +310,19 @@ session inbox and whose MIME is an allowed image type.
   is a no-op; a failed reaction gets an error-outlined badge that taps to retry; an echoed
   reaction keeps "working…" up until the agent's reply arrives. Everything lives in
   `Reactions.kt` (allowlist, meanings, text).
+- **Stopping a turn (D27)** — while the thread is working, a **Stop** button sits beside the
+  typing dots (it shows `Stopping…`, disabled, while the request is in flight). It posts
+  `POST …/cancel` and the repository syncs, so a cancelled turn lands on a muted centred
+  "Stopped by you" notice (`status` event; an unknown state reads "Turn ended") instead of
+  waiting for a reply that will never come. A notice is not a pending turn and does not set
+  the working indicator.
+- **Questions (D26)** — a `question` event is a card in the conversation, not a bubble:
+  title, question body and one button per option (at most four). Tapping an option posts
+  `POST …/answer` and the card reports sending → sent, or not sent (tap again to retry,
+  which re-enables every option). The choice is cached on the question row
+  (`answeredValue`/`answerState`, Room v4 `MIGRATION_3_4`) so a replay after answering still
+  shows it; the newest question with no answer is what the push path offers as notification
+  actions. A question is not a pending turn and does not set the working indicator.
 - **Photos (D19)** — the composer has a camera button that launches the system camera into a
   cache file through the unexported `FileProvider` (no `CAMERA` permission is declared).
   `AndroidPhotoCompressor` re-encodes the capture with `ImageDecoder` to a JPEG of at most
@@ -227,7 +361,13 @@ session inbox and whose MIME is an allowed image type.
 - **Notifications** — the ntfy app shows the plain-topic notification; the app also registers
   a UnifiedPush endpoint (connector 3.3.6) for wake-and-speak, and handles the deep link
   (`nanoclawtalk://open`, `MainActivity` `singleTop` + VIEW intent filter), replaying the
-  cursor on resume (`LifecycleResumeEffect` in the conversation screen).
+  cursor on resume (`LifecycleResumeEffect` in the conversation screen). The app's own
+  notification is opaque for a reply (fixed text, Stop speaking plus a `RemoteInput` **Reply**
+  action whose text `ReplyReceiver` sends as a normal turn — no Activity), but for a pending
+  question it carries the question and one action per option, each a broadcast to the
+  unexported `AnswerReceiver` — answering needs no Activity. It is `VISIBILITY_PRIVATE`: while
+  the phone is locked the notification shows only a redacted "a question is waiting" version.
+  The ntfy payload itself stays opaque.
 - **HTTPS enforced by the platform** — `network_security_config.xml` disables cleartext
   except loopback; `usesCleartextTraffic="false"`.
 - **UI** — fixed brand palette in light and dark (no dynamic colour),
@@ -264,7 +404,10 @@ session inbox and whose MIME is an allowed image type.
 
 - **Watching the host** — the "working…" indicator is derived from the cached thread (a
   reply is awaited after a sent turn or a reaction), not from the telemetry dashboard.
-- **No approval surface**: approval prompts are handled on the host's other channels.
+- **Questions are the approval surface**: the agent's own `ask_user_question` cards reach the
+  phone (card + notification), and any host process that sends an `ask_question` to the mobile
+  channel becomes an answerable card here (D26). Other approval prompts still belong to the
+  host's other channels.
 - **Landing page** — `site/` is a static GitHub Pages page (no build step, no CDN) deployed by
   `.github/workflows/pages.yml` at <https://niels-emmer.github.io/nanoclaw-talk/>; its hero
   download button points at the latest GitHub release. README structure/link checks run in

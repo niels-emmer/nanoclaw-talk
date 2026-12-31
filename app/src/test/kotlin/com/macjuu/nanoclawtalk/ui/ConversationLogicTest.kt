@@ -23,6 +23,17 @@ class ConversationLogicTest {
     }
 
     @Test
+    fun `a queued turn waiting for a retry still counts as working`() {
+        val items =
+            listOf(
+                ChatItem("m-2", Sender.USER, "first"),
+                ChatItem("m-3", Sender.REPLY, "answer"),
+                ChatItem("p-4", Sender.USER, "queued while offline", pending = PendingVisual.QUEUED),
+            )
+        assertTrue(isWorking(items))
+    }
+
+    @Test
     fun `working stays true after a reply when the newest message is an unanswered user message`() {
         val items =
             listOf(

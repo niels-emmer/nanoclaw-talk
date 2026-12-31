@@ -19,9 +19,11 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 /**
- * The two pieces of wake-and-speak state that must survive process death: the UnifiedPush
- * endpoint (a push address, never logged or put in a report) and the last reply seq that was
- * spoken aloud (the dedupe key shared by foreground speech and the push path).
+ * The pieces of wake-and-speak state that must survive process death: the UnifiedPush
+ * endpoint (a push address, never logged or put in a report), the last reply seq that was
+ * spoken aloud (the dedupe key shared by foreground speech and the push path) and the last
+ * reply seq the user has actually seen in the conversation (so the notification can say how
+ * many replies are unread).
  */
 @Singleton
 class PushStateStore
@@ -55,8 +57,19 @@ class PushStateStore
             dataStore.edit { preferences -> preferences[LAST_SPOKEN_SEQ] = seq }
         }
 
+        suspend fun lastSeenSeqOnce(): Long = safeData.first()[LAST_SEEN_SEQ] ?: 0L
+
+        /** Advance the seen marker; it only ever moves forward (a replay never un-sees). */
+        suspend fun markSeenThrough(seq: Long) {
+            dataStore.edit { preferences ->
+                val current = preferences[LAST_SEEN_SEQ] ?: 0L
+                if (seq > current) preferences[LAST_SEEN_SEQ] = seq
+            }
+        }
+
         private companion object {
             val ENDPOINT = stringPreferencesKey("up_endpoint")
             val LAST_SPOKEN_SEQ = longPreferencesKey("last_spoken_seq")
+            val LAST_SEEN_SEQ = longPreferencesKey("last_seen_seq")
         }
     }

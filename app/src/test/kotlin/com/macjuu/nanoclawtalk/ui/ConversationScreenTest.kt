@@ -14,9 +14,14 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
+import com.macjuu.nanoclawtalk.data.AnswerState
 import com.macjuu.nanoclawtalk.data.ChatImage
 import com.macjuu.nanoclawtalk.data.ChatItem
+import com.macjuu.nanoclawtalk.data.ChatQuestion
+import com.macjuu.nanoclawtalk.data.HostSession
+import com.macjuu.nanoclawtalk.data.HostState
 import com.macjuu.nanoclawtalk.data.PendingVisual
+import com.macjuu.nanoclawtalk.data.QuestionOption
 import com.macjuu.nanoclawtalk.data.Sender
 import com.macjuu.nanoclawtalk.data.SyncStatus
 import com.macjuu.nanoclawtalk.ui.theme.NanoClawTalkTheme
@@ -56,7 +61,13 @@ class ConversationScreenTest {
         onOpenDiagnostics: () -> Unit = {},
         onRetry: () -> Unit = {},
         onReact: (Long, String) -> Unit = { _, _ -> },
+        onAnswer: (String, String) -> Unit = { _, _ -> },
+        onCancelTurn: () -> Unit = {},
+        onNudge: (String) -> Unit = {},
         onCameraClick: () -> Unit = {},
+        onSelectSession: (String?) -> Unit = {},
+        onNewSession: () -> Unit = {},
+        onCompact: () -> Unit = {},
         imageLoader: suspend (ChatImage) -> ImageBitmap? = { null },
     ) {
         compose.setContent {
@@ -70,7 +81,13 @@ class ConversationScreenTest {
                     onOrbClick = onOrbClick,
                     onRetry = onRetry,
                     onReact = onReact,
+                    onAnswer = onAnswer,
+                    onCancelTurn = onCancelTurn,
+                    onNudge = onNudge,
                     onCameraClick = onCameraClick,
+                    onSelectSession = onSelectSession,
+                    onNewSession = onNewSession,
+                    onCompact = onCompact,
                     imageLoader = imageLoader,
                 )
             }
@@ -120,6 +137,159 @@ class ConversationScreenTest {
         compose.onNodeWithText("Diagnostics").performClick()
         compose.waitForIdle()
         assertTrue(diagnostics)
+    }
+
+    @Test
+    fun `the state chip shows the agent, model and context once loaded`() {
+        show(
+            ConversationUiState(
+                hostLabel = "host.test",
+                hostState = HostState(agent = "Marvin", model = "claude-sonnet-4-5-20250929", contextPercent = 12),
+            ),
+        )
+
+        compose.onNodeWithText("MARVIN · CLAUDE-SONNET-4-5 · CTX 12%").assertIsDisplayed()
+    }
+
+    @Test
+    fun `the sessions panel lists the host sessions and picking one selects it`() {
+        val picked = mutableListOf<String?>()
+        show(
+            ConversationUiState(
+                hostLabel = "host.test",
+                sessions =
+                    listOf(
+                        HostSession("sess-2", "2026-12-31T10:00:00Z", active = true),
+                        HostSession("sess-1", "2026-12-27T09:00:00Z", active = false),
+                    ),
+                items = listOf(ChatItem("m-2", Sender.REPLY, "live thread", seq = 2)),
+            ),
+            onSelectSession = { picked.add(it) },
+        )
+
+        compose.onNodeWithContentDescription("More options").performClick()
+        compose.onNodeWithText("Sessions").performClick()
+
+        // The active session is tagged CURRENT, and the panel replaced the thread.
+        compose.onNodeWithText("CURRENT").assertIsDisplayed()
+        compose.onNodeWithText("27 DEC 2026 · 09:00").assertIsDisplayed()
+
+        compose.onNodeWithText("27 DEC 2026 · 09:00").performClick()
+        assertEquals(listOf<String?>("sess-1"), picked)
+    }
+
+    @Test
+    fun `an archived session hides the composer and offers the current one`() {
+        val picked = mutableListOf<String?>()
+        var newSessions = 0
+        var compacts = 0
+        show(
+            ConversationUiState(
+                hostLabel = "host.test",
+                sessions =
+                    listOf(
+                        HostSession("sess-2", "2026-12-31T10:00:00Z", active = true),
+                        HostSession("sess-1", "2026-12-27T09:00:00Z", active = false),
+                    ),
+                selectedSessionId = "sess-1",
+                archived = true,
+                items = listOf(ChatItem("m-2", Sender.REPLY, "old thread", seq = 2)),
+            ),
+            onSelectSession = { picked.add(it) },
+            onNewSession = { newSessions += 1 },
+            onCompact = { compacts += 1 },
+        )
+
+        compose.onNodeWithText("old thread").assertIsDisplayed()
+        compose.onNodeWithText("Older session — history only").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Send").assertDoesNotExist()
+        compose.onNodeWithText("status?").assertDoesNotExist()
+
+        compose.onNodeWithText("Current session").performClick()
+        assertEquals(listOf<String?>(null), picked)
+
+        // New session stays available from an archived view; compact does not (it is a turn).
+        compose.onNodeWithContentDescription("More options").performClick()
+        compose.onNodeWithText("Compact context").assertIsNotEnabled()
+        compose.onNodeWithText("New session").performClick()
+        assertEquals(1, newSessions)
+        assertEquals(0, compacts)
+    }
+
+    @Test
+    fun `the overflow offers a new session and compact context`() {
+        var newSessions = 0
+        var compacts = 0
+        show(
+            ConversationUiState(hostLabel = "host.test"),
+            onNewSession = { newSessions += 1 },
+            onCompact = { compacts += 1 },
+        )
+
+        compose.onNodeWithContentDescription("More options").performClick()
+        compose.onNodeWithText("New session").performClick()
+        compose.onNodeWithContentDescription("More options").performClick()
+        compose.onNodeWithText("Compact context").performClick()
+
+        assertEquals(1, newSessions)
+        assertEquals(1, compacts)
+    }
+
+    @Test
+    fun `search narrows the thread and tapping a result returns to the thread`() {
+        show(
+            ConversationUiState(
+                hostLabel = "host.test",
+                items =
+                    listOf(
+                        ChatItem("m-2", Sender.USER, "hello host", seq = 2),
+                        ChatItem("m-3", Sender.REPLY, "hi there", seq = 3),
+                        ChatItem("m-4", Sender.USER, "a third thing", seq = 4),
+                    ),
+            ),
+        )
+
+        compose.onNodeWithContentDescription("More options").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("Search").performClick()
+        compose.waitForIdle()
+
+        compose.onNodeWithContentDescription("Search this thread").performTextInput("host")
+        compose.waitForIdle()
+
+        // Only the match is listed while searching; the rest of the thread is hidden.
+        compose.onNodeWithText("hello host").assertIsDisplayed()
+        compose.onNodeWithText("hi there").assertDoesNotExist()
+
+        compose.onNodeWithText("hello host").performClick()
+        compose.waitForIdle()
+
+        // Back in the thread: the search field is gone and the thread is on screen again.
+        compose.onNodeWithContentDescription("Search this thread").assertDoesNotExist()
+        compose.onNodeWithText("hi there").assertIsDisplayed()
+    }
+
+    @Test
+    fun `a search with no matches says so and closing it returns to the thread`() {
+        show(
+            ConversationUiState(
+                hostLabel = "host.test",
+                items = listOf(ChatItem("m-2", Sender.USER, "hello host", seq = 2)),
+            ),
+        )
+        compose.onNodeWithContentDescription("More options").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("Search").performClick()
+        compose.waitForIdle()
+
+        compose.onNodeWithContentDescription("Search this thread").performTextInput("zzz")
+        compose.waitForIdle()
+        compose.onNodeWithText("No matches").assertIsDisplayed()
+
+        compose.onNodeWithContentDescription("Close search").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithContentDescription("Search this thread").assertDoesNotExist()
+        compose.onNodeWithText("hello host").assertIsDisplayed()
     }
 
     @Test
@@ -390,5 +560,159 @@ class ConversationScreenTest {
 
         compose.onNodeWithText("Set the server URL and access token in Settings to connect.").assertIsDisplayed()
         compose.onNodeWithText("On-device speech recognition is not available on this device.").assertIsDisplayed()
+    }
+
+    private fun questionItem(
+        answerState: AnswerState? = null,
+        answeredValue: String? = null,
+    ): ChatItem =
+        ChatItem(
+            key = "m-3",
+            sender = Sender.REPLY,
+            text = "Which repo should I look at?",
+            seq = 3,
+            timestamp = "2026-12-31T09:00:00Z",
+            question =
+                ChatQuestion(
+                    questionId = "msg-1",
+                    title = "Pick a repo",
+                    text = "Which repo should I look at?",
+                    options =
+                        listOf(
+                            QuestionOption("Talk", "talk-1"),
+                            QuestionOption("Other", "other-2"),
+                        ),
+                    answeredValue = answeredValue,
+                    answerState = answerState,
+                ),
+        )
+
+    @Test
+    fun `a question renders as a card and tapping an option reports the choice`() {
+        val answers = mutableListOf<Pair<String, String>>()
+        show(
+            ConversationUiState(items = listOf(ChatItem("m-2", Sender.USER, "hello", seq = 2), questionItem())),
+            onAnswer = { questionId, value -> answers.add(questionId to value) },
+        )
+
+        compose.onNodeWithText("PICK A REPO").assertIsDisplayed()
+        compose.onNodeWithText("Talk").assertIsEnabled().performClick()
+
+        assertEquals(listOf("msg-1" to "talk-1"), answers)
+        compose.onNodeWithText("Other").assertIsEnabled()
+    }
+
+    @Test
+    fun `an answered question locks the card on the chosen option`() {
+        show(
+            ConversationUiState(items = listOf(questionItem(answerState = AnswerState.SENT, answeredValue = "talk-1"))),
+        )
+
+        compose.onNodeWithText("Sent").assertIsDisplayed()
+        compose.onNodeWithText("Talk").assertIsNotEnabled()
+        compose.onNodeWithText("Other").assertIsNotEnabled()
+    }
+
+    @Test
+    fun `a failed answer is reported and the options are tappable again`() {
+        val answers = mutableListOf<Pair<String, String>>()
+        show(
+            ConversationUiState(
+                items = listOf(questionItem(answerState = AnswerState.FAILED, answeredValue = "talk-1")),
+            ),
+            onAnswer = { questionId, value -> answers.add(questionId to value) },
+        )
+
+        compose.onNodeWithText("Not sent — tap to try again").assertIsDisplayed()
+        compose.onNodeWithText("Talk").assertIsEnabled().performClick()
+        assertEquals(listOf("msg-1" to "talk-1"), answers)
+    }
+
+    @Test
+    fun `a queued turn waiting for a retry reads as queued, not as a failure`() {
+        show(
+            ConversationUiState(
+                items = listOf(ChatItem("p-2", Sender.USER, "hello", pending = PendingVisual.QUEUED)),
+            ),
+        )
+
+        compose.onNodeWithText("QUEUED — WILL RETRY").assertIsDisplayed()
+    }
+
+    @Test
+    fun `an empty composer offers the two nudges and tapping one sends it`() {
+        val nudges = mutableListOf<String>()
+        show(
+            ConversationUiState(items = listOf(ChatItem("m-2", Sender.USER, "hello", seq = 2))),
+            onNudge = { nudges.add(it) },
+        )
+
+        compose.onNodeWithText("status?").assertIsDisplayed().performClick()
+        assertEquals(listOf("status?"), nudges)
+        compose.onNodeWithText("continue").assertIsDisplayed()
+    }
+
+    @Test
+    fun `a draft hides the nudge chips`() {
+        show(
+            ConversationUiState(
+                draft = "typing something",
+                items = listOf(ChatItem("m-2", Sender.USER, "hello", seq = 2)),
+            ),
+        )
+
+        compose.onNodeWithText("status?").assertDoesNotExist()
+        compose.onNodeWithText("continue").assertDoesNotExist()
+    }
+
+    @Test
+    fun `a working turn offers a Stop button that cancels it`() {
+        var cancels = 0
+        show(
+            ConversationUiState(
+                items = listOf(ChatItem("m-2", Sender.USER, "hello", seq = 2)),
+                working = true,
+            ),
+            onCancelTurn = { cancels += 1 },
+        )
+
+        compose
+            .onNodeWithText("Stop")
+            .assertIsDisplayed()
+            .assertIsEnabled()
+            .performClick()
+
+        assertEquals(1, cancels)
+    }
+
+    @Test
+    fun `a cancel in flight shows a busy Stop the user cannot tap again`() {
+        var cancels = 0
+        show(
+            ConversationUiState(
+                items = listOf(ChatItem("m-2", Sender.USER, "hello", seq = 2)),
+                working = true,
+                cancelling = true,
+            ),
+            onCancelTurn = { cancels += 1 },
+        )
+
+        compose.onNodeWithText("Stopping…").assertIsDisplayed().assertIsNotEnabled()
+        assertEquals(0, cancels)
+    }
+
+    @Test
+    fun `a stopped turn renders a quiet notice instead of a bubble`() {
+        show(
+            ConversationUiState(
+                items =
+                    listOf(
+                        ChatItem("m-2", Sender.USER, "hello", seq = 2),
+                        ChatItem("m-3", Sender.REPLY, "", seq = 3, notice = "cancelled"),
+                    ),
+            ),
+        )
+
+        compose.onNodeWithText("STOPPED BY YOU").assertIsDisplayed()
     }
 }

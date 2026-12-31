@@ -57,6 +57,29 @@ data class SubmitRequest(
     val reaction: ReactionDto? = null,
     /** At most one image (D19); the empty default keeps ordinary messages unchanged on the wire. */
     val attachments: List<AttachmentDto> = emptyList(),
+    /** The session this turn belongs to (D33); omitted when unknown (the host's active one). */
+    @SerialName("session_id") val sessionId: String? = null,
+)
+
+/** One session of the mobile thread: an active conversation and its closed history (D33). */
+@Serializable
+data class SessionDto(
+    val id: String,
+    @SerialName("created_at") val createdAt: String,
+    @SerialName("last_active") val lastActive: String? = null,
+    val active: Boolean = false,
+)
+
+/** GET /webhook/mobile/sessions — every session of this mobile thread, newest first. */
+@Serializable
+data class SessionsResponse(
+    val sessions: List<SessionDto> = emptyList(),
+)
+
+/** POST /webhook/mobile/sessions — the freshly started active session (the app's New session). */
+@Serializable
+data class NewSessionResponse(
+    val session: SessionDto,
 )
 
 @Serializable
@@ -69,7 +92,8 @@ data class SubmitResponse(
 data class EventDto(
     val seq: Long,
     val type: String,
-    val text: String,
+    /** Absent on a `status` event, which carries [state] instead. */
+    val text: String = "",
     val timestamp: String,
     @SerialName("client_key") val clientKey: String? = null,
     @SerialName("reply_to") val replyTo: String? = null,
@@ -77,6 +101,38 @@ data class EventDto(
     val reaction: ReactionDto? = null,
     /** Set on a `user` event that carried an image; fetch the bytes by this event's seq. */
     val attachments: List<AttachmentDto> = emptyList(),
+    /** Set on a `question` event (the agent's ask_user_question card): its id, title, options. */
+    @SerialName("question_id") val questionId: String? = null,
+    val title: String? = null,
+    val options: List<QuestionOptionDto> = emptyList(),
+    /** Set on a `status` event: what happened to the turn (`cancelled`). */
+    val state: String? = null,
+)
+
+/** The result of stopping the running turn (POST /webhook/mobile/cancel). */
+@Serializable
+data class CancelResponse(
+    /** False when nothing was running — the turn may already have finished. */
+    val cancelled: Boolean = false,
+)
+
+/** One answer button of an agent question: the label shown and the value sent back. */
+@Serializable
+data class QuestionOptionDto(
+    val label: String,
+    val value: String,
+)
+
+/** The app's answer to an agent question (POST /webhook/mobile/answer). */
+@Serializable
+data class AnswerRequest(
+    @SerialName("question_id") val questionId: String,
+    val value: String,
+)
+
+@Serializable
+data class AnswerResponse(
+    val ok: Boolean = true,
 )
 
 @Serializable
@@ -113,6 +169,20 @@ data class HostNtfyConfig(
 @Serializable
 data class NotificationsConfigResponse(
     val ntfy: HostNtfyConfig? = null,
+)
+
+/** GET /webhook/mobile/state — the read-only at-a-glance state behind the state chip (D31). */
+@Serializable
+data class HostStateDto(
+    @SerialName("session_id") val sessionId: String? = null,
+    val agent: String? = null,
+    val provider: String? = null,
+    val model: String? = null,
+    @SerialName("context_tokens") val contextTokens: Long? = null,
+    @SerialName("context_max") val contextMax: Long? = null,
+    @SerialName("context_percent") val contextPercent: Int? = null,
+    val container: String? = null,
+    @SerialName("last_active") val lastActive: String? = null,
 )
 
 /** Result of one call to the host, with the failure kinds the UI treats differently. */
@@ -157,17 +227,45 @@ class MobileApi(
             }
         }
 
+    /**
+     * Replay events of the given session (D33). `session == null` reads the host's active
+     * session, which is the pre-session behaviour.
+     */
     suspend fun events(
         baseUrl: String,
         token: String,
         after: Long,
         limit: Int = 50,
+        session: String? = null,
     ): ApiOutcome<EventsResponse> =
         execute {
             http.get(baseUrl.trimEnd('/') + "/webhook/mobile/events") {
                 header(HttpHeaders.Authorization, "Bearer $token")
                 parameter("after", after)
                 parameter("limit", limit)
+                parameter("session", session)
+            }
+        }
+
+    /** Every session of this mobile thread (GET /webhook/mobile/sessions), newest first. */
+    suspend fun sessions(
+        baseUrl: String,
+        token: String,
+    ): ApiOutcome<SessionsResponse> =
+        execute {
+            http.get(baseUrl.trimEnd('/') + "/webhook/mobile/sessions") {
+                header(HttpHeaders.Authorization, "Bearer $token")
+            }
+        }
+
+    /** Start a fresh session (POST /webhook/mobile/sessions): the old one becomes history. */
+    suspend fun newSession(
+        baseUrl: String,
+        token: String,
+    ): ApiOutcome<NewSessionResponse> =
+        execute {
+            http.post(baseUrl.trimEnd('/') + "/webhook/mobile/sessions") {
+                header(HttpHeaders.Authorization, "Bearer $token")
             }
         }
 
@@ -177,12 +275,14 @@ class MobileApi(
         token: String,
         seq: Long,
         name: String,
+        session: String? = null,
     ): ApiOutcome<ByteArray> =
         execute {
             http.get(baseUrl.trimEnd('/') + "/webhook/mobile/attachments") {
                 header(HttpHeaders.Authorization, "Bearer $token")
                 parameter("seq", seq)
                 parameter("name", name)
+                parameter("session", session)
             }
         }
 
@@ -196,6 +296,57 @@ class MobileApi(
                 header(HttpHeaders.Authorization, "Bearer $token")
                 contentType(ContentType.Application.Json)
                 setBody(PushRegistrationRequest(transport = "unifiedpush", endpoint = endpoint))
+            }
+        }
+
+    /**
+     * Answer an agent question (POST /webhook/mobile/answer): the host resolves its pending
+     * ask_user_question with this option value. 404 means the question is gone (answered
+     * elsewhere or expired) — the card is stale.
+     */
+    suspend fun answer(
+        baseUrl: String,
+        token: String,
+        questionId: String,
+        value: String,
+    ): ApiOutcome<AnswerResponse> =
+        execute {
+            http.post(baseUrl.trimEnd('/') + "/webhook/mobile/answer") {
+                header(HttpHeaders.Authorization, "Bearer $token")
+                contentType(ContentType.Application.Json)
+                setBody(AnswerRequest(questionId, value))
+            }
+        }
+
+    /**
+     * Stop the turn that is running (POST /webhook/mobile/cancel). The host drops the claimed
+     * inputs, kills the container and records a `status` event, which the next sync applies.
+     */
+    suspend fun cancel(
+        baseUrl: String,
+        token: String,
+        session: String? = null,
+    ): ApiOutcome<CancelResponse> =
+        execute {
+            http.post(baseUrl.trimEnd('/') + "/webhook/mobile/cancel") {
+                header(HttpHeaders.Authorization, "Bearer $token")
+                parameter("session", session)
+            }
+        }
+
+    /**
+     * The read-only host state (agent, model, context window, last activity) for the chip;
+     * `session == null` is the active session, otherwise the named one.
+     */
+    suspend fun state(
+        baseUrl: String,
+        token: String,
+        session: String? = null,
+    ): ApiOutcome<HostStateDto> =
+        execute {
+            http.get(baseUrl.trimEnd('/') + "/webhook/mobile/state") {
+                header(HttpHeaders.Authorization, "Bearer $token")
+                parameter("session", session)
             }
         }
 

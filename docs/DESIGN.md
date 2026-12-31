@@ -24,11 +24,18 @@ colour). Every screen is built from the tokens and components in `ui/theme` and 
 | `AppTopBar` | Brand mark, uppercase wordmark + host label, status pill, overflow menu (Settings, Diagnostics). 48 dp menu button. |
 | `ScreenTopBar` | Back button + wordmark title for Settings and Diagnostics. |
 | `MessageBubble` | User = accent fill, right; agent = bordered surface, left, Markdown-rendered. Max 80 % width, asymmetric radii, long-press copy on user bubbles; agent bubbles open the reaction bar on long-press (four emoji pills + Copy, also TalkBack custom actions) and show a reaction badge pill under the bubble (pending dims, a failed one gets an error outline and retries on tap). A photo bubble shows its image above the caption (max 240×280 dp, 8 dp clip) with a `PHOTO` placeholder block while it loads and a tap-to-retry placeholder when the load failed. Pending / failed states, optional HH:mm label. |
+| `QuestionCard` | An agent question (D26) instead of a bubble: ghost-bordered agent surface, uppercase mono title, Markdown question, one full-width option button per option (≤ 4, outlined; the chosen one filled and locked once sending/sent), a quiet state line (`Sending…` / `Sent` / `Not sent — tap to try again`), HH:mm below. Max 80 % width, same radii as an agent bubble. |
 | `MarkdownText` | `multiplatform-markdown-renderer-m3` 0.46.0 (GFM: headings, lists, tables, quotes, links, alerts) themed to the tokens; fenced code blocks get a terminal header (language + 48 dp copy button). Parsed synchronously (`immediate = true`) — replies are short and screenshot tests stay deterministic. |
-| `TypingDots` | Three fading dots inside an agent bubble. Static alpha steps, not an infinite animation, so Compose tests and screenshots never hang. |
+| `TypingDots` | Three fading dots inside an agent bubble, with the **Stop** text button beside it while a turn is running (48 dp, `Stopping…` and disabled while the cancel is in flight). Static alpha steps, not an infinite animation, so Compose tests and screenshots never hang. |
+| `TurnNotice` | A muted centred pill (uppercase mono, `surfaceVariant`) for a turn that ended without a reply — `STOPPED BY YOU` (D27); an unknown status state reads `TURN ENDED`. |
 | `MicOrb` | 52 dp rounded-square voice control: idle (mic), listening (stop glyph + 2 dp accent ring), speaking state available. |
 | `Composer` | Bordered field with a 48 dp camera button, placeholder and 48 dp send button inside + the orb beside it. `imePadding()` keeps it above the keyboard. |
 | `EmptyState` | Brand mark, explanation, two hints (type / tap the orb). |
+| Nudge chips | Two Material `AssistChip` pills (`status?`, `continue`) above the composer while the draft is blank; a tap sends the text (D29). |
+| Search | Overflow → search field in the top bar + a result row per match (uppercase mono sender label, two-line snippet, bordered field surface) on the `LazyColumn`; `No matches` centred when empty (D30). |
+| State chip | One muted uppercase mono line under the top bar — `AGENT · MODEL · CTX n% · 4M AGO` — from `HostState`; renders nothing until the host state has loaded and is hidden while searching or browsing sessions (D32). |
+| Sessions | Overflow → panel top bar (`SESSIONS` + ×) and a row per session on the `LazyColumn` — uppercase mono created time (`27 DEC 2026 · 09:30`), the active one tagged `CURRENT` and its row bordered in the primary colour; tapping a row shows that session (D33). |
+| Archived session | A closed session shows its thread without a composer: an info `StatusCard` in the composer's place — `Older session — history only` with one action `Current session` (D33). |
 | `StatusCard` | INFO / WARN / ERROR card with optional action — setup, auth, unreachable, listening, voice errors. |
 | `SectionCard` | Titled card with a monospace uppercase label for Settings and Diagnostics. |
 
@@ -73,10 +80,12 @@ colour). Every screen is built from the tokens and components in `ui/theme` and 
 
 - Tooling: `io.github.takahirom.roborazzi:roborazzi` + `-compose` 1.84.0 (Apache-2.0) under
   Robolectric 4.17 native graphics, Linux container only.
-- Goldens: 25 PNGs in `app/src/test/screenshots/` — conversation (empty, populated, listening,
-  failed, setup, working, reactions, photo), Settings (light, dark, full, token test, voice,
-  public mode), Diagnostics (light, dark), PTT (listening light/dark, permission, error),
-  fontScale 1.5 and 2.0, and the type scale. The directory is the authoritative list.
+- Goldens: 33 PNGs in `app/src/test/screenshots/` — conversation (empty, populated, listening,
+  failed, setup, working, reactions, photo, question light/dark, stopped, queued, search,
+  state, sessions, archived), Settings
+  (light, dark, full, token test, voice, public mode), Diagnostics (light, dark), PTT
+  (listening light/dark, permission, error), fontScale 1.5 and 2.0, and the type scale. The
+  directory is the authoritative list.
 - **The normal test run verifies** (`roborazzi.test.verify=true` is applied by the Gradle test
   configuration when no roborazzi flag is passed), so the standard gate and CI fail on any
   unrecorded visual change.

@@ -4,7 +4,53 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [1.2.0] — 2026-12-31
+
+### Added
+
+- **Sessions.** The overflow menu gains **Sessions** (a panel of the host's sessions, the
+  active one tagged `CURRENT`), **New session** (starts a fresh agent context — the old
+  thread stays readable) and **Compact context** (sends the admin-gated `/compact` command).
+  The cache, outbox and cursor are scoped per session (Room v5), every request carries the
+  session, older sessions open read-only, and a turn the host refuses because its session
+  closed reads `Session ended.` (D33).
+- **State chip.** A quiet monospace line under the top bar shows the agent, the model (without
+  the date suffix), the context window in use (`CTX 12%`) and how long ago the host was last
+  active. Loaded from the read-only `GET /webhook/mobile/state` on each successful resume;
+  hidden while searching (D32).
+- **Unread count on the notification.** The push-wake reply notification carries the number of
+  replies that arrived since the thread was last on screen — as its badge number and, above
+  one, as `N new replies — tap to open` (D31).
+- **Thread search.** The overflow menu gains **Search**: the top bar becomes a field and the
+  thread list becomes the matches (newest first); tapping a result closes search and scrolls
+  the conversation to that message. Matching runs over the cached thread in memory — no
+  schema change, works offline (D30).
+- **Quick nudges.** With the composer empty, two chips — `status?` and `continue` — sit above
+  it and send that text in one tap (D29).
+- **Share to NanoClaw Talk.** The app is now a share-sheet target for text and images: shared
+  text (or a link) lands in the composer, a shared image is queued as a photo turn (≤ 20 MiB
+  share, re-encoded on device) with the shared text as its caption (D28).
+- **Reply from the notification.** The new-reply notification carries a direct-reply field;
+  the typed text goes through the same outbox as the composer, without opening the app (D28).
+- **Queued is visible.** A turn that could not reach the host now reads `Queued — will retry`
+  under the bubble and keeps the thread working, instead of looking like a send in progress;
+  only a permanent rejection shows `Not sent.` with Retry (D28).
+- **Stop a running turn.** While the agent works, the typing indicator now carries a **Stop**
+  button. It posts `POST /webhook/mobile/cancel`; the host drops the claimed input, stops
+  the container and records a `status` event, so the thread ends on a "Stopped by you"
+  notice instead of waiting for a reply that will never come. A `status` event is a real
+  row, so replay and a second device agree; an older app skips it (D27).
+- **Agent questions.** When the agent stops to ask something (its `ask_user_question` card),
+  the phone gets a `question` event: a card in the conversation with up to four option
+  buttons, and — on the push wake — a notification carrying the question and one action per
+  option, answerable without opening the app. The answer is posted to the new
+  `POST /webhook/mobile/answer` route, which resolves the host's pending question through the
+  same `onAction` path the other channels' buttons use, so the agent continues where it
+  stopped. The card shows sending / sent / not sent (tap again to retry); the room schema
+  moves to v4 (`MIGRATION_3_4`). An old host simply never sends `question` events, and an old
+  app skips the unknown event type.
+- **A question ping.** A delivered ask_question pings the phone at once instead of waiting
+  for the agent to go idle, with its own opaque ntfy text (`… asks a question — tap to open`).
 
 ## [1.1.3] — 2026-12-31
 

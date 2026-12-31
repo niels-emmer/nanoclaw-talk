@@ -220,6 +220,16 @@ fun MessageBubble(
                             )
                         }
 
+                        // Tried and could not reach the host: the outbox retries on its own.
+                        PendingVisual.QUEUED -> {
+                            Text(
+                                text = stringResource(R.string.conversation_queued).uppercase(),
+                                style = MonoLabel.copy(fontSize = 10.sp),
+                                color = colors.bubbleTimestamp,
+                                modifier = Modifier.padding(start = 6.dp, end = 6.dp, top = 4.dp),
+                            )
+                        }
+
                         PendingVisual.FAILED -> {
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
@@ -237,6 +247,17 @@ fun MessageBubble(
                                     Text(stringResource(R.string.conversation_retry))
                                 }
                             }
+                        }
+
+                        // The session was closed before the turn reached the host (D33): no
+                        // retry can succeed, so the bubble says so without offering one.
+                        PendingVisual.ENDED -> {
+                            Text(
+                                text = stringResource(R.string.conversation_session_ended),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.error,
+                                modifier = Modifier.padding(start = 6.dp, end = 6.dp, top = 2.dp),
+                            )
                         }
 
                         null -> {
@@ -375,7 +396,7 @@ private fun ReactionBadge(
         Text(
             text = emoji,
             fontSize = 13.sp,
-            modifier = Modifier.alpha(if (pending == PendingVisual.SENDING) 0.55f else 1f),
+            modifier = Modifier.alpha(if (pending == PendingVisual.FAILED || pending == null) 1f else 0.55f),
         )
     }
 }

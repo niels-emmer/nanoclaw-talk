@@ -39,9 +39,9 @@ UnifiedPush.
   notifies; a notification tap plays the latest unspoken reply once.
 - **A quick, lean chat client.** Open the app and you are in the thread: type a message or
   tap the voice orb, read Markdown replies with easily copied code blocks, keep following up
-  while the agent is still working. Unsent turns queue offline and retry idempotently, day
-  separators and a status pill keep the context honest, and the whole thread replays from
-  your host after a reinstall.
+  while the agent is still working — and tap **Stop** to cancel a long turn. Unsent turns
+  queue offline and retry idempotently, day separators and a status pill keep the context
+  honest, and the whole thread replays from your host after a reinstall.
 - **One-tap reactions.** Long-press a reply from your agent and pick 👍 good bot, 👎 bad bot,
   ✅ agree / confirm or ❓ do not understand — the emoji shows as a pill on the bubble while
   your agent gets a readable text response hidden from the chat. (Long-press also offers Copy.)
@@ -49,6 +49,29 @@ UnifiedPush.
   compressed on the device (≤ 1280 px JPEG, EXIF/GPS stripped) and sent with the current
   draft as an optional caption. The photo shows in the conversation as a bubble and is
   fetched back from your host on replay.
+- **Answer your agent's questions.** When your agent stops to ask something, the question
+  arrives as a card with up to four option buttons — and as a notification with the same
+  buttons, so you can answer without opening the app. Your agent picks the answer up and
+  carries on.
+- **Two nudges, one tap.** With the composer empty, `status?` and `continue` sit right above
+  it — tap one to send.
+- **Search the thread.** Overflow → Search turns the top bar into a field; matching messages
+  are listed newest first and a tap jumps to that message in the conversation.
+- **Share to your agent.** Share text or a link from any app and it lands in the composer for
+  you to add to; share a photo and it goes out as a photo turn with the shared text as its
+  caption.
+- **State at a glance.** A quiet line under the top bar says who answers and how —
+  `MARVIN · CLAUDE-SONNET-4-5 · CTX 12% · 4M AGO`: agent, model, context window in use,
+  last activity. Read-only, refreshed when you open the app.
+- **Sessions.** Overflow → **New session** starts a fresh context for the agent and keeps
+  the old thread as history; **Sessions** lists them (the active one tagged `CURRENT`) so you
+  can read an older one any time, and **Compact context** asks the agent to summarise its
+  context instead of starting over. Older sessions are read-only in the app.
+- **Reply from the notification — and survive no signal.** The new-reply notification has a
+  direct-reply field plus an unread count (badge number and `N new replies` when more than
+  one arrived since you last looked), so you can answer without opening the app. A message sent while offline
+  sits in the outbox as `Queued — will retry` and goes out once the host is reachable, once
+  only, same idempotency key.
 - **Voice that stays on the phone.** Android's on-device `SpeechRecognizer` (live partials
   in the composer, VAD auto-stop, editable transcript before sending) and system
   `TextToSpeech` (Markdown stripped to prose, configurable speech rate, engine picker).

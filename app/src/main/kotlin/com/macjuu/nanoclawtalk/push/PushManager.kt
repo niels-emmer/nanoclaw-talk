@@ -156,7 +156,9 @@ class PushManager
         }
 
         private suspend fun handlePush() {
-            val synced = repository.sync()
+            // The wake speaks the active session's replies (D33): sync that one even when the
+            // app is showing an older session.
+            val synced = repository.syncActive()
             PushDiagnostics.update { it.copy(lastSyncOk = synced) }
             if (!synced) {
                 VoiceService.stopPlayback(context)
@@ -164,11 +166,19 @@ class PushManager
                 PushDiagnostics.update { it.copy(lastOutcome = "sync failed") }
                 return
             }
-            val outcome = announcer.speakNewReplies(repository.replies())
+            val replies = repository.replies()
+            val outcome = announcer.speakNewReplies(replies)
             if (outcome != ReplyAnnouncer.Outcome.SPOKE) {
                 VoiceService.stopPlayback(context)
             }
-            notifier.notifyReply(syncFailed = false)
+            // A pending question replaces the opaque "new reply" notification with the question
+            // and its answer buttons; otherwise the notification carries how many replies have
+            // arrived since the user last looked at the thread.
+            notifier.notifyReply(
+                syncFailed = false,
+                question = repository.openQuestion(),
+                unread = unreadReplyCount(replies, stateStore.lastSeenSeqOnce()),
+            )
             PushDiagnostics.update { it.copy(lastOutcome = outcome.label) }
         }
 
