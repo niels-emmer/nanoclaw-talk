@@ -6,6 +6,20 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.1.2] — 2026-12-31
+
+### Added
+
+- **Launch-crash capture without adb.** An uncaught exception now writes its stack (version,
+  time, thread, exception chain — no message text or token) to
+  `Downloads/nanoclawtalk-crash.txt` and posts a notification with the trace, then the app
+  stops as before. Read the file in the phone's Files app to report a launch crash (D23).
+
+### Changed
+
+- **Echo reconciliation is best-effort.** A failure during the cursor-0 replay no longer
+  escapes `sync()` (as documented); the incremental sync's result stands.
+
 ## [1.1.1] — 2026-12-30
 
 ### Fixed
