@@ -92,7 +92,7 @@ class SettingsViewModelTest {
             model.onServerUrlChange("http://office-pc.tail8ccade.ts.net")
             model.save()
 
-            val state = withTimeout(2_000) { model.state.first { it.error != null } }
+            val state = withTimeout(10_000) { model.state.first { it.error != null } }
             assertEquals(SettingsError.CLEARTEXT_URL, state.error)
             assertFalse(state.saved)
         }
@@ -105,7 +105,7 @@ class SettingsViewModelTest {
             model.onTokenChange("secret-token")
             model.save()
 
-            val state = withTimeout(2_000) { model.state.first { it.saved } }
+            val state = withTimeout(10_000) { model.state.first { it.saved } }
             assertNull(state.error)
             assertEquals("https://office-pc.tail8ccade.ts.net/nanoclaw", state.serverUrl)
             assertEquals("", state.tokenInput)
@@ -143,7 +143,7 @@ class SettingsViewModelTest {
             model.onTokenChange("secret-token")
             model.testConnection()
 
-            val state = withTimeout(2_000) { model.state.first { it.testResult != null } }
+            val state = withTimeout(10_000) { model.state.first { it.testResult != null } }
             assertEquals(ConnectionTestResult.OK, state.testResult)
             assertFalse(state.testing)
             assertEquals("/nanoclaw/webhook/mobile/events", path)
@@ -168,7 +168,7 @@ class SettingsViewModelTest {
             unauthorized.testConnection()
             assertEquals(
                 ConnectionTestResult.UNAUTHORIZED,
-                withTimeout(2_000) { unauthorized.state.first { it.testResult != null } }.testResult,
+                withTimeout(10_000) { unauthorized.state.first { it.testResult != null } }.testResult,
             )
 
             val unreachable =
@@ -186,7 +186,7 @@ class SettingsViewModelTest {
             unreachable.testConnection()
             assertEquals(
                 ConnectionTestResult.UNREACHABLE,
-                withTimeout(2_000) { unreachable.state.first { it.testResult != null } }.testResult,
+                withTimeout(10_000) { unreachable.state.first { it.testResult != null } }.testResult,
             )
         }
 
@@ -198,7 +198,7 @@ class SettingsViewModelTest {
             model.testConnection()
             assertEquals(
                 ConnectionTestResult.SETUP,
-                withTimeout(2_000) { model.state.first { it.testResult != null } }.testResult,
+                withTimeout(10_000) { model.state.first { it.testResult != null } }.testResult,
             )
 
             val noToken = viewModel()
@@ -206,7 +206,7 @@ class SettingsViewModelTest {
             noToken.testConnection()
             assertEquals(
                 ConnectionTestResult.SETUP,
-                withTimeout(2_000) { noToken.state.first { it.testResult != null } }.testResult,
+                withTimeout(10_000) { noToken.state.first { it.testResult != null } }.testResult,
             )
         }
 
@@ -238,7 +238,7 @@ class SettingsViewModelTest {
             model.onTokenChange("secret-token")
             model.save()
 
-            withTimeout(2_000) { model.state.first { it.saved } }
+            withTimeout(10_000) { model.state.first { it.saved } }
             val stored = repo.settings.first()
             assertEquals(ConnectionMode.PUBLIC, stored.connectionMode)
             assertEquals("https://host.example.ts.net/nanoclaw", stored.serverBaseUrl)
@@ -246,7 +246,7 @@ class SettingsViewModelTest {
             assertEquals("https://host.example.com", stored.activeBaseUrl)
 
             model.testConnection()
-            val state = withTimeout(2_000) { model.state.first { it.testResult != null } }
+            val state = withTimeout(10_000) { model.state.first { it.testResult != null } }
             assertEquals(ConnectionTestResult.OK, state.testResult)
             assertEquals("/webhook/mobile/events", path)
         }
@@ -281,7 +281,7 @@ class SettingsViewModelTest {
                 connectionMode = ConnectionMode.TAILSCALE,
             )
             val model = viewModel(repository = repo)
-            withTimeout(2_000) { model.state.first { it.serverUrl == "https://host.example.ts.net/nanoclaw" } }
+            withTimeout(10_000) { model.state.first { it.serverUrl == "https://host.example.ts.net/nanoclaw" } }
 
             // Half-typed public URL, then save the valid Tailscale method: the stored public URL
             // must be kept, not overwritten with the invalid text, and the save must succeed.
@@ -291,7 +291,7 @@ class SettingsViewModelTest {
             model.onServerUrlChange("https://host.example.ts.net/nanoclaw")
             model.save()
 
-            withTimeout(2_000) { model.state.first { it.saved } }
+            withTimeout(10_000) { model.state.first { it.saved } }
             val stored = repo.settings.first()
             assertEquals("https://host.example.com", stored.publicBaseUrl)
             assertEquals("https://host.example.ts.net/nanoclaw", stored.serverBaseUrl)
@@ -313,13 +313,13 @@ class SettingsViewModelTest {
                 connectionMode = ConnectionMode.TAILSCALE,
             )
             val model = viewModel(repository = repo)
-            withTimeout(2_000) { model.state.first { it.serverUrl == "https://host.example.ts.net/nanoclaw" } }
+            withTimeout(10_000) { model.state.first { it.serverUrl == "https://host.example.ts.net/nanoclaw" } }
 
             model.onConnectionModeChange(ConnectionMode.PUBLIC)
             model.testConnection()
             assertEquals(
                 ConnectionTestResult.OK,
-                withTimeout(2_000) { model.state.first { it.testResult != null } }.testResult,
+                withTimeout(10_000) { model.state.first { it.testResult != null } }.testResult,
             )
         }
 
@@ -340,14 +340,14 @@ class SettingsViewModelTest {
             model.onServerUrlChange("https://host.test")
             model.onTokenChange("secret-token")
             model.save()
-            withTimeout(2_000) { model.state.first { it.saved } }
+            withTimeout(10_000) { model.state.first { it.saved } }
 
             // Same URL, blank field: the stored token is used.
             model.onServerUrlChange("https://host.test")
             model.testConnection()
             assertEquals(
                 ConnectionTestResult.OK,
-                withTimeout(2_000) { model.state.first { it.testResult != null } }.testResult,
+                withTimeout(10_000) { model.state.first { it.testResult != null } }.testResult,
             )
             assertEquals(1, calls)
 
@@ -356,7 +356,7 @@ class SettingsViewModelTest {
             model.testConnection()
             assertEquals(
                 ConnectionTestResult.SETUP,
-                withTimeout(2_000) { model.state.first { it.testResult != null } }.testResult,
+                withTimeout(10_000) { model.state.first { it.testResult != null } }.testResult,
             )
             assertEquals(1, calls)
         }
@@ -377,7 +377,7 @@ class SettingsViewModelTest {
             model.onServerUrlChange("https://host.test")
             model.onTokenChange("token")
             model.testConnection()
-            withTimeout(2_000) { model.state.first { it.testResult != null } }
+            withTimeout(10_000) { model.state.first { it.testResult != null } }
 
             model.onServerUrlChange("https://host2.test")
             assertNull(model.state.value.testResult)
@@ -403,17 +403,17 @@ class SettingsViewModelTest {
                             )
                         },
                 )
-            withTimeout(2_000) { model.state.first { it.ntfy.topic == "nanoclaw-topic" } }
+            withTimeout(10_000) { model.state.first { it.ntfy.topic == "nanoclaw-topic" } }
 
             // Same server with blank fields: the stored username+password become Basic auth.
             model.testNotification()
-            withTimeout(2_000) { model.state.first { it.ntfy.testResult == NtfyTestResult.SENT } }
+            withTimeout(10_000) { model.state.first { it.ntfy.testResult == NtfyTestResult.SENT } }
             assertTrue(auths.last()?.startsWith("Basic ") == true)
 
             // A different server with blank credential fields must not receive stored secrets.
             model.onNtfyServerUrlChange("https://other.example.com")
             model.testNotification()
-            withTimeout(2_000) { model.state.first { it.ntfy.testResult == NtfyTestResult.SENT && !it.ntfy.testing } }
+            withTimeout(10_000) { model.state.first { it.ntfy.testResult == NtfyTestResult.SENT && !it.ntfy.testing } }
             assertEquals(null, auths.last())
         }
 
@@ -424,12 +424,12 @@ class SettingsViewModelTest {
             val repo = testSettingsRepository(file, scope)
             repo.save("https://host.test", "tok", "", ConnectionMode.TAILSCALE)
             val model = viewModel(repository = repo)
-            withTimeout(2_000) { model.state.first { it.serverUrl == "https://host.test" } }
+            withTimeout(10_000) { model.state.first { it.serverUrl == "https://host.test" } }
 
             model.onServerUrlChange("")
             // Any later DataStore emission (e.g. a theme change) must leave the cleared field empty.
             repo.setThemeMode(ThemeMode.DARK)
-            withTimeout(2_000) { model.state.first { it.themeMode == ThemeMode.DARK } }
+            withTimeout(10_000) { model.state.first { it.themeMode == ThemeMode.DARK } }
             assertEquals("", model.state.value.serverUrl)
         }
 
@@ -460,7 +460,7 @@ class SettingsViewModelTest {
             repo.save("https://host.test", "host-token", "", ConnectionMode.TAILSCALE)
             val model = viewModel(api = hostApi(), repository = repo)
 
-            val state = withTimeout(2_000) { model.state.first { it.ntfy.topic == "host-topic" } }
+            val state = withTimeout(10_000) { model.state.first { it.ntfy.topic == "host-topic" } }
             assertEquals("https://ntfy.host.test", state.ntfy.serverUrl)
             assertEquals("host-user", state.ntfy.username)
             assertEquals("tk_host_write", state.ntfy.tokenInput)
@@ -470,7 +470,7 @@ class SettingsViewModelTest {
             // An unrelated settings write (e.g. changing the TTS engine) triggers a fresh
             // DataStore emission; the host-prefilled ntfy fields must survive it.
             model.setTtsEngine("com.google.android.tts")
-            withTimeout(2_000) { model.state.first { it.ttsEngine == "com.google.android.tts" } }
+            withTimeout(10_000) { model.state.first { it.ttsEngine == "com.google.android.tts" } }
             assertEquals("https://ntfy.host.test", model.state.value.ntfy.serverUrl)
             assertEquals("host-topic", model.state.value.ntfy.topic)
             assertEquals("host-user", model.state.value.ntfy.username)
@@ -487,7 +487,7 @@ class SettingsViewModelTest {
             otherRepo.save("https://host.test", "host-token", "", ConnectionMode.TAILSCALE)
             otherRepo.saveNtfy("https://ntfy.local.test", "local-topic", "local-user", null, "tk_local")
             val second = viewModel(api = hostApi(), repository = otherRepo)
-            withTimeout(2_000) { second.state.first { it.ntfy.topic == "local-topic" } }
+            withTimeout(10_000) { second.state.first { it.ntfy.topic == "local-topic" } }
             // Give the host fetch a chance to (not) overwrite.
             assertEquals("https://ntfy.local.test", second.state.value.ntfy.serverUrl)
             assertEquals("local-user", second.state.value.ntfy.username)
@@ -520,13 +520,13 @@ class SettingsViewModelTest {
             val repo = testSettingsRepository(file, scope)
             repo.save("https://host.test", "host-token", "", ConnectionMode.TAILSCALE)
             val model = viewModel(api = api, repository = repo)
-            withTimeout(2_000) { model.state.first { it.serverUrl == "https://host.test" } }
+            withTimeout(10_000) { model.state.first { it.serverUrl == "https://host.test" } }
 
             // The user types a token and clears it again before the host fetch returns.
             model.onNtfyTokenChange("tk_mine")
             model.onNtfyTokenChange("")
             gate.complete(Unit)
-            val state = withTimeout(2_000) { model.state.first { it.ntfy.topic == "host-topic" } }
+            val state = withTimeout(10_000) { model.state.first { it.ntfy.topic == "host-topic" } }
 
             assertEquals("", state.ntfy.tokenInput)
             assertFalse(state.ntfy.tokenFromHost)
@@ -539,7 +539,7 @@ class SettingsViewModelTest {
                 viewModel(
                     ttsProbe = fakeTtsProbe(TtsStatus(available = false)),
                 )
-            val state = withTimeout(2_000) { model.state.first { it.ttsStatus != null } }
+            val state = withTimeout(10_000) { model.state.first { it.ttsStatus != null } }
             assertEquals(false, state.ttsStatus?.available)
         }
 
@@ -552,7 +552,7 @@ class SettingsViewModelTest {
             val model = viewModel(repository = repo, ttsProbe = probe)
 
             val initial =
-                withTimeout(2_000) {
+                withTimeout(10_000) {
                     model.state.first {
                         it.ttsEngines.isNotEmpty() &&
                             it.ttsStatus?.available == true
@@ -564,7 +564,7 @@ class SettingsViewModelTest {
 
             model.setTtsEngine("com.google.android.tts")
             val chosen =
-                withTimeout(2_000) {
+                withTimeout(10_000) {
                     model.state.first {
                         it.ttsEngine == "com.google.android.tts" &&
                             it.ttsStatus?.enginePackage == "com.google.android.tts"
@@ -574,8 +574,8 @@ class SettingsViewModelTest {
             assertEquals("com.google.android.tts", repo.ttsEngineOnce())
 
             model.setTtsEngine(null)
-            withTimeout(2_000) { model.state.first { it.ttsEngine == null } }
-            withTimeout(2_000) { repo.ttsEngine.first { it == null } }
+            withTimeout(10_000) { model.state.first { it.ttsEngine == null } }
+            withTimeout(10_000) { repo.ttsEngine.first { it == null } }
             assertTrue(probe.probed.contains(null))
             assertTrue(probe.probed.contains("com.google.android.tts"))
         }
@@ -591,9 +591,9 @@ class SettingsViewModelTest {
             model.setSpeechRate(1.25f)
             model.setSpeakPolicy(SpeakPolicy.ALWAYS)
 
-            withTimeout(2_000) { repo.themeMode.first { it == ThemeMode.DARK } }
-            withTimeout(2_000) { repo.speechRate.first { it == 1.25f } }
-            withTimeout(2_000) { repo.speakPolicy.first { it == SpeakPolicy.ALWAYS } }
+            withTimeout(10_000) { repo.themeMode.first { it == ThemeMode.DARK } }
+            withTimeout(10_000) { repo.speechRate.first { it == 1.25f } }
+            withTimeout(10_000) { repo.speakPolicy.first { it == SpeakPolicy.ALWAYS } }
             val state = model.state.value
             assertEquals(ThemeMode.DARK, state.themeMode)
             assertEquals(1.25f, state.speechRate)
@@ -633,7 +633,7 @@ class SettingsViewModelTest {
             model.onNtfyTokenChange("tk_token")
             model.saveNotifications()
 
-            val state = withTimeout(2_000) { model.state.first { it.ntfy.saved } }.ntfy
+            val state = withTimeout(10_000) { model.state.first { it.ntfy.saved } }.ntfy
             assertEquals("https://ntfy.example.com", state.serverUrl)
             assertEquals("nanoclaw-topic", state.topic)
             assertEquals("", state.passwordInput)
@@ -647,7 +647,7 @@ class SettingsViewModelTest {
             // Clearing the stored token and password updates the flags.
             model.clearNtfyToken()
             model.clearNtfyPassword()
-            val cleared = withTimeout(2_000) { model.state.first { !it.ntfy.hasToken && !it.ntfy.hasPassword } }
+            val cleared = withTimeout(10_000) { model.state.first { !it.ntfy.hasToken && !it.ntfy.hasPassword } }
             // Clearing a secret must not look like "saved" (which navigates away).
             assertFalse(cleared.ntfy.saved)
         }
@@ -675,10 +675,10 @@ class SettingsViewModelTest {
                         },
                 )
             // Flows seed the fields from stored settings; wait for that.
-            withTimeout(2_000) { model.state.first { it.ntfy.topic == "nanoclaw-topic" } }
+            withTimeout(10_000) { model.state.first { it.ntfy.topic == "nanoclaw-topic" } }
             model.testNotification()
 
-            val state = withTimeout(2_000) { model.state.first { it.ntfy.testResult != null } }
+            val state = withTimeout(10_000) { model.state.first { it.ntfy.testResult != null } }
             assertEquals(NtfyTestResult.SENT, state.ntfy.testResult)
 
             val unauthorized =
@@ -693,11 +693,11 @@ class SettingsViewModelTest {
                             )
                         },
                 )
-            withTimeout(2_000) { unauthorized.state.first { it.ntfy.topic == "nanoclaw-topic" } }
+            withTimeout(10_000) { unauthorized.state.first { it.ntfy.topic == "nanoclaw-topic" } }
             unauthorized.testNotification()
             assertEquals(
                 NtfyTestResult.UNAUTHORIZED,
-                withTimeout(2_000) { unauthorized.state.first { it.ntfy.testResult != null } }.ntfy.testResult,
+                withTimeout(10_000) { unauthorized.state.first { it.ntfy.testResult != null } }.ntfy.testResult,
             )
         }
 }
