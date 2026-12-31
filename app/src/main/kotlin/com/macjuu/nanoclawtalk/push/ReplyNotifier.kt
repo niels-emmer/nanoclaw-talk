@@ -8,6 +8,7 @@ import android.content.Intent
 import android.net.Uri
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
+import androidx.core.app.RemoteInput
 import com.macjuu.nanoclawtalk.MainActivity
 import com.macjuu.nanoclawtalk.R
 import com.macjuu.nanoclawtalk.data.ChatQuestion
@@ -96,10 +97,30 @@ class ReplyNotifier
                     context.getString(
                         if (syncFailed) R.string.reply_notification_retry else R.string.reply_notification_text,
                     )
+                // Direct reply: the typed text is posted to the host as a normal turn without
+                // opening the app ([ReplyReceiver]).
+                val replyPending =
+                    PendingIntent.getBroadcast(
+                        context,
+                        2,
+                        Intent(context, ReplyReceiver::class.java).apply { action = ReplyReceiver.ACTION_REPLY },
+                        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+                    )
+                val remoteInput =
+                    RemoteInput
+                        .Builder(KEY_REPLY_TEXT)
+                        .setLabel(context.getString(R.string.conversation_input_hint))
+                        .build()
                 builder
                     .setContentTitle(context.getString(R.string.app_name))
                     .setContentText(text)
                     .addAction(
+                        NotificationCompat.Action
+                            .Builder(0, context.getString(R.string.reply_notification_reply), replyPending)
+                            .addRemoteInput(remoteInput)
+                            .setAllowGeneratedReplies(true)
+                            .build(),
+                    ).addAction(
                         NotificationCompat.Action
                             .Builder(
                                 0,
@@ -150,8 +171,10 @@ class ReplyNotifier
             manager.createNotificationChannel(channel)
         }
 
-        private companion object {
-            const val CHANNEL_ID = "replies"
-            const val NOTIFICATION_ID = 42
+        companion object {
+            /** The RemoteInput key the direct-reply action carries its text under. */
+            const val KEY_REPLY_TEXT = "reply_text"
+            private const val CHANNEL_ID = "replies"
+            private const val NOTIFICATION_ID = 42
         }
     }

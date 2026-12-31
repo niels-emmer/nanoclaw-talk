@@ -6,6 +6,7 @@
     <string name="conversation_send">Versturen</string>
     <string name="conversation_working">Bezig…</string>
     <string name="conversation_pending">Versturen…</string>
+    <string name="conversation_queued">In wachtrij — wordt opnieuw geprobeerd</string>
     <string name="conversation_needs_setup">Vul de server-URL en toegangstoken in bij Instellingen om te verbinden.</string>
     <string name="conversation_open_settings">Instellingen openen</string>
     <string name="conversation_auth_error">De host heeft de toegangstoken geweigerd. Controleer hem bij Instellingen.</string>
@@ -31,6 +32,7 @@
     <string name="reply_notification_text">Nieuw antwoord — tik om te openen</string>
     <string name="reply_notification_retry">Nieuw antwoord — tik om opnieuw te proberen</string>
     <string name="reply_notification_stop">Stop met spreken</string>
+    <string name="reply_notification_reply">Antwoorden</string>
 
     <string name="question_notification_public">Er wacht een vraag — tik om te openen</string>
     <string name="question_sending">Versturen…</string>

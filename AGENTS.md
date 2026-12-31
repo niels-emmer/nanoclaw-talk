@@ -175,6 +175,17 @@ bash scripts/check-readme.sh README.md            # README structure/link/placeh
   skips it. The app syncs after the call and renders a muted "Stopped by you" notice instead
   of a bubble. There is **no** host `working`/`idle` field: the app's own derived working
   state stays the single source (a heartbeat boolean would be stale until the next sync).
+- **Queued is not failed (D28)**: `PendingVisual.QUEUED` = a turn tried and the host was
+  unreachable (status `queued` **with** an error) — the bubble reads `Queued — will retry` and
+  still counts as working; only permanent rejections (4xx, auth, malformed 2xx, lost image) are
+  `FAILED` with Retry. The outbox is the existing Room `pending_turns` + WorkManager worker
+  (CONNECTED constraint, exponential backoff, same idempotency key).
+- **Reply from the shade + share sheet (D28)**: the reply notification carries a `RemoteInput`
+  action; the unexported `ReplyReceiver` reads only `RemoteInput.getResultsFromIntent` and calls
+  `ThreadRepository.send` (same caps/outbox as the composer). `MainActivity` accepts `ACTION_SEND`
+  for `text/plain` and `image/*` only: text → composer via `ShareTarget` (a `StateFlow`, never
+  auto-sent); image → cache copy ≤ 20 MiB → `sendImage(caption = shared text)`; the cache file is
+  deleted after queueing.
 - **The Room DB `thread.db` is excluded from backup** (cloud + device transfer) alongside the
   datastore; the server is the source of truth, so reinstall re-syncs from cursor 0.
 - **SpeechRecognizer is main-thread only** — `createOnDeviceSpeechRecognizer`, `startListening`,

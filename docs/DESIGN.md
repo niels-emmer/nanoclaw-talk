@@ -75,11 +75,11 @@ colour). Every screen is built from the tokens and components in `ui/theme` and 
 
 - Tooling: `io.github.takahirom.roborazzi:roborazzi` + `-compose` 1.84.0 (Apache-2.0) under
   Robolectric 4.17 native graphics, Linux container only.
-- Goldens: 28 PNGs in `app/src/test/screenshots/` — conversation (empty, populated, listening,
-  failed, setup, working, reactions, photo, question light/dark, stopped), Settings (light,
-  dark, full, token test, voice, public mode), Diagnostics (light, dark), PTT (listening
-  light/dark, permission, error), fontScale 1.5 and 2.0, and the type scale. The directory is
-  the authoritative list.
+- Goldens: 29 PNGs in `app/src/test/screenshots/` — conversation (empty, populated, listening,
+  failed, setup, working, reactions, photo, question light/dark, stopped, queued), Settings
+  (light, dark, full, token test, voice, public mode), Diagnostics (light, dark), PTT
+  (listening light/dark, permission, error), fontScale 1.5 and 2.0, and the type scale. The
+  directory is the authoritative list.
 - **The normal test run verifies** (`roborazzi.test.verify=true` is applied by the Gradle test
   configuration when no roborazzi flag is passed), so the standard gate and CI fail on any
   unrecorded visual change.

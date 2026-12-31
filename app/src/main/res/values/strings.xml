@@ -10,6 +10,7 @@
     <string name="conversation_send">Send</string>
     <string name="conversation_working">Working…</string>
     <string name="conversation_pending">Sending…</string>
+    <string name="conversation_queued">Queued — will retry</string>
     <string name="conversation_needs_setup">Set the server URL and access token in Settings to connect.</string>
     <string name="conversation_open_settings">Open settings</string>
     <string name="conversation_auth_error">The host rejected the access token. Check it in Settings.</string>
@@ -37,6 +38,7 @@
     <string name="reply_notification_text">New reply — tap to open</string>
     <string name="reply_notification_retry">New reply — tap to retry</string>
     <string name="reply_notification_stop">Stop speaking</string>
+    <string name="reply_notification_reply">Reply</string>
 
     <!-- Agent question card (the agent's ask_user_question) -->
     <string name="question_notification_public">A question is waiting — tap to open</string>

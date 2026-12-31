@@ -324,6 +324,14 @@ class ThreadRepositoryTest {
             assertEquals(ThreadRepository.ProcessResult.RETRY, repository.processPendingTurn(key))
             assertEquals(PendingStatus.QUEUED, dao.pendingTurn(key)?.status)
             assertTrue(repository.syncStatus.value is SyncStatus.Unreachable)
+            // The outbox is not a failure: the bubble reads as queued, and it keeps working.
+            assertEquals(
+                PendingVisual.QUEUED,
+                repository.items
+                    .first()
+                    .single()
+                    .pending,
+            )
 
             assertEquals(ThreadRepository.ProcessResult.DONE, repository.processPendingTurn(key))
             assertEquals(2, bodies.size)

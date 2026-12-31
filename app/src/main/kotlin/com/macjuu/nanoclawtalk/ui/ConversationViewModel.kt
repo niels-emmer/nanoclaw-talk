@@ -37,7 +37,14 @@ import javax.inject.Inject
  * newest server event is a reaction to the last reply (no bubble, but a reply is due).
  */
 internal fun isWorking(items: List<ChatItem>): Boolean {
-    val sending = items.any { it.pending == PendingVisual.SENDING || it.reactionPending == PendingVisual.SENDING }
+    // A turn waiting for a retry (QUEUED) is still a turn in flight — the outbox keeps trying.
+    val sending =
+        items.any {
+            it.pending == PendingVisual.SENDING ||
+                it.pending == PendingVisual.QUEUED ||
+                it.reactionPending == PendingVisual.SENDING ||
+                it.reactionPending == PendingVisual.QUEUED
+        }
     val last = items.lastOrNull()
     val awaitingReply =
         last != null &&
@@ -114,6 +121,7 @@ class ConversationViewModel
         private val announcer: ReplyAnnouncer,
         private val tapToPlay: TapToPlaySignal,
         private val pushManager: PushManager,
+        private val shareTarget: ShareTarget,
     ) : ViewModel() {
         private val draft = MutableStateFlow("")
         private val resumed = MutableStateFlow(false)
@@ -154,6 +162,29 @@ class ConversationViewModel
         val state: StateFlow<ConversationUiState> = _state
 
         init {
+            // Share sheet: shared text lands in the composer for the user to add to; a shared
+            // image is queued as a photo turn with the shared text as its caption.
+            viewModelScope.launch {
+                shareTarget.pending.collect { content ->
+                    if (content == null) return@collect
+                    shareTarget.consume()
+                    when (content) {
+                        is SharedContent.Text -> {
+                            draft.value = mergeDictation(draft.value, content.text)
+                        }
+
+                        is SharedContent.Image -> {
+                            try {
+                                if (repository.sendImage(content.path, content.caption) != null) {
+                                    sentSinceLaunch = true
+                                }
+                            } finally {
+                                withContext(Dispatchers.IO) { File(content.path).delete() }
+                            }
+                        }
+                    }
+                }
+            }
             // Live transcript: partials are appended to the text that was in the composer when
             // Talk was tapped; the final result stays there for editing before Send.
             viewModelScope.launch {

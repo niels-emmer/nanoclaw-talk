@@ -54,6 +54,17 @@
                     android:scheme="nanoclawtalk"
                     android:host="open" />
             </intent-filter>
+            <!-- Share sheet: shared text lands in the composer, a shared image becomes a photo turn. -->
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/plain" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="image/*" />
+            </intent-filter>
             <!-- Static "Talk" shortcut for shortcut-aware pickers (Routines+, launchers). -->
             <meta-data
                 android:name="android.app.shortcuts"
@@ -129,6 +140,11 @@
         <!-- Answer buttons on the question notification (answer without opening the app). -->
         <receiver
             android:name=".push.AnswerReceiver"
+            android:exported="false" />
+
+        <!-- Direct reply on the new-reply notification (reply without opening the app). -->
+        <receiver
+            android:name=".push.ReplyReceiver"
             android:exported="false" />
 
         <!--

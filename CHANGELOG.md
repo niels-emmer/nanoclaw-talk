@@ -8,6 +8,14 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- **Share to NanoClaw Talk.** The app is now a share-sheet target for text and images: shared
+  text (or a link) lands in the composer, a shared image is queued as a photo turn (≤ 20 MiB
+  share, re-encoded on device) with the shared text as its caption (D28).
+- **Reply from the notification.** The new-reply notification carries a direct-reply field;
+  the typed text goes through the same outbox as the composer, without opening the app (D28).
+- **Queued is visible.** A turn that could not reach the host now reads `Queued — will retry`
+  under the bubble and keeps the thread working, instead of looking like a send in progress;
+  only a permanent rejection shows `Not sent.` with Retry (D28).
 - **Stop a running turn.** While the agent works, the typing indicator now carries a **Stop**
   button. It posts `POST /webhook/mobile/cancel`; the host drops the claimed input, stops
   the container and records a `status` event, so the thread ends on a "Stopped by you"

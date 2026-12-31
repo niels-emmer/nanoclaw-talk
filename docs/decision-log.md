@@ -487,3 +487,28 @@ phone could only wait. Now the phone can stop it.
   keeping the queue — leaves the window in which the sweep re-runs the very turn the user
   stopped. Also accepted: the kill uses `docker stop` with a short grace, so a reply the
   container had already produced can still land after the status row.
+
+## D28 — Outbox that says so, reply from the shade, share sheet intake (2026-12-31)
+
+Three "everywhere" conveniences. The outbound queue itself already existed (pending turns in
+Room, a WorkManager worker with a network constraint and exponential backoff, same idempotency
+key on every retry, network failures stay `QUEUED`); what was missing was telling the user.
+
+- **Queued is a state, not a silent "Sending…".** `PendingVisual` gains `QUEUED`: a turn that
+  was tried and could not reach the host (status `queued` **with** an error) renders
+  `QUEUED — WILL RETRY` under the bubble and keeps the working state, instead of pretending to
+  send or looking failed. Only a permanent rejection (4xx, auth, a malformed 2xx, a lost image)
+  is `FAILED` with Retry.
+- **Reply from the notification.** The app's own new-reply notification gets a `RemoteInput`
+  reply action next to Stop speaking; `ReplyReceiver` (unexported) reads the typed text and
+  hands it to `ThreadRepository.send`, i.e. the same outbox as the composer — offline-safe,
+  same idempotency rules, no Activity.
+- **Share sheet intake.** `MainActivity` now also accepts `ACTION_SEND` (`text/plain`,
+  `image/*`): shared text or a link lands in the composer through `ShareTarget` (a `StateFlow`,
+  so a share that arrives before the screen is composed is not lost), and a shared image is
+  copied into the cache (≤ 20 MiB, refused above) and queued as a photo turn with the shared
+  text as its caption. Both open the conversation. The shared text is treated as data: it is
+  never sent on its own, and no other type is accepted.
+- *Rejected*: auto-sending shared text (a link pasted into the composer can be annotated);
+  accepting `ACTION_SEND_MULTIPLE` (the upload path takes one image; a multi-share can become
+  a single entry later); a `GET`-based outbox drain (WorkManager already owns the retry loop).

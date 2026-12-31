@@ -70,7 +70,8 @@ component view.
   handler), `PushServiceImpl` (internal connector sink), `ReplyAnnouncer` (single
   `last_spoken_seq` owner), `ReplyNotifier` (opaque notification + Stop speaking action; the
   question notification with its answer buttons), `StopSpeechReceiver`, `AnswerReceiver`
-  (an answer button → `ThreadRepository.answer`), `PushStateStore` (endpoint +
+  (an answer button → `ThreadRepository.answer`), `ReplyReceiver` (the notification's
+  direct-reply text → `ThreadRepository.send`), `PushStateStore` (endpoint +
   last_spoken_seq), `PushDiagnostics`, `TapToPlaySignal`, `PushEndpointValidation`.
 
 ## Transport contract
@@ -226,7 +227,13 @@ dropped with it (the message stays in the thread, unanswered).
 
 - **Outbound queue** — unsent/submitted turns persist in Room (`thread.db`: `pending_turns`,
   `messages`, `sync_state`); a `CoroutineWorker` retries with the same `idempotency_key`
-  when connectivity returns; a failed turn stays visible with a Retry action.
+  when connectivity returns; a failed turn stays visible with a Retry action. A turn that was
+  tried and could not reach the host stays `QUEUED` and reads `Queued — will retry` under the
+  bubble (still "working"); only a permanent rejection is `FAILED` with Retry (D28).
+- **Share sheet (D28)** — `MainActivity` accepts `ACTION_SEND` for `text/plain` and `image/*`:
+  shared text lands in the composer (`ShareTarget`), a shared image is copied into the cache
+  (≤ 20 MiB, refused above) and queued as a photo turn with the shared text as its caption.
+  Both switch to the conversation; no other type is accepted.
 - **Reactions (D18)** — long-pressing an agent bubble opens a reaction bar: the four fixed
   emoji (👍 good bot, 👎 bad bot, ✅ agree / confirm, ❓ I do not understand) plus Copy (all as
   TalkBack custom actions too). A tap queues a hidden user turn through the same pending-turn
@@ -289,11 +296,12 @@ dropped with it (the message stays in the thread, unanswered).
   a UnifiedPush endpoint (connector 3.3.6) for wake-and-speak, and handles the deep link
   (`nanoclawtalk://open`, `MainActivity` `singleTop` + VIEW intent filter), replaying the
   cursor on resume (`LifecycleResumeEffect` in the conversation screen). The app's own
-  notification is opaque for a reply (fixed text, Stop speaking), but for a pending question
-  it carries the question and one action per option, each a broadcast to the unexported
-  `AnswerReceiver` — answering needs no Activity. It is `VISIBILITY_PRIVATE`: while the phone
-  is locked the notification shows only a redacted "a question is waiting" version. The ntfy
-  payload itself stays opaque.
+  notification is opaque for a reply (fixed text, Stop speaking plus a `RemoteInput` **Reply**
+  action whose text `ReplyReceiver` sends as a normal turn — no Activity), but for a pending
+  question it carries the question and one action per option, each a broadcast to the
+  unexported `AnswerReceiver` — answering needs no Activity. It is `VISIBILITY_PRIVATE`: while
+  the phone is locked the notification shows only a redacted "a question is waiting" version.
+  The ntfy payload itself stays opaque.
 - **HTTPS enforced by the platform** — `network_security_config.xml` disables cleartext
   except loopback; `usesCleartextTraffic="false"`.
 - **UI** — fixed brand palette in light and dark (no dynamic colour),

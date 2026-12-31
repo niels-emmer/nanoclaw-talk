@@ -53,6 +53,13 @@ UnifiedPush.
   arrives as a card with up to four option buttons — and as a notification with the same
   buttons, so you can answer without opening the app. Your agent picks the answer up and
   carries on.
+- **Share to your agent.** Share text or a link from any app and it lands in the composer for
+  you to add to; share a photo and it goes out as a photo turn with the shared text as its
+  caption.
+- **Reply from the notification — and survive no signal.** The new-reply notification has a
+  direct-reply field, so you can answer without opening the app. A message sent while offline
+  sits in the outbox as `Queued — will retry` and goes out once the host is reachable, once
+  only, same idempotency key.
 - **Voice that stays on the phone.** Android's on-device `SpeechRecognizer` (live partials
   in the composer, VAD auto-stop, editable transcript before sending) and system
   `TextToSpeech` (Markdown stripped to prose, configurable speech rate, engine picker).

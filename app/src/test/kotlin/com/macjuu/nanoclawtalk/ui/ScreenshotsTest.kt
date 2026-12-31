@@ -313,6 +313,23 @@ class ScreenshotsTest {
         )
 
     @Test
+    fun conversationQueuedLight() =
+        shoot(
+            "conversation-queued-light",
+            dark = false,
+            content =
+                conversation(
+                    populatedState().copy(
+                        items =
+                            listOf(
+                                populatedItems[0],
+                                ChatItem("p-2", Sender.USER, "Are you there?", pending = PendingVisual.QUEUED),
+                            ),
+                    ),
+                ),
+        )
+
+    @Test
     fun conversationStoppedLight() =
         shoot(
             "conversation-stopped-light",

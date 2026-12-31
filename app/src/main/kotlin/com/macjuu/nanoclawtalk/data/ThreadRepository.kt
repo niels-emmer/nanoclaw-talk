@@ -21,7 +21,12 @@ import javax.inject.Singleton
 
 enum class Sender { USER, REPLY }
 
-enum class PendingVisual { SENDING, FAILED }
+/**
+ * What a queued turn looks like in the thread: in flight, waiting for a retry after the host
+ * could not be reached (the outbox keeps trying with the same idempotency key), or failed for
+ * good (a permanent rejection — the user retries).
+ */
+enum class PendingVisual { SENDING, QUEUED, FAILED }
 
 /** An image on a chat item: the optimistic local copy, or a host-stored attachment (D19). */
 sealed interface ChatImage {
@@ -159,7 +164,7 @@ class ThreadRepository
                                 seq = message.seq,
                                 timestamp = message.timestamp,
                                 reaction = overlay?.reactionEmoji ?: confirmed[message.seq],
-                                reactionPending = overlay?.let { visualFor(it.status) },
+                                reactionPending = overlay?.let { visualFor(it.status, it.error) },
                                 image =
                                     message.attachmentName?.let {
                                         ChatImage.Remote(message.seq, it, message.attachmentMime ?: IMAGE_JPEG)
@@ -176,7 +181,7 @@ class ThreadRepository
                                 key = "p-${turn.idempotencyKey}",
                                 sender = Sender.USER,
                                 text = turn.text,
-                                pending = visualFor(turn.status),
+                                pending = visualFor(turn.status, turn.error),
                                 image = turn.imagePath?.let { ChatImage.Local(it) },
                             )
                         }
@@ -722,8 +727,16 @@ class ThreadRepository
             }
         }
 
-        private fun visualFor(status: String): PendingVisual =
-            if (status == PendingStatus.FAILED) PendingVisual.FAILED else PendingVisual.SENDING
+        /** A turn waiting for a retry (queued with an error) is the outbox, not a failure. */
+        private fun visualFor(
+            status: String,
+            error: String? = null,
+        ): PendingVisual =
+            when {
+                status == PendingStatus.FAILED -> PendingVisual.FAILED
+                status == PendingStatus.QUEUED && error != null -> PendingVisual.QUEUED
+                else -> PendingVisual.SENDING
+            }
 
         /**
          * Cache a `question` event: only a card with an id and at least one usable option is

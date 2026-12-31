@@ -466,6 +466,17 @@ class ConversationScreenTest {
     }
 
     @Test
+    fun `a queued turn waiting for a retry reads as queued, not as a failure`() {
+        show(
+            ConversationUiState(
+                items = listOf(ChatItem("p-2", Sender.USER, "hello", pending = PendingVisual.QUEUED)),
+            ),
+        )
+
+        compose.onNodeWithText("QUEUED — WILL RETRY").assertIsDisplayed()
+    }
+
+    @Test
     fun `a working turn offers a Stop button that cancels it`() {
         var cancels = 0
         show(

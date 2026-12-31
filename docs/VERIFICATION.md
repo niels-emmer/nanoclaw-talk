@@ -64,3 +64,12 @@ beside each line. Longer-running reliability work is on the [roadmap](ROADMAP.md
 | 6.1 | Send a message that takes a while, tap **Stop** while the dots are up | The dots go, a `STOPPED BY YOU` notice appears, no reply arrives for it, and the next message is answered normally |
 | 6.2 | Tap Stop when nothing is running (or right after the reply landed) | The thread is unchanged (the host answers `cancelled: false`) |
 | 6.3 | Send a follow-up while the first turn runs, then Stop | The running turn stops; the queued follow-up is dropped too (its message stays in the thread, unanswered) and the agent does not start a new turn until you send again |
+
+## 7. Sharing, notification reply, offline outbox
+
+| # | Do | Expect |
+|---|---|---|
+| 7.1 | Share a link or text from another app (e.g. browser) to NanoClaw Talk | The conversation opens with that text in the composer; nothing is sent until Send |
+| 7.2 | Share a photo from the gallery to NanoClaw Talk | A photo bubble appears and the agent describes the image; shared text (if any) is the caption |
+| 7.3 | With a new-reply notification showing, tap **Reply** and type a message | The message is sent as a normal turn, the notification clears and the agent answers — the app never opens |
+| 7.4 | Send a message with airplane mode on, then turn airplane mode off | The bubble reads `QUEUED — WILL RETRY` and the thread keeps `Working…`; the turn is delivered once when the network returns, no duplicate |
