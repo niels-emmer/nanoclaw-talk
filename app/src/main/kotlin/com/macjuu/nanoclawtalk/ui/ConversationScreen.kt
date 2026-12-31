@@ -8,6 +8,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -20,13 +21,16 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SmallFloatingActionButton
@@ -45,10 +49,15 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLocale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
@@ -58,6 +67,7 @@ import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.macjuu.nanoclawtalk.R
 import com.macjuu.nanoclawtalk.data.ChatImage
+import com.macjuu.nanoclawtalk.data.ChatItem
 import com.macjuu.nanoclawtalk.data.Sender
 import com.macjuu.nanoclawtalk.data.SyncStatus
 import com.macjuu.nanoclawtalk.data.ThreadRepository
@@ -74,6 +84,7 @@ import com.macjuu.nanoclawtalk.ui.components.StatusTone
 import com.macjuu.nanoclawtalk.ui.components.TypingDots
 import com.macjuu.nanoclawtalk.ui.theme.AppTheme
 import com.macjuu.nanoclawtalk.ui.theme.BubbleShapeAgent
+import com.macjuu.nanoclawtalk.ui.theme.FieldShape
 import com.macjuu.nanoclawtalk.ui.theme.MonoLabel
 import com.macjuu.nanoclawtalk.ui.theme.PillShape
 import com.macjuu.nanoclawtalk.ui.theme.Spacing
@@ -204,19 +215,41 @@ internal fun ConversationScreenContent(
             else -> OrbState.IDLE
         }
     val (statusRes, statusTone) = statusFor(state)
+    // Thread search (D30): the top bar becomes a search field, the list shows the matches.
+    var searchOpen by rememberSaveable { mutableStateOf(false) }
+    var searchQuery by rememberSaveable { mutableStateOf("") }
+    // The message a result points at; the list scrolls to it once and reports back.
+    var jumpToSeq by remember { mutableStateOf<Long?>(null) }
+    val results = remember(state.items, searchQuery) { searchMessages(state.items, searchQuery) }
     Scaffold(
         modifier = Modifier.fillMaxSize(),
         containerColor = MaterialTheme.colorScheme.background,
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
         topBar = {
-            AppTopBar(
-                subtitle = state.hostLabel ?: stringResource(R.string.top_bar_no_host),
-                statusText = stringResource(statusRes),
-                statusTone = statusTone,
-                onOpenSettings = onOpenSettings,
-                onOpenDiagnostics = onOpenDiagnostics,
-                modifier = Modifier.statusBarsPadding(),
-            )
+            if (searchOpen) {
+                SearchTopBar(
+                    query = searchQuery,
+                    onQueryChange = { searchQuery = it },
+                    onClose = {
+                        searchOpen = false
+                        searchQuery = ""
+                    },
+                    modifier = Modifier.statusBarsPadding(),
+                )
+            } else {
+                AppTopBar(
+                    subtitle = state.hostLabel ?: stringResource(R.string.top_bar_no_host),
+                    statusText = stringResource(statusRes),
+                    statusTone = statusTone,
+                    onOpenSettings = onOpenSettings,
+                    onOpenDiagnostics = onOpenDiagnostics,
+                    onSearch = {
+                        searchQuery = ""
+                        searchOpen = true
+                    },
+                    modifier = Modifier.statusBarsPadding(),
+                )
+            }
         },
     ) { padding ->
         Column(
@@ -233,13 +266,26 @@ internal fun ConversationScreenContent(
                         .weight(1f)
                         .fillMaxWidth(),
             ) {
-                if (state.items.isEmpty()) {
+                if (searchOpen) {
+                    SearchResults(
+                        query = searchQuery,
+                        results = results,
+                        onOpen = { item ->
+                            val seq = item.seq
+                            searchOpen = false
+                            searchQuery = ""
+                            jumpToSeq = seq
+                        },
+                    )
+                } else if (state.items.isEmpty()) {
                     EmptyState(modifier = Modifier.align(Alignment.Center))
                 } else {
                     MessageList(
                         rows = rows,
                         working = state.working,
                         cancelling = state.cancelling,
+                        jumpToSeq = jumpToSeq,
+                        onJumpDone = { jumpToSeq = null },
                         onRetry = onRetry,
                         onReact = onReact,
                         onAnswer = onAnswer,
@@ -290,11 +336,131 @@ private fun QuickNudges(onNudge: (String) -> Unit) {
     }
 }
 
+/** The top bar while searching: a plain field and a close button, same height as AppTopBar. */
+@Composable
+private fun SearchTopBar(
+    query: String,
+    onQueryChange: (String) -> Unit,
+    onClose: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val colors = AppTheme.colors
+    val hint = stringResource(R.string.search_hint)
+    Row(
+        modifier =
+            modifier
+                .fillMaxWidth()
+                .background(colors.topBarBackground)
+                .padding(start = Spacing.lg, end = Spacing.xs, top = Spacing.xs, bottom = Spacing.xs),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
+    ) {
+        BasicTextField(
+            value = query,
+            onValueChange = onQueryChange,
+            singleLine = true,
+            textStyle = MaterialTheme.typography.bodyLarge.copy(color = MaterialTheme.colorScheme.onSurface),
+            cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+            modifier =
+                Modifier
+                    .weight(1f)
+                    .semantics { contentDescription = hint },
+            decorationBox = { innerTextField ->
+                Box(contentAlignment = Alignment.CenterStart) {
+                    if (query.isEmpty()) {
+                        Text(
+                            text = hint,
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            modifier = Modifier.clearAndSetSemantics {},
+                        )
+                    }
+                    innerTextField()
+                }
+            },
+        )
+        IconButton(onClick = onClose, modifier = Modifier.size(48.dp)) {
+            Icon(
+                painter = painterResource(R.drawable.ic_close),
+                contentDescription = stringResource(R.string.search_close),
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+}
+
+/** The matches for a search query: newest first, one row per message, tapping live-opens it. */
+@Composable
+private fun SearchResults(
+    query: String,
+    results: List<ChatItem>,
+    onOpen: (ChatItem) -> Unit,
+) {
+    if (query.isBlank()) return
+    if (results.isEmpty()) {
+        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            Text(
+                text = stringResource(R.string.search_no_results),
+                style = MaterialTheme.typography.bodyLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        return
+    }
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(horizontal = Spacing.lg, vertical = Spacing.md),
+        verticalArrangement = Arrangement.spacedBy(Spacing.sm),
+    ) {
+        items(results, key = { it.key }) { item ->
+            SearchResultRow(item = item, onClick = { onOpen(item) })
+        }
+    }
+}
+
+@Composable
+private fun SearchResultRow(
+    item: ChatItem,
+    onClick: () -> Unit,
+) {
+    val colors = AppTheme.colors
+    val shape = FieldShape
+    Column(
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .clip(shape)
+                .background(colors.fieldBackground)
+                .border(1.dp, colors.fieldBorder, shape)
+                .clickable(onClick = onClick)
+                .padding(horizontal = Spacing.md, vertical = Spacing.sm),
+    ) {
+        Text(
+            text =
+                stringResource(
+                    if (item.sender == Sender.USER) R.string.search_sender_you else R.string.search_sender_agent,
+                ).uppercase(),
+            style = MonoLabel,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Text(
+            text = item.text,
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurface,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
 @Composable
 private fun MessageList(
     rows: List<ChatRow>,
     working: Boolean,
     cancelling: Boolean,
+    jumpToSeq: Long? = null,
+    onJumpDone: () -> Unit = {},
     onRetry: () -> Unit,
     onReact: (Long, String) -> Unit,
     onAnswer: (String, String) -> Unit,
@@ -305,7 +471,15 @@ private fun MessageList(
     val total = rows.size + if (working) 1 else 0
     val scope = rememberCoroutineScope()
     LaunchedEffect(total, rows.lastOrNull()?.key, working) {
-        if (total > 0) listState.animateScrollToItem(total - 1)
+        // A search jump owns the scroll position for the first frame; a new message later
+        // still brings the list back to the end.
+        if (jumpToSeq == null && total > 0) listState.animateScrollToItem(total - 1)
+    }
+    LaunchedEffect(jumpToSeq) {
+        val target = jumpToSeq ?: return@LaunchedEffect
+        val index = rows.indexOfFirst { it is ChatRow.Message && it.item.seq == target }
+        if (index >= 0) listState.scrollToItem(index)
+        onJumpDone()
     }
     Box(modifier = Modifier.fillMaxSize()) {
         LazyColumn(

@@ -524,3 +524,22 @@ immediately rather than filling the composer, because the single tap is the whol
 *Rejected*: long-press on the send button to reveal the same chips (hidden affordance, and
 the send button is disabled while the draft is blank — which is exactly when nudges are
 wanted); putting the nudges in the overflow menu (two taps for a one-word message).
+
+## D30 — Thread search matches the cached thread in memory, not an FTS index (2026-12-31)
+
+The phone already holds the whole cached thread in memory (`ThreadRepository.items`, replayed
+from seq 0 on install), so search is a case-insensitive substring match over that list
+(`searchMessages`), newest first — no Room schema change and no second copy of the thread to
+keep in step.
+
+- **Entry**: the top bar overflow gains **Search**; the top bar becomes a search field and the
+  list shows the matches (a sender label and a two-line snippet). A blank query lists nothing,
+  no matches reads `No matches`, and the close button returns to the thread.
+- **Jump**: tapping a result closes search and scrolls the thread to that message; the list
+  skips its usual scroll-to-end for that first frame and a later arrival brings it back.
+- **Not results**: turn notices and turns that have not reached the host yet (no seq — there
+  is nothing to jump to). Reaction rows never enter the item list, so they cannot match.
+- *Rejected*: a Room FTS4/FTS5 index (a v5 migration and a duplicate of the thread kept in
+  step with the cache, for a match over a few hundred already-loaded rows); a server-side
+  search route (the phone already has the whole thread offline). Match highlighting and
+  next/previous-in-thread navigation are left for later.

@@ -9,6 +9,11 @@
     <string name="conversation_queued">In wachtrij — wordt opnieuw geprobeerd</string>
     <string name="nudge_status">status?</string>
     <string name="nudge_continue">continue</string>
+    <string name="search_hint">Zoek in dit gesprek</string>
+    <string name="search_close">Zoeken sluiten</string>
+    <string name="search_no_results">Geen resultaten</string>
+    <string name="search_sender_you">Jij</string>
+    <string name="search_sender_agent">Agent</string>
     <string name="conversation_needs_setup">Vul de server-URL en toegangstoken in bij Instellingen om te verbinden.</string>
     <string name="conversation_open_settings">Instellingen openen</string>
     <string name="conversation_auth_error">De host heeft de toegangstoken geweigerd. Controleer hem bij Instellingen.</string>
@@ -41,6 +46,7 @@
     <string name="question_sent">Verzonden</string>
     <string name="question_failed">Niet verstuurd — tik om het opnieuw te proberen</string>
 
+    <string name="action_search">Zoeken</string>
     <string name="action_settings">Instellingen</string>
     <string name="action_diagnostics">Diagnostiek</string>
     <string name="action_back">Terug</string>

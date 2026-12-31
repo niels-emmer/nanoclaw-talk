@@ -132,6 +132,63 @@ class ConversationScreenTest {
     }
 
     @Test
+    fun `search narrows the thread and tapping a result returns to the thread`() {
+        show(
+            ConversationUiState(
+                hostLabel = "host.test",
+                items =
+                    listOf(
+                        ChatItem("m-2", Sender.USER, "hello host", seq = 2),
+                        ChatItem("m-3", Sender.REPLY, "hi there", seq = 3),
+                        ChatItem("m-4", Sender.USER, "a third thing", seq = 4),
+                    ),
+            ),
+        )
+
+        compose.onNodeWithContentDescription("More options").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("Search").performClick()
+        compose.waitForIdle()
+
+        compose.onNodeWithContentDescription("Search this thread").performTextInput("host")
+        compose.waitForIdle()
+
+        // Only the match is listed while searching; the rest of the thread is hidden.
+        compose.onNodeWithText("hello host").assertIsDisplayed()
+        compose.onNodeWithText("hi there").assertDoesNotExist()
+
+        compose.onNodeWithText("hello host").performClick()
+        compose.waitForIdle()
+
+        // Back in the thread: the search field is gone and the thread is on screen again.
+        compose.onNodeWithContentDescription("Search this thread").assertDoesNotExist()
+        compose.onNodeWithText("hi there").assertIsDisplayed()
+    }
+
+    @Test
+    fun `a search with no matches says so and closing it returns to the thread`() {
+        show(
+            ConversationUiState(
+                hostLabel = "host.test",
+                items = listOf(ChatItem("m-2", Sender.USER, "hello host", seq = 2)),
+            ),
+        )
+        compose.onNodeWithContentDescription("More options").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("Search").performClick()
+        compose.waitForIdle()
+
+        compose.onNodeWithContentDescription("Search this thread").performTextInput("zzz")
+        compose.waitForIdle()
+        compose.onNodeWithText("No matches").assertIsDisplayed()
+
+        compose.onNodeWithContentDescription("Close search").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithContentDescription("Search this thread").assertDoesNotExist()
+        compose.onNodeWithText("hello host").assertIsDisplayed()
+    }
+
+    @Test
     fun `shows the setup prompt and empty-state hints when the host is not configured`() {
         var openedSettings = false
         show(

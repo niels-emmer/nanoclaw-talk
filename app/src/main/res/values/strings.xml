@@ -13,6 +13,11 @@
     <string name="conversation_queued">Queued — will retry</string>
     <string name="nudge_status">status?</string>
     <string name="nudge_continue">continue</string>
+    <string name="search_hint">Search this thread</string>
+    <string name="search_close">Close search</string>
+    <string name="search_no_results">No matches</string>
+    <string name="search_sender_you">You</string>
+    <string name="search_sender_agent">Agent</string>
     <string name="conversation_needs_setup">Set the server URL and access token in Settings to connect.</string>
     <string name="conversation_open_settings">Open settings</string>
     <string name="conversation_auth_error">The host rejected the access token. Check it in Settings.</string>
@@ -49,6 +54,7 @@
     <string name="question_failed">Not sent — tap to try again</string>
 
     <!-- Top bar actions -->
+    <string name="action_search">Search</string>
     <string name="action_settings">Settings</string>
     <string name="action_diagnostics">Diagnostics</string>
     <string name="action_back">Back</string>

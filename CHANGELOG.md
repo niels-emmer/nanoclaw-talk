@@ -8,6 +8,10 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- **Thread search.** The overflow menu gains **Search**: the top bar becomes a field and the
+  thread list becomes the matches (newest first); tapping a result closes search and scrolls
+  the conversation to that message. Matching runs over the cached thread in memory — no
+  schema change, works offline (D30).
 - **Quick nudges.** With the composer empty, two chips — `status?` and `continue` — sit above
   it and send that text in one tap (D29).
 - **Share to NanoClaw Talk.** The app is now a share-sheet target for text and images: shared

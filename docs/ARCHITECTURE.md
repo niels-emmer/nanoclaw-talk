@@ -232,6 +232,10 @@ dropped with it (the message stays in the thread, unanswered).
   bubble (still "working"); only a permanent rejection is `FAILED` with Retry (D28).
 - **Quick nudges (D29)** — with the composer empty, two `AssistChip`s above it (`status?`,
   `continue`) send that text as an ordinary turn through the normal outbox; a draft hides them.
+- **Thread search (D30)** — the overflow menu's **Search** swaps the top bar for a search
+  field and the list for the matches (`searchMessages` over the in-memory item list, newest
+  first, notices and seq-less pending turns excluded). Tapping a result closes search and
+  scrolls the thread to that message. No schema change, no server call.
 - **Share sheet (D28)** — `MainActivity` accepts `ACTION_SEND` for `text/plain` and `image/*`:
   shared text lands in the composer (`ShareTarget`), a shared image is copied into the cache
   (≤ 20 MiB, refused above) and queued as a photo turn with the shared text as its caption.

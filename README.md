@@ -55,6 +55,8 @@ UnifiedPush.
   carries on.
 - **Two nudges, one tap.** With the composer empty, `status?` and `continue` sit right above
   it — tap one to send.
+- **Search the thread.** Overflow → Search turns the top bar into a field; matching messages
+  are listed newest first and a tap jumps to that message in the conversation.
 - **Share to your agent.** Share text or a link from any app and it lands in the composer for
   you to add to; share a photo and it goes out as a photo turn with the shared text as its
   caption.

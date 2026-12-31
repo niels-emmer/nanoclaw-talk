@@ -189,6 +189,10 @@ bash scripts/check-readme.sh README.md            # README structure/link/placeh
 - **Quick nudges (D29)**: two `AssistChip`s (`status?`, `continue`) sit above the composer
   when the draft is blank and send that text at once through `ThreadRepository.send`; a draft
   hides them. No host side.
+- **Search is in memory (D30)**: `searchMessages` is a case-insensitive substring match over
+  the cached item list (no Room query, no FTS); overflow → **Search** swaps the top bar for a
+  field and the list for the matches, and a tap jumps to the message's `seq`. Notices and
+  seq-less pending turns are never results.
 - **The Room DB `thread.db` is excluded from backup** (cloud + device transfer) alongside the
   datastore; the server is the source of truth, so reinstall re-syncs from cursor 0.
 - **SpeechRecognizer is main-thread only** — `createOnDeviceSpeechRecognizer`, `startListening`,

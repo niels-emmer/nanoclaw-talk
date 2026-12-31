@@ -16,9 +16,12 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.longClick
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.Density
 import com.github.takahirom.roborazzi.captureRoboImage
@@ -222,6 +225,22 @@ class ScreenshotsTest {
     @Test
     fun conversationPopulatedDark() =
         shoot("conversation-populated-dark", dark = true, content = conversation(populatedState()))
+
+    @Test
+    fun conversationSearchLight() =
+        shoot(
+            "conversation-search-light",
+            dark = false,
+            beforeCapture = {
+                compose.onNodeWithContentDescription("More options").performClick()
+                compose.waitForIdle()
+                compose.onNodeWithText("Search").performClick()
+                compose.waitForIdle()
+                compose.onNodeWithContentDescription("Search this thread").performTextInput("release")
+                compose.waitForIdle()
+            },
+            content = conversation(populatedState()),
+        )
 
     private val questionItem =
         ChatItem(

@@ -33,7 +33,7 @@ import com.macjuu.nanoclawtalk.ui.theme.Spacing
 
 /**
  * Top bar: brand mark, wordmark + host label, connection status pill and an overflow menu
- * (Settings, Diagnostics). Replaces the earlier two text buttons.
+ * (Search, Settings, Diagnostics). Replaces the earlier two text buttons.
  */
 @Composable
 fun AppTopBar(
@@ -41,6 +41,7 @@ fun AppTopBar(
     statusTone: StatusTone,
     onOpenSettings: () -> Unit,
     onOpenDiagnostics: () -> Unit,
+    onSearch: () -> Unit = {},
     modifier: Modifier = Modifier,
     title: String = stringResource(R.string.app_name),
     subtitle: String? = null,
@@ -92,6 +93,16 @@ fun AppTopBar(
                 onDismissRequest = { menuOpen = false },
                 containerColor = MaterialTheme.colorScheme.surface,
             ) {
+                DropdownMenuItem(
+                    text = { Text(stringResource(R.string.action_search)) },
+                    leadingIcon = {
+                        Icon(painterResource(R.drawable.ic_search), contentDescription = null)
+                    },
+                    onClick = {
+                        menuOpen = false
+                        onSearch()
+                    },
+                )
                 DropdownMenuItem(
                     text = { Text(stringResource(R.string.action_settings)) },
                     leadingIcon = {
