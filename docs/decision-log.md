@@ -371,6 +371,19 @@ cursor).
 already on a phone without a reinstall); clearing a pending row when any reply arrives (a
 reply does not prove which turn it answers).
 
+## D24 — Host ntfy prefill must never beat stored local values (2026-12-31)
+
+The `SettingsViewModelTest` hang on CI (`first { ntfy.topic == "local-topic" }` timing out)
+was a real race, not a slow test: `maybeLoadHostNtfyConfig` filled blank screen fields when
+`GET /webhook/mobile/notifications` answered **before** the stored ntfy values were seeded
+into the screen state; the later seed then kept the non-blank host values, clobbering the
+user's stored server/topic/user (and the host token could be pulled in where a stored token
+existed). The merge is now a pure `applyHostNtfyConfig(current, stored, host, touched…)`
+that fills a field only when it is untouched on screen, blank on screen **and** blank in the
+stored `NtfySettings`; `NtfyPrefillTest` pins the host-first ordering, the seeded ordering,
+the blank/nothing-stored case, touched fields and the stored-token block. Test timeouts in
+`SettingsViewModelTest` also widened to 10 s (a 2 s budget flaked under CI load).
+
 ## D23 — Launch crashes are captured without adb (2026-12-31)
 
 There is no adb on the phone (banking apps), so a launch crash left no trace. `CrashRecorder`

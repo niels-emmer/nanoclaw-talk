@@ -3,6 +3,7 @@ package com.macjuu.nanoclawtalk.settings
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.macjuu.nanoclawtalk.data.ApiOutcome
+import com.macjuu.nanoclawtalk.data.HostNtfyConfig
 import com.macjuu.nanoclawtalk.data.MobileApi
 import com.macjuu.nanoclawtalk.voice.TtsEngineOption
 import com.macjuu.nanoclawtalk.voice.TtsProbe
@@ -40,6 +41,40 @@ data class NtfyUiState(
     val saved: Boolean = false,
     val error: NtfyError? = null,
 )
+
+/**
+ * Fill the Notifications card from the host's own ntfy config. A field is filled only when the
+ * user has not touched it, the screen field is blank **and** nothing is stored locally —
+ * checked against [stored] as well as the screen state, because the host fetch can complete
+ * before the stored ntfy values have been seeded on screen (and the later seed never
+ * overwrites a non-blank field).
+ */
+internal fun applyHostNtfyConfig(
+    current: NtfyUiState,
+    stored: NtfySettings,
+    host: HostNtfyConfig,
+    touchedServer: Boolean,
+    touchedTopic: Boolean,
+    touchedUsername: Boolean,
+    touchedToken: Boolean,
+): NtfyUiState {
+    val fillServer = !touchedServer && current.serverUrl.isBlank() && stored.serverUrl.isBlank()
+    val fillTopic = !touchedTopic && current.topic.isBlank() && stored.topic.isBlank()
+    val fillUser = !touchedUsername && current.username.isBlank() && stored.username.isBlank()
+    val fillToken =
+        !touchedToken &&
+            current.tokenInput.isBlank() &&
+            !current.hasToken &&
+            !stored.hasToken &&
+            !host.token.isNullOrBlank()
+    return current.copy(
+        serverUrl = if (fillServer) host.server.orEmpty() else current.serverUrl,
+        topic = if (fillTopic) host.topic.orEmpty() else current.topic,
+        username = if (fillUser) host.username.orEmpty() else current.username,
+        tokenInput = if (fillToken) host.token.orEmpty() else current.tokenInput,
+        tokenFromHost = fillToken || current.tokenFromHost,
+    )
+}
 
 data class SettingsUiState(
     val serverUrl: String = "",
@@ -511,21 +546,19 @@ class SettingsViewModel
                 when (val outcome = api.notificationsConfig(baseUrl, token)) {
                     is ApiOutcome.Success -> {
                         val config = outcome.value.ntfy ?: return@launch
+                        // Stored local values win even before the ntfy collector has seeded the
+                        // screen: the host fetch can finish first, and a fill based on the
+                        // still-blank screen state would clobber the user's saved settings.
+                        val storedNtfy = repository.ntfySettings.first()
                         updateNtfy { current ->
-                            val fillServer = !ntfyServerTouched && current.serverUrl.isBlank()
-                            val fillTopic = !ntfyTopicTouched && current.topic.isBlank()
-                            val fillUser = !ntfyUsernameTouched && current.username.isBlank()
-                            val fillToken =
-                                !ntfyTokenTouched &&
-                                    current.tokenInput.isBlank() &&
-                                    !current.hasToken &&
-                                    !config.token.isNullOrBlank()
-                            current.copy(
-                                serverUrl = if (fillServer) config.server.orEmpty() else current.serverUrl,
-                                topic = if (fillTopic) config.topic.orEmpty() else current.topic,
-                                username = if (fillUser) config.username.orEmpty() else current.username,
-                                tokenInput = if (fillToken) config.token.orEmpty() else current.tokenInput,
-                                tokenFromHost = fillToken || current.tokenFromHost,
+                            applyHostNtfyConfig(
+                                current = current,
+                                stored = storedNtfy,
+                                host = config,
+                                touchedServer = ntfyServerTouched,
+                                touchedTopic = ntfyTopicTouched,
+                                touchedUsername = ntfyUsernameTouched,
+                                touchedToken = ntfyTokenTouched,
                             )
                         }
                     }
