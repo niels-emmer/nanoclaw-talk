@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.Button
+import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -50,6 +51,8 @@ internal fun PttScreenContent(
     onStop: () -> Unit,
     onCancel: () -> Unit,
     onStart: () -> Unit = {},
+    onOpenComposer: () -> Unit = {},
+    onTakePhoto: () -> Unit = {},
 ) {
     val colors = AppTheme.colors
     Box(
@@ -167,6 +170,7 @@ internal fun PttScreenContent(
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
+                        verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Button(
                             onClick = onStop,
@@ -180,6 +184,31 @@ internal fun PttScreenContent(
                                     R.string.conversation_stop_voice
                                 }
                             Text(stringResource(label))
+                        }
+                        // Hand off from voice to the other two ways to talk to the agent: the
+                        // full app with the composer focused, or the camera straight to a photo
+                        // turn. Small so both fit beside Stop in the 320 dp card.
+                        FilledTonalIconButton(
+                            onClick = onOpenComposer,
+                            enabled = !state.sending,
+                            modifier = Modifier.size(44.dp),
+                        ) {
+                            Icon(
+                                painter = painterResource(R.drawable.ic_keyboard),
+                                contentDescription = stringResource(R.string.ptt_open_composer),
+                                modifier = Modifier.size(20.dp),
+                            )
+                        }
+                        FilledTonalIconButton(
+                            onClick = onTakePhoto,
+                            enabled = !state.sending,
+                            modifier = Modifier.size(44.dp),
+                        ) {
+                            Icon(
+                                painter = painterResource(R.drawable.ic_camera),
+                                contentDescription = stringResource(R.string.conversation_take_photo),
+                                modifier = Modifier.size(20.dp),
+                            )
                         }
                     }
                 }

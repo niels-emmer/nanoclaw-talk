@@ -64,8 +64,8 @@ app/src/main/kotlin/com/macjuu/nanoclawtalk/
   ui/                          root state switch, conversation screen, view model, rows/day helpers
   ui/theme/                    Color, Type (Inter), Shape, Spacing, Theme tokens
   ui/components/               BrandMark, StatusPill, AppTopBar, ScreenTopBar, MessageBubble,
-                               MarkdownText, TypingDots, MicOrb, Composer, EmptyState,
-                               StatusCard, SectionCard
+                               QuestionCard, MarkdownText, TypingDots, TurnNotice, MicOrb,
+                               Composer, EmptyState, StateChip, StatusCard, SectionCard
 app/src/test/kotlin/…/         unit + Robolectric + Roborazzi tests
 app/src/test/screenshots/      committed screenshot goldens (verified by the gate)
 site/                          static GitHub Pages landing page (deployed by pages.yml)

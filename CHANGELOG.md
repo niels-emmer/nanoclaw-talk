@@ -4,6 +4,24 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.3.0] — 2026-12-31
+
+### Added
+
+- **Speak, type or shoot from the Talk overlay.** Beside **Stop**, two small buttons hand off
+  from push-to-talk: the keyboard opens the app on the conversation with the composer focused
+  and the keyboard up; the camera opens the system camera and sends the capture as a photo
+  turn (D34).
+
+### Changed
+
+- **Refreshed app icon.** Shorter `//` strokes on a lighter teal-slate `#15323D` tile (also
+  the Talk shortcut icon).
+- **README and docs accuracy pass.** The README leads with the why/who intro above a
+  light/dark screenshot row, keeps ten shorter feature bullets and drops its Screenshots
+  section; the golden count, "1.0" framing, tailnet-only and static-shortcut claims and the
+  missing endpoint/component entries in the linked docs are corrected.
+
 ## [1.2.0] — 2026-12-31
 
 ### Added

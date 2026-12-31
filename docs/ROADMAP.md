@@ -1,14 +1,15 @@
 # Roadmap
 
-NanoClaw Talk 1.0 covers the whole scope: a voice-first Android client for a self-hosted
-NanoClaw agent that doubles as a quick, lean chat client (text, photos, reactions). This
+NanoClaw Talk 1.2 covers the whole scope: a voice-first Android client for a self-hosted
+NanoClaw agent that doubles as a lean chat client (text, photos, reactions, questions,
+sessions). This
 page lists what is **not** in it yet. Nothing here is a promise — items move when they are
 actually started. Decisions behind what already ships are in
 [`decision-log.md`](decision-log.md).
 
 ## Next
 
-- **Photo gallery picker and multiple photos.** 1.0 captures from the camera only, one
+- **Photo gallery picker and multiple photos.** The app captures from the camera only, one
   image per message. A picker and multi-image turns reuse the same upload path
   (`attachments[]` on the host is already a list, capped at one today).
 - **Play Store distribution (optional).** The app ships as a signed APK on GitHub Releases.
@@ -32,7 +33,7 @@ actually started. Decisions behind what already ships are in
   would narrow it further, but the launcher/routine packages differ per OEM and need device
   verification before it can be enabled.
 - **Encrypt the on-device chat cache at rest.** `thread.db` is app-private and excluded from
-  backup, but not additionally encrypted (the device is the trust boundary in 1.0).
+  backup, but not additionally encrypted (the device is the trust boundary in 1.2).
 - **FCM high-priority wake as an optional fallback.** UnifiedPush through the ntfy app
   works on the reference device; a Firebase-backed fallback is the documented escape hatch
   if a distributor misbehaves, though it contradicts the no-Google goal.

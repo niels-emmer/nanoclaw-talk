@@ -43,7 +43,13 @@ private enum class RootDestination { CONVERSATION, SETTINGS, DIAGNOSTICS }
  * the conversation and shows a snackbar.
  */
 @Composable
-fun NanoClawTalkRoot(openConversationRequests: Flow<Unit> = emptyFlow()) {
+fun NanoClawTalkRoot(
+    openConversationRequests: Flow<Unit> = emptyFlow(),
+    focusComposer: Boolean = false,
+    onFocusComposerConsumed: () -> Unit = {},
+    openCamera: Boolean = false,
+    onOpenCameraConsumed: () -> Unit = {},
+) {
     var destination by rememberSaveable { mutableStateOf(RootDestination.CONVERSATION) }
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
@@ -54,6 +60,13 @@ fun NanoClawTalkRoot(openConversationRequests: Flow<Unit> = emptyFlow()) {
     }
     LaunchedEffect(openConversationRequests) {
         openConversationRequests.collect { destination = RootDestination.CONVERSATION }
+    }
+    // The PTT overlay's keyboard and camera buttons arrive through nanoclawtalk://open?act=…
+    LaunchedEffect(focusComposer) {
+        if (focusComposer) destination = RootDestination.CONVERSATION
+    }
+    LaunchedEffect(openCamera) {
+        if (openCamera) destination = RootDestination.CONVERSATION
     }
     Box(modifier = Modifier.fillMaxSize()) {
         AnimatedContent(
@@ -66,6 +79,10 @@ fun NanoClawTalkRoot(openConversationRequests: Flow<Unit> = emptyFlow()) {
                     ConversationScreen(
                         onOpenSettings = { destination = RootDestination.SETTINGS },
                         onOpenDiagnostics = { destination = RootDestination.DIAGNOSTICS },
+                        focusComposer = focusComposer,
+                        onFocusComposerConsumed = onFocusComposerConsumed,
+                        openCamera = openCamera,
+                        onOpenCameraConsumed = onOpenCameraConsumed,
                     )
                 }
 

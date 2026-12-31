@@ -628,3 +628,28 @@ in the submit payload, not new messaging groups, with the model display read-onl
   sending into a closed session (it would need reopening, and two active sessions of one
   messaging group are ambiguous); a separate "conversations" screen (the thread is the app);
   dropping the v4 cache on migration (adoption keeps the history and its cursor).
+
+## D34 — The Talk overlay hands off to typing or the camera (2026-12-31)
+
+The hardware-key Talk overlay could only speak or stop; typing a message or sending a photo
+meant dismissing it and opening the app by hand. The listening card now carries two small
+icon buttons beside **Stop**.
+
+- **App**: 44 dp tonal icon buttons in `PttScreen` — keyboard ("Type instead") and camera
+  ("Take a photo"). Both cancel the recording (no transcript is sent) and start
+  `MainActivity` through the existing `nanoclawtalk://open` deep link with `?act=compose` or
+  `?act=camera`. `MainActivity` turns the query parameter into
+  `DeepLinkBus.composerFocus` / `cameraRequest` `StateFlow`s (not the `openConversation`
+  `SharedFlow` — a cold-start request must not be dropped); the root switches to the
+  conversation; the conversation requests focus on the composer (`FocusRequester`, then shows
+  the keyboard) or invokes the existing camera launcher. The capture goes through the normal
+  `sendPhoto` path, so compression, the outbox and the host contract are unchanged. These
+  links do not request tap-to-play; only a plain `nanoclawtalk://open` tap does.
+- **Launcher tile**: shorter `//` strokes (the same mark, scaled from 46 to 32 viewport units)
+  on a slightly lighter teal-slate `#15323D` tile, so the cyan reads cleanly instead of
+  sitting on near-black; the monochrome layer and the Talk shortcut tile follow the same
+  background.
+- *Rejected*: launching the camera from `PttActivity` (the activity is `noHistory` +
+  `singleTask` and its `onStop` cancels the overlay, so the capture result would be lost);
+  removing `noHistory` (changes the lock-screen/task behaviour of the overlay); a second
+  composer inside the overlay (the app already has the composer, the keyboard and the outbox).

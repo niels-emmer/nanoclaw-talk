@@ -1,100 +1,69 @@
 # NanoClaw Talk
 
-> A self-hosted Android client for your [NanoClaw](https://nanoclaw.dev) agent — voice-first
-> push-to-talk and spoken replies while the phone is locked, plus a quick, lean chat with
-> photos and one-tap reactions. No cloud account, no Firebase, no relay you don't run.
+> **Your agent lives on your server. This puts it in your pocket — on a hardware key.**
 
 [![CI](https://github.com/niels-emmer/nanoclaw-talk/actions/workflows/ci.yml/badge.svg)](https://github.com/niels-emmer/nanoclaw-talk/actions/workflows/ci.yml)
 [![Latest release](https://img.shields.io/github/v/release/niels-emmer/nanoclaw-talk)](https://github.com/niels-emmer/nanoclaw-talk/releases/latest)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 [![Homepage](https://img.shields.io/badge/homepage-niels--emmer.github.io%2Fnanoclaw--talk-2dd4bf)](https://niels-emmer.github.io/nanoclaw-talk/)
 
-<p align="center">
-  <img src="docs/screenshots/conversation-dark.png" alt="NanoClaw Talk conversation in dark mode" width="280">
-  <img src="docs/screenshots/reactions-dark.png" alt="Long-press reaction bar on an agent reply" width="280">
-  <img src="docs/screenshots/photo-dark.png" alt="A photo bubble sent to the agent" width="280">
-</p>
+**Why another chat client?** Because this one is a remote for the agent you already
+self-host, not a tenant in someone else's cloud. Hold a hardware key, speak, and the reply
+comes back while your phone is still in your pocket; open the app and the same thread is a
+lean, private chat — Markdown, photos, reactions, agent questions, search, sessions —
+talking only to your own NanoClaw host. No account, no cloud, no Firebase, no relay you
+don't run. Built for people who run their own agent and want it reachable in one second,
+without a laptop.
 
-NanoClaw Talk is a bring-your-own-host Android app for talking to the agent you already
-message on other surfaces. Point it at your own NanoClaw host and it becomes three things
-in one: a **hardware-key push-to-talk remote** that speaks the answer back while the phone
-is in your pocket, a **quick, lean chat client** for the same thread (Markdown replies,
-photos, one-tap reactions, an offline queue), and nothing you have to host a cloud for.
-Voice runs through Android's on-device speech engines, photos are compressed on the device
-before they leave, the API is reachable over your Tailscale tailnet by default (or a
-path-whitelisted public HTTPS route you opt in to), and wakeups come through the ntfy app via
-UnifiedPush.
+<p align="center">
+  <img src="docs/screenshots/conversation-dark.png" alt="Dark mode conversation: a Markdown reply with a copyable code block" width="220">
+  <img src="docs/screenshots/reactions-light.png" alt="Light mode: long-press reaction bar on an agent reply" width="220">
+  <img src="docs/screenshots/talk-light.png" alt="Light mode: the Talk push-to-talk overlay on top of the conversation" width="220">
+  <img src="docs/screenshots/settings-dark.png" alt="Dark mode settings: connection method, URL and token" width="220">
+</p>
 
 ## Features
 
-- **Push-to-talk from a hardware key.** A Good Lock Routines+/RegiStar gesture pointing at
-  the **Talk** launcher entry opens a minimal PTT overlay straight from the lock screen,
-  with the display staying dark. It listens immediately, auto-stops on silence, sends the
-  transcript and leaves — no draft, no editing step. The static shortcut, the
-  `action.PTT` intent and `nanoclawtalk://ptt` open the same overlay and wait for a tap.
-- **Wake-and-speak.** An agent reply while the phone is locked and the app swiped away wakes
-  the app through an opaque UnifiedPush push (distributor: the ntfy app), syncs the reply over
-  the selected connection method (Tailscale, or the public HTTPS route when you opt in) and
-  reads it aloud. Silent / vibrate / Do Not Disturb stays silent and just
-  notifies; a notification tap plays the latest unspoken reply once.
-- **A quick, lean chat client.** Open the app and you are in the thread: type a message or
-  tap the voice orb, read Markdown replies with easily copied code blocks, keep following up
-  while the agent is still working — and tap **Stop** to cancel a long turn. Unsent turns
-  queue offline and retry idempotently, day separators and a status pill keep the context
-  honest, and the whole thread replays from your host after a reinstall.
-- **One-tap reactions.** Long-press a reply from your agent and pick 👍 good bot, 👎 bad bot,
-  ✅ agree / confirm or ❓ do not understand — the emoji shows as a pill on the bubble while
-  your agent gets a readable text response hidden from the chat. (Long-press also offers Copy.)
-- **Photos for your agent.** Tap the camera button in the composer to take a photo; it is
-  compressed on the device (≤ 1280 px JPEG, EXIF/GPS stripped) and sent with the current
-  draft as an optional caption. The photo shows in the conversation as a bubble and is
-  fetched back from your host on replay.
-- **Answer your agent's questions.** When your agent stops to ask something, the question
-  arrives as a card with up to four option buttons — and as a notification with the same
-  buttons, so you can answer without opening the app. Your agent picks the answer up and
-  carries on.
-- **Two nudges, one tap.** With the composer empty, `status?` and `continue` sit right above
-  it — tap one to send.
-- **Search the thread.** Overflow → Search turns the top bar into a field; matching messages
-  are listed newest first and a tap jumps to that message in the conversation.
-- **Share to your agent.** Share text or a link from any app and it lands in the composer for
-  you to add to; share a photo and it goes out as a photo turn with the shared text as its
-  caption.
-- **State at a glance.** A quiet line under the top bar says who answers and how —
-  `MARVIN · CLAUDE-SONNET-4-5 · CTX 12% · 4M AGO`: agent, model, context window in use,
-  last activity. Read-only, refreshed when you open the app.
-- **Sessions.** Overflow → **New session** starts a fresh context for the agent and keeps
-  the old thread as history; **Sessions** lists them (the active one tagged `CURRENT`) so you
-  can read an older one any time, and **Compact context** asks the agent to summarise its
-  context instead of starting over. Older sessions are read-only in the app.
-- **Reply from the notification — and survive no signal.** The new-reply notification has a
-  direct-reply field plus an unread count (badge number and `N new replies` when more than
-  one arrived since you last looked), so you can answer without opening the app. A message sent while offline
-  sits in the outbox as `Queued — will retry` and goes out once the host is reachable, once
-  only, same idempotency key.
-- **Voice that stays on the phone.** Android's on-device `SpeechRecognizer` (live partials
-  in the composer, VAD auto-stop, editable transcript before sending) and system
-  `TextToSpeech` (Markdown stripped to prose, configurable speech rate, engine picker).
-  Audio is never recorded or uploaded — only text goes to your host.
-- **Your host, nothing else.** Async transport (`POST …/webhook/mobile/messages` → `202` +
-  cursor, `GET …/webhook/mobile/events?after=`) over HTTPS — your Tailscale tailnet by
-  default, or a path-whitelisted public hostname if you opt in (e.g. when Android Auto needs
-  the VPN off) — a bearer token sealed by the Android Keystore, photos staged in your host's
-  session inbox. No cloud account, no analytics, no Firebase.
-- **A designed "technical" UI.** Fixed slate/cyan (dark-first) and paper/ink (light) palettes,
-  bundled Inter, monospace labels, 12 dp radii, System / Light / Dark theme switch.
-- **Settings that test themselves.** Test the host connection and the ntfy test publish
-  before saving; check the device TTS engine and English voice; tune speech rate and when
-  replies are spoken; credentials stay sealed at rest.
+- **Push-to-talk from a hardware key.** A side-key routine pointing at **Talk** opens a
+  minimal overlay — also from the lock screen, screen staying dark — that listens
+  immediately, auto-stops on silence, sends the transcript and leaves. Two small buttons
+  hand off to typing or the camera instead.
+- **Wake-and-speak.** An opaque UnifiedPush ping wakes the app on a reply, syncs it and
+  reads it aloud; silent / vibrate / Do Not Disturb stays silent and just notifies.
+- **A lean chat that keeps up.** Markdown replies with one-tap copyable code blocks,
+  editable voice transcripts, **Stop** for a long-running turn, and an outbox that queues
+  offline and retries once with the same key.
+- **Your agent can ask you.** A question arrives as a card with up to four options — and as
+  a notification with the same buttons — so you answer without opening the app and the
+  agent carries on.
+- **Reply from the notification.** Type a reply in the shade, see an unread count on the
+  notification, or share text, links and photos into the app from anywhere.
+- **One-tap reactions.** Long-press a reply to send 👍 good bot, 👎 bad bot, ✅ agree /
+  confirm or ❓ do not understand — readable text to the agent, a quiet pill on the bubble.
+- **Photos, compressed on-device.** Shoot from the composer (or the Talk overlay) or share
+  an image: at most 1280 px JPEG, EXIF/GPS stripped, sent with your draft as the caption.
+- **Search, nudges and state at a glance.** Find any message and jump to it, send `status?`
+  or `continue` in one tap, and see the agent, model, context use and last activity under
+  the top bar.
+- **Sessions and context.** Start a fresh session, read older ones without touching them,
+  or ask the agent to compact its context — each session keeps its own cache, outbox and
+  cursor.
+- **Private by construction.** On-device speech recognition and TTS, a Keystore-sealed
+  token, your host over Tailscale (default) or a whitelisted public HTTPS route, no
+  analytics, no cloud account.
 
 ## How it works
 
 ![NanoClaw Talk on the phone, the nanoclaw mobile channel on your host, the agent group behind it, and the opaque ntfy ping that wakes the app](docs/diagrams/how-it-works.svg)
 
-The host half — the nanoclaw `mobile` channel adapter — lives in your NanoClaw fork; this
-repo is the app. Wire contract, client behaviour and threat models:
-[`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) and [`docs/threat-models/`](docs/threat-models/).
-The diagram is generated from
+The phone talks to the `mobile` channel adapter in your NanoClaw fork over one bearer-token
+HTTPS API — turns in, a cursor of events out (replies, questions, cancellations), plus
+state, sessions and attachments. The host pings ntfy (or your UnifiedPush endpoint) with an
+opaque message — never content, at most the assistant name and "replied — tap to open" /
+"asks a question — tap to open" — so the app can wake, sync and speak. The app is this repo;
+the host half is the adapter. Wire contract, client
+behaviour and threat models: [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) and
+[`docs/threat-models/`](docs/threat-models/). The diagram is generated from
 [`docs/diagrams/src/how-it-works.diagram.json`](docs/diagrams/src/how-it-works.diagram.json)
 (see [`docs/diagrams/README.md`](docs/diagrams/README.md) to rebuild it).
 
@@ -111,9 +80,9 @@ The diagram is generated from
 3. In the app: **Settings → Connection** — pick **Tailscale** (default) or **Public HTTPS**,
    enter the URL for that method (e.g. `https://your-host.tailnet.ts.net/nanoclaw`) and the
    host's `MOBILE_AUTH_TOKEN`; press **Test**, then **Save**.
-4. **Settings → Notifications** — server, topic and publish token are prefilled from your
-   host; press **Test** to publish a test notification, then **Save**. Make the ntfy app
-   the UnifiedPush distributor and set its battery to unrestricted.
+4. **Settings → Notifications** — server, topic, username and publish token are prefilled
+   from your host; press **Test** to publish a test notification, then **Save**. Make the
+   ntfy app the UnifiedPush distributor and set its battery to unrestricted.
 5. Optional: map **Talk** to a side-button gesture (Modes & Routines / Routines+ or
    RegiStar) for lock-screen push-to-talk.
 
@@ -171,30 +140,24 @@ later runs reuse it. Artefacts land where a normal Gradle build would put them
   only when you press Send. Long-press a bubble to copy its raw text.
 - **React** — long-press an agent reply and pick one of the four reactions (or Copy).
 - **Photo** — tap the camera button; capture; the draft becomes the caption (optional).
-- **Talk from a key** — the **Talk** launcher entry (hardware-key routine) opens the PTT
-  overlay listening immediately: speak → auto-send → finish. The static shortcut, the
-  `com.macjuu.nanoclawtalk.action.PTT` action and `nanoclawtalk://ptt` open the overlay in
-  *Tap to talk* instead.
+- **Talk from a key** — the **Talk** launcher entry or the static Talk shortcut (e.g. from
+  a hardware-key routine) opens the PTT overlay listening immediately: speak → auto-send →
+  finish. Beside **Stop**, the keyboard button opens the app with the composer focused and
+  the keyboard up, and the camera button opens the camera and sends the capture as a photo
+  turn. The `com.macjuu.nanoclawtalk.action.PTT` action and `nanoclawtalk://ptt` open the
+  overlay in *Tap to talk* instead.
 - **Hear the answer** — foreground replies are spoken once; when the phone is locked the
-  opaque UnifiedPush push wakes the app to sync and speak (or just notify in silent/DND).
+  opaque UnifiedPush ping wakes the app to sync and speak (or just notify in silent/DND).
+- **Search and sessions** — overflow → **Search**, **Sessions**, **New session**, **Compact
+  context**.
 - **Diagnostics** — app/device facts, voice timings, foreground-service state and push-wake
   status; copy or share the report (no content, no secrets).
-
-## Screenshots
-
-| Conversation (dark) | Reactions | Photo | Settings (dark) |
-|---|---|---|---|
-| ![Conversation, dark](docs/screenshots/conversation-dark.png) | ![Reaction bar](docs/screenshots/reactions-dark.png) | ![Photo bubble](docs/screenshots/photo-dark.png) | ![Settings full, dark](docs/screenshots/settings-full-dark.png) |
-
-Every state in [`app/src/test/screenshots/`](app/src/test/screenshots/) is a Roborazzi golden
-verified by the test run — light and dark, font scales 1.5/2.0, PTT, failed/setup states.
-See [`docs/DESIGN.md`](docs/DESIGN.md).
 
 ## Tech stack
 
 Kotlin 2.4 · Jetpack Compose (Material 3, fixed brand palette, bundled Inter) · Hilt (KSP) ·
 Room · WorkManager · DataStore · Ktor (OkHttp) + kotlinx-serialization ·
-multiplatform-markdown-renderer-m3 · UnifiedPush connector 3.3.6 · Keystore AES-GCM ·
+multiplatform-markdown-renderer-m3 0.46.0 · UnifiedPush connector 3.3.6 · Keystore AES-GCM ·
 minSdk 31 · targetSdk 36 · compileSdk 37 · arm64-v8a only.
 
 Pinned versions live in [`gradle/libs.versions.toml`](gradle/libs.versions.toml) — the source
@@ -236,10 +199,10 @@ gradle/libs.versions.toml   version catalog (source of truth for pins)
 
 `scripts/android-build.sh test` runs JUnit + Robolectric on the JVM — there is no emulator,
 and no adb on the device. Compose UI tests run under Robolectric with the SDK pinned to 33.
-Roborazzi screenshot tests compare against the 24 committed goldens on every run (recorded
-only in the Linux container — see [`docs/DESIGN.md`](docs/DESIGN.md)). CI runs
-`test spotlessCheck lint` (on changes that can affect the build and on PRs), the secret
-scan and the README check. Device verification is the short manual checklist in
+Roborazzi screenshot tests compare against the committed goldens on every run (recorded only
+in the Linux container — see [`docs/DESIGN.md`](docs/DESIGN.md)). CI runs
+`test spotlessCheck lint` (on changes that can affect the build and on PRs), the secret scan
+and the README check. Device verification is the short manual checklist in
 [`docs/VERIFICATION.md`](docs/VERIFICATION.md).
 
 ## Deployment
@@ -255,7 +218,7 @@ scan and the README check. Device verification is the short manual checklist in
 
 ## Roadmap
 
-What 1.0 does not include yet — and what is not planned — is in
+What NanoClaw Talk does not include yet — and what is not planned — is in
 [`docs/ROADMAP.md`](docs/ROADMAP.md).
 
 ## Contributing

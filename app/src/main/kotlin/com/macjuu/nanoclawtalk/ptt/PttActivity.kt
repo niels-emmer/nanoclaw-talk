@@ -4,6 +4,7 @@ import android.Manifest
 import android.app.KeyguardManager
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Bundle
 import android.view.HapticFeedbackConstants
 import androidx.activity.ComponentActivity
@@ -16,6 +17,7 @@ import androidx.compose.runtime.getValue
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
+import com.macjuu.nanoclawtalk.MainActivity
 import com.macjuu.nanoclawtalk.ui.theme.NanoClawTalkTheme
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.launch
@@ -93,6 +95,8 @@ class PttActivity : ComponentActivity() {
                     onStop = viewModel::finishEarly,
                     onCancel = viewModel::cancel,
                     onStart = viewModel::startListening,
+                    onOpenComposer = { handOff("compose") },
+                    onTakePhoto = { handOff("camera") },
                 )
             }
         }
@@ -122,6 +126,29 @@ class PttActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
+        viewModel.cancel()
+    }
+
+    /**
+     * The keyboard and camera buttons leave the voice overlay without sending the transcript:
+     * the full app opens on its conversation with the composer focused (`compose`) or starts
+     * the camera and sends the capture as a photo turn (`camera`). The request rides the
+     * existing `nanoclawtalk://open` deep link as `?act=`, which [MainActivity] reads.
+     */
+    private fun handOff(action: String) {
+        val intent =
+            Intent(this, MainActivity::class.java).apply {
+                this.action = Intent.ACTION_VIEW
+                data = Uri.parse("nanoclawtalk://open?act=$action")
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+        try {
+            startActivity(intent)
+        } catch (_: RuntimeException) {
+            // No activity to start: fall back to chat rather than leaving a dead overlay.
+            viewModel.cancel()
+            return
+        }
         viewModel.cancel()
     }
 

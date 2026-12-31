@@ -175,6 +175,7 @@
     <string name="ptt_permission_body">NanoClaw Talk listens on-device to send your message. Audio never leaves the phone except as text to your host.</string>
     <string name="ptt_permission_allow">Allow microphone</string>
     <string name="ptt_cancel">Cancel</string>
+    <string name="ptt_open_composer">Type instead</string>
     <string name="ptt_listening_hint">Say what you want to tell your agent…</string>
     <string name="ptt_error_too_long">That message is too long.</string>
     <string name="settings_section_notifications">Notifications</string>

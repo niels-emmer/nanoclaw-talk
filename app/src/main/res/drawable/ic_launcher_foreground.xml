@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Brand mark for the Technical direction: cyan "//" strokes. -->
+<!-- Brand mark for the Technical direction: cyan "//" strokes on the teal-slate tile. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp"
     android:height="108dp"
@@ -10,11 +10,11 @@
         android:strokeColor="#FF2DD4BF"
         android:strokeWidth="7"
         android:strokeLineCap="round"
-        android:pathData="M47,31L35,77" />
+        android:pathData="M45,38L37,70" />
     <path
         android:fillColor="#00000000"
         android:strokeColor="#FF2DD4BF"
         android:strokeWidth="7"
         android:strokeLineCap="round"
-        android:pathData="M73,31L61,77" />
+        android:pathData="M71,38L63,70" />
 </vector>
