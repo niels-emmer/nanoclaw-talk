@@ -6,6 +6,14 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- **Host ntfy prefill can no longer overwrite stored local notification settings.** If the
+  host's `GET /webhook/mobile/notifications` answered before the stored ntfy values were
+  seeded on screen, the fill saw blank fields and wrote the host's server/topic/user — and
+  the later seed refused to replace non-blank host values. The merge now also checks the
+  repository's stored ntfy settings, so stored values win regardless of ordering (D24).
+
 ## [1.1.2] — 2026-12-31
 
 ### Added
