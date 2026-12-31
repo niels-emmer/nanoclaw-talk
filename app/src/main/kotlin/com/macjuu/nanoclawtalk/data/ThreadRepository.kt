@@ -1,6 +1,7 @@
 package com.macjuu.nanoclawtalk.data
 
 import com.macjuu.nanoclawtalk.settings.SettingsRepository
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -439,6 +440,20 @@ class ThreadRepository
          * incremental status untouched.
          */
         private suspend fun reconcileSubmittedTurns(
+            baseUrl: String,
+            token: String,
+            cursor: Long,
+        ) {
+            try {
+                replayPendingEchoes(baseUrl, token, cursor)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                // Best-effort: the incremental sync already succeeded and its status stands.
+            }
+        }
+
+        private suspend fun replayPendingEchoes(
             baseUrl: String,
             token: String,
             cursor: Long,

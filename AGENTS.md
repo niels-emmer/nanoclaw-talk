@@ -106,6 +106,12 @@ bash scripts/check-readme.sh README.md            # README structure/link/placeh
   stored or logged in plaintext. A blank token input means "leave the stored token alone".
 - **No adb anywhere**: no `adb install`, logcat, dumpsys or instrumented tests. Evidence is CI
   tests, the in-app Diagnostics screen, host logs, and a manual checklist on the phone.
+- **Launch crashes are captured adb-free** by `CrashRecorder` (installed first in
+  `NanoClawTalkApplication.onCreate`): the uncaught-exception stack (version, time, thread,
+  stack — never message text or the token) is written to `filesDir/crash/last-crash.txt`,
+  to `Downloads/nanoclawtalk-crash.txt` via MediaStore and into a notification, then the
+  previous handler runs (the process still stops). Read the Downloads file or the
+  notification when the app dies on open.
 - **A tag `v*` triggers the signed release workflow** — it needs the GitHub secrets in
   `docs/RELEASING.md`, the version in `app/build.gradle.kts` must match the tag (the workflow
   enforces it).

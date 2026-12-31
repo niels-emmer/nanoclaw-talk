@@ -238,6 +238,9 @@ session inbox and whose MIME is an allowed image type.
   status cards, `imePadding()` composer with the voice orb. Settings: carded form with token
   show/hide, inline validation, Test connection (events endpoint), Save → conversation +
   snackbar. Diagnostics: App/Voice/Report cards built from one formatter, Copy + Share.
+  A launch crash is recorded by `CrashRecorder` (uncaught-exception stack to
+  `filesDir/crash/last-crash.txt`, `Downloads/nanoclawtalk-crash.txt` and a notification —
+  the adb-free way to read it).
   Splash screen and adaptive icon use the brand mark; Roborazzi goldens in
   `app/src/test/screenshots/` are verified by the normal test gate.
 - **Settings** — Connection card (connection method chips **Tailscale** / **Public HTTPS**

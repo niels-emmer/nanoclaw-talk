@@ -41,6 +41,9 @@
 
     <!-- Settings -->
     <string name="settings_title">Settings</string>
+    <string name="crash_channel">Crash reports</string>
+    <string name="crash_notification_title">NanoClaw Talk crashed</string>
+    <string name="crash_notification_text">Crash details saved to Downloads/nanoclawtalk-crash.txt</string>
     <string name="settings_server_url_label">Tailscale URL</string>
     <string name="settings_server_url_hint">https://your-host.tailnet.ts.net/nanoclaw</string>
     <string name="settings_public_url_label">Public URL</string>

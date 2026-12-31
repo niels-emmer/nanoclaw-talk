@@ -33,6 +33,9 @@
     <string name="action_back">Terug</string>
 
     <string name="settings_title">Instellingen</string>
+    <string name="crash_channel">Crash-rapporten</string>
+    <string name="crash_notification_title">NanoClaw Talk is gecrasht</string>
+    <string name="crash_notification_text">Crashgegevens opgeslagen in Downloads/nanoclawtalk-crash.txt</string>
     <string name="settings_server_url_label">Tailscale-URL</string>
     <string name="settings_server_url_hint">https://jouw-host.tailnet.ts.net/nanoclaw</string>
     <string name="settings_public_url_label">Publieke URL</string>

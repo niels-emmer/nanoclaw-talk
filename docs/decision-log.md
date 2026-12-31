@@ -370,3 +370,13 @@ cursor).
 *Rejected:* relying on the host fix alone (it fixes new turns but cannot repair pending rows
 already on a phone without a reinstall); clearing a pending row when any reply arrives (a
 reply does not prove which turn it answers).
+
+## D23 — Launch crashes are captured without adb (2026-12-31)
+
+There is no adb on the phone (banking apps), so a launch crash left no trace. `CrashRecorder`
+is installed first in `NanoClawTalkApplication.onCreate`: on an uncaught exception it writes
+the stack (app version, time, thread, exception chain — never message text or the token) to
+`filesDir/crash/last-crash.txt` and to `Downloads/nanoclawtalk-crash.txt` via MediaStore, and
+posts a notification with the first 1500 characters; then the previous handler runs, so the
+process still stops as Android expects. The Downloads file is readable in the phone's Files
+app without storage permission.
