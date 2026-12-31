@@ -6,8 +6,16 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.1.3] — 2026-12-31
+
 ### Fixed
 
+- **Crash on open when a day separator repeats.** Messages are ordered by seq, which is not
+  chronological; after the echo reconciliation restored the three skipped user rows, their
+  dates bounced (`… 29 → 28 → 30 → 29 …`) and two day separators got the same
+  `day-2026-12-29` LazyColumn key (`IllegalArgumentException: Key … was already used`).
+  Separator keys now include their anchor message's key, so any date order stays unique
+  (D25).
 - **Host ntfy prefill can no longer overwrite stored local notification settings.** If the
   host's `GET /webhook/mobile/notifications` answered before the stored ntfy values were
   seeded on screen, the fill saw blank fields and wrote the host's server/topic/user — and

@@ -130,6 +130,9 @@ bash scripts/check-readme.sh README.md            # README structure/link/placeh
   (container, odd) — each side allocates above the max over both; the host's `nextEvenSeq`
   must read the sibling `outbound.db` (D22). A `SUBMITTED` turn whose `client_key` echo is
   below the cursor is reconciled by `sync()` replaying from 0 once (`MAX_RECONCILE_PAGES`).
+  Seq order is **not** chronological (user rows ISO, replies SQLite UTC, replays can land
+  behind replies): `buildChatRows` day-separator keys include the anchor item key, never a
+  bare `day-<date>` (D25).
 - **Reactions are hidden user turns (D18)**: long-press an agent bubble → the four fixed emoji
   (👍 good bot, 👎 bad bot, ✅ agree / confirm, ❓ I do not understand) + Copy; `Reactions.kt` is
   the single allowlist/meaning/text source. The app posts the readable text for the agent plus

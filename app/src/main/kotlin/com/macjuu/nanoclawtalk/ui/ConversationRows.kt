@@ -69,7 +69,14 @@ internal fun dayLabelFor(
         else -> DayLabel.Date(date)
     }
 
-/** Insert a day separator whenever the calendar day changes; attach a HH:mm label to each. */
+/**
+ * Insert a day separator whenever the calendar day changes; attach a HH:mm label to each.
+ *
+ * Messages are ordered by `seq`, which is not chronological: user and reply timestamps come
+ * from different writers and a replayed turn can sit behind a later reply, so the same date
+ * can come round again. The separator key therefore includes its anchor item's key — a bare
+ * `day-<date>` key would repeat and crash the LazyColumn (D25).
+ */
 internal fun buildChatRows(
     items: List<ChatItem>,
     today: LocalDate = LocalDate.now(),
@@ -81,7 +88,7 @@ internal fun buildChatRows(
         val instant = parseTimestamp(item.timestamp)
         val localDate = instant?.atZone(zone)?.toLocalDate()
         if (localDate != null && localDate != lastDate) {
-            rows += ChatRow.Day("day-$localDate", dayLabelFor(localDate, today))
+            rows += ChatRow.Day("day-$localDate-${item.key}", dayLabelFor(localDate, today))
             lastDate = localDate
         }
         val timeLabel = instant?.atZone(zone)?.toLocalTime()?.format(HH_MM)
