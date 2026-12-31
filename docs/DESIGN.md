@@ -31,6 +31,7 @@ colour). Every screen is built from the tokens and components in `ui/theme` and 
 | `MicOrb` | 52 dp rounded-square voice control: idle (mic), listening (stop glyph + 2 dp accent ring), speaking state available. |
 | `Composer` | Bordered field with a 48 dp camera button, placeholder and 48 dp send button inside + the orb beside it. `imePadding()` keeps it above the keyboard. |
 | `EmptyState` | Brand mark, explanation, two hints (type / tap the orb). |
+| Nudge chips | Two Material `AssistChip` pills (`status?`, `continue`) above the composer while the draft is blank; a tap sends the text (D29). |
 | `StatusCard` | INFO / WARN / ERROR card with optional action — setup, auth, unreachable, listening, voice errors. |
 | `SectionCard` | Titled card with a monospace uppercase label for Settings and Diagnostics. |
 

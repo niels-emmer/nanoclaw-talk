@@ -7,6 +7,8 @@
     <string name="conversation_working">Bezig…</string>
     <string name="conversation_pending">Versturen…</string>
     <string name="conversation_queued">In wachtrij — wordt opnieuw geprobeerd</string>
+    <string name="nudge_status">status?</string>
+    <string name="nudge_continue">continue</string>
     <string name="conversation_needs_setup">Vul de server-URL en toegangstoken in bij Instellingen om te verbinden.</string>
     <string name="conversation_open_settings">Instellingen openen</string>
     <string name="conversation_auth_error">De host heeft de toegangstoken geweigerd. Controleer hem bij Instellingen.</string>

@@ -512,3 +512,15 @@ key on every retry, network failures stay `QUEUED`); what was missing was tellin
 - *Rejected*: auto-sending shared text (a link pasted into the composer can be annotated);
   accepting `ACTION_SEND_MULTIPLE` (the upload path takes one image; a multi-share can become
   a single entry later); a `GET`-based outbox drain (WorkManager already owns the retry loop).
+
+## D29 — Quick nudges above an empty composer (2026-12-31)
+
+The two things a phone user types most often while the agent works are `status?` and
+`continue`. When the composer is empty, two `AssistChip`s above it send exactly that text as a
+normal turn (same outbox, idempotency key and caps as the composer) — one tap, no typing.
+A draft hides the chips (the user is writing their own message). The chips are sent
+immediately rather than filling the composer, because the single tap is the whole value.
+
+*Rejected*: long-press on the send button to reveal the same chips (hidden affordance, and
+the send button is disabled while the draft is blank — which is exactly when nudges are
+wanted); putting the nudges in the overflow menu (two taps for a one-word message).

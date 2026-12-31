@@ -8,6 +8,8 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- **Quick nudges.** With the composer empty, two chips — `status?` and `continue` — sit above
+  it and send that text in one tap (D29).
 - **Share to NanoClaw Talk.** The app is now a share-sheet target for text and images: shared
   text (or a link) lands in the composer, a shared image is queued as a photo turn (≤ 20 MiB
   share, re-encoded on device) with the shared text as its caption (D28).

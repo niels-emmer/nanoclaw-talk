@@ -61,6 +61,7 @@ class ConversationScreenTest {
         onReact: (Long, String) -> Unit = { _, _ -> },
         onAnswer: (String, String) -> Unit = { _, _ -> },
         onCancelTurn: () -> Unit = {},
+        onNudge: (String) -> Unit = {},
         onCameraClick: () -> Unit = {},
         imageLoader: suspend (ChatImage) -> ImageBitmap? = { null },
     ) {
@@ -77,6 +78,7 @@ class ConversationScreenTest {
                     onReact = onReact,
                     onAnswer = onAnswer,
                     onCancelTurn = onCancelTurn,
+                    onNudge = onNudge,
                     onCameraClick = onCameraClick,
                     imageLoader = imageLoader,
                 )
@@ -474,6 +476,32 @@ class ConversationScreenTest {
         )
 
         compose.onNodeWithText("QUEUED — WILL RETRY").assertIsDisplayed()
+    }
+
+    @Test
+    fun `an empty composer offers the two nudges and tapping one sends it`() {
+        val nudges = mutableListOf<String>()
+        show(
+            ConversationUiState(items = listOf(ChatItem("m-2", Sender.USER, "hello", seq = 2))),
+            onNudge = { nudges.add(it) },
+        )
+
+        compose.onNodeWithText("status?").assertIsDisplayed().performClick()
+        assertEquals(listOf("status?"), nudges)
+        compose.onNodeWithText("continue").assertIsDisplayed()
+    }
+
+    @Test
+    fun `a draft hides the nudge chips`() {
+        show(
+            ConversationUiState(
+                draft = "typing something",
+                items = listOf(ChatItem("m-2", Sender.USER, "hello", seq = 2)),
+            ),
+        )
+
+        compose.onNodeWithText("status?").assertDoesNotExist()
+        compose.onNodeWithText("continue").assertDoesNotExist()
     }
 
     @Test

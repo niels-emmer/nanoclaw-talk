@@ -11,6 +11,8 @@
     <string name="conversation_working">Working…</string>
     <string name="conversation_pending">Sending…</string>
     <string name="conversation_queued">Queued — will retry</string>
+    <string name="nudge_status">status?</string>
+    <string name="nudge_continue">continue</string>
     <string name="conversation_needs_setup">Set the server URL and access token in Settings to connect.</string>
     <string name="conversation_open_settings">Open settings</string>
     <string name="conversation_auth_error">The host rejected the access token. Check it in Settings.</string>

@@ -230,6 +230,8 @@ dropped with it (the message stays in the thread, unanswered).
   when connectivity returns; a failed turn stays visible with a Retry action. A turn that was
   tried and could not reach the host stays `QUEUED` and reads `Queued — will retry` under the
   bubble (still "working"); only a permanent rejection is `FAILED` with Retry (D28).
+- **Quick nudges (D29)** — with the composer empty, two `AssistChip`s above it (`status?`,
+  `continue`) send that text as an ordinary turn through the normal outbox; a draft hides them.
 - **Share sheet (D28)** — `MainActivity` accepts `ACTION_SEND` for `text/plain` and `image/*`:
   shared text lands in the composer (`ShareTarget`), a shared image is copied into the cache
   (≤ 20 MiB, refused above) and queued as a photo turn with the shared text as its caption.

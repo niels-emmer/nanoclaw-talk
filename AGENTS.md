@@ -186,6 +186,9 @@ bash scripts/check-readme.sh README.md            # README structure/link/placeh
   for `text/plain` and `image/*` only: text → composer via `ShareTarget` (a `StateFlow`, never
   auto-sent); image → cache copy ≤ 20 MiB → `sendImage(caption = shared text)`; the cache file is
   deleted after queueing.
+- **Quick nudges (D29)**: two `AssistChip`s (`status?`, `continue`) sit above the composer
+  when the draft is blank and send that text at once through `ThreadRepository.send`; a draft
+  hides them. No host side.
 - **The Room DB `thread.db` is excluded from backup** (cloud + device transfer) alongside the
   datastore; the server is the source of truth, so reinstall re-syncs from cursor 0.
 - **SpeechRecognizer is main-thread only** — `createOnDeviceSpeechRecognizer`, `startListening`,

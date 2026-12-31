@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.material3.AssistChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -171,6 +172,7 @@ fun ConversationScreen(
         onReact = viewModel::react,
         onAnswer = viewModel::answer,
         onCancelTurn = viewModel::cancelTurn,
+        onNudge = viewModel::sendNudge,
         onCameraClick = onCameraClick,
         imageLoader = viewModel::loadImage,
     )
@@ -188,6 +190,7 @@ internal fun ConversationScreenContent(
     onReact: (Long, String) -> Unit = { _, _ -> },
     onAnswer: (String, String) -> Unit = { _, _ -> },
     onCancelTurn: () -> Unit = {},
+    onNudge: (String) -> Unit = {},
     onCameraClick: () -> Unit = {},
     imageLoader: suspend (ChatImage) -> ImageBitmap? = { null },
     today: LocalDate = LocalDate.now(),
@@ -250,6 +253,11 @@ internal fun ConversationScreenContent(
                 onOpenSettings = onOpenSettings,
                 onStopListening = onOrbClick,
             )
+            // Quick nudges: two canned one-word turns, offered only while the composer is empty
+            // (a draft means the user is writing their own message).
+            if (state.draft.isBlank()) {
+                QuickNudges(onNudge = onNudge)
+            }
             Composer(
                 value = state.draft,
                 onValueChange = {
@@ -259,6 +267,24 @@ internal fun ConversationScreenContent(
                 onOrbClick = onOrbClick,
                 orbState = orbState,
                 onCameraClick = onCameraClick,
+            )
+        }
+    }
+}
+
+/** The two canned nudges (`status?`, `continue`) shown above an empty composer (D29). */
+@Composable
+private fun QuickNudges(onNudge: (String) -> Unit) {
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = Spacing.lg),
+        horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
+    ) {
+        listOf(R.string.nudge_status, R.string.nudge_continue).forEach { labelRes ->
+            val text = stringResource(labelRes)
+            AssistChip(
+                onClick = { onNudge(text) },
+                label = { Text(text, style = MaterialTheme.typography.labelLarge) },
+                shape = PillShape,
             )
         }
     }

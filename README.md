@@ -53,6 +53,8 @@ UnifiedPush.
   arrives as a card with up to four option buttons — and as a notification with the same
   buttons, so you can answer without opening the app. Your agent picks the answer up and
   carries on.
+- **Two nudges, one tap.** With the composer empty, `status?` and `continue` sit right above
+  it — tap one to send.
 - **Share to your agent.** Share text or a link from any app and it lands in the composer for
   you to add to; share a photo and it goes out as a photo turn with the shared text as its
   caption.

@@ -305,6 +305,13 @@ class ConversationViewModel
             }
         }
 
+        /** A quick nudge chip: sends a canned one-word turn through the normal outbox. */
+        fun sendNudge(text: String) {
+            if (text.isBlank() || text.trim().length > ThreadRepository.MAX_MESSAGE_LENGTH) return
+            sentSinceLaunch = true
+            viewModelScope.launch { repository.send(text) }
+        }
+
         /** Answer an agent question: the host resolves its pending ask and wakes the agent. */
         fun answer(
             questionId: String,
